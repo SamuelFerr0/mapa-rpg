@@ -32,11 +32,12 @@ export interface RoomMember {
   is_online: boolean;
 }
 
-export type SceneObjectKind = 'wall' | 'door' | 'window' | 'floor' | 'furniture' | 'light' | 'vegetation' | 'npc';
+export type SceneObjectKind = 'wall' | 'door' | 'window' | 'floor' | 'furniture' | 'light' | 'vegetation' | 'npc' | 'asset';
 
 export interface SceneObject {
   id: string;
   kind: SceneObjectKind;
+  assetId?: string;
   position: { x: number; y: number; z: number };
   rotationY: number;
 }

@@ -46,7 +46,7 @@ export class OllamaClient {
     return (data.models || []).map((m: any) => m.name);
   }
 
-  async narrate(prompt: string, context?: number[]): Promise<string> {
+  async narrate(prompt: string, context?: number[], systemOverride?: string): Promise<string> {
     const res = await fetch(`${this.config.url}/api/ollama/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -54,7 +54,7 @@ export class OllamaClient {
       body: JSON.stringify({
         model: this.config.model,
         prompt,
-        system: this.config.systemPrompt,
+        system: systemOverride || this.config.systemPrompt,
         stream: false,
         ...(context ? { context } : {}),
       }),

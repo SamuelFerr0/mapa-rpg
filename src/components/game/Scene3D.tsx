@@ -216,6 +216,10 @@ function SceneObjectMesh({ object }: { object: SceneObject }) {
   const { x, y, z } = object.position;
   const rotation: [number, number, number] = [0, object.rotationY, 0];
 
+  if (object.kind === 'asset' && object.assetId) {
+    return <PolyHavenModel asset={object.assetId} position={[x, y, z]} scale={1.4} rotationY={object.rotationY} />;
+  }
+
   switch (object.kind) {
     case 'wall':
       return (
