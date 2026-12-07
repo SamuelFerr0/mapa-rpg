@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Canvas, useFrame, useLoader } from '@react-three/fiber';
+import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { OrbitControls, useGLTF } from '@react-three/drei';
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import type { Character, SceneObject } from '@/types';
 
 const ASSETS = '/assets/polyhaven';
@@ -20,70 +20,46 @@ function PbrRoom() {
     ]
   );
 
-  const floorMaps = [floorColor, floorNormal, floorRough];
-  floorMaps.forEach((texture) => {
+  [floorColor, floorNormal, floorRough].forEach((texture) => {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(5, 5);
   });
   floorColor.colorSpace = THREE.SRGBColorSpace;
-  const wallMaps = [wallColor, wallNormal, wallRough];
-  wallMaps.forEach((texture) => {
+  [wallColor, wallNormal, wallRough].forEach((texture) => {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
     texture.repeat.set(5, 1.6);
   });
   wallColor.colorSpace = THREE.SRGBColorSpace;
 
-  const plaster = (
-    <meshStandardMaterial
-      color="#ded2bd"
-      map={wallColor}
-      normalMap={wallNormal}
-      roughnessMap={wallRough}
-      roughness={0.96}
-      side={THREE.DoubleSide}
-    />
-  );
-  const agedWood = (
-    <meshStandardMaterial
-      color="#b7a58d"
-      map={floorColor}
-      normalMap={floorNormal}
-      roughnessMap={floorRough}
-      roughness={0.88}
-    />
-  );
-
   return (
     <group>
-      {/* A broad timber floor and worn plaster walls form an explorable manor room. */}
       <mesh position={[0, -0.06, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[26, 25]} />
-        {agedWood}
+        <meshStandardMaterial color="#b7a58d" map={floorColor} normalMap={floorNormal} roughnessMap={floorRough} roughness={0.88} />
       </mesh>
       <mesh position={[0, 4, -12.4]} receiveShadow castShadow>
         <boxGeometry args={[26, 8, 0.4]} />
-        {plaster}
+        <meshStandardMaterial color="#ded2bd" map={wallColor} normalMap={wallNormal} roughnessMap={wallRough} roughness={0.96} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[-13, 4, 0]} receiveShadow castShadow>
         <boxGeometry args={[0.4, 8, 25]} />
-        {plaster}
+        <meshStandardMaterial color="#ded2bd" map={wallColor} normalMap={wallNormal} roughnessMap={wallRough} roughness={0.96} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[13, 4, 0]} receiveShadow castShadow>
         <boxGeometry args={[0.4, 8, 25]} />
-        {plaster}
+        <meshStandardMaterial color="#ded2bd" map={wallColor} normalMap={wallNormal} roughnessMap={wallRough} roughness={0.96} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Dark aged wainscoting, skirting and structural beams */}
       <mesh position={[0, 1.25, -12.12]} castShadow receiveShadow>
         <boxGeometry args={[25.3, 2.5, 0.12]} />
-        {agedWood}
+        <meshStandardMaterial color="#756049" map={floorColor} normalMap={floorNormal} roughnessMap={floorRough} roughness={0.9} />
       </mesh>
       {[-12.7, 12.7].map((x) => (
         <mesh key={`wainscot-${x}`} position={[x, 1.25, 0]} castShadow receiveShadow>
           <boxGeometry args={[0.12, 2.5, 24.3]} />
-          {agedWood}
+          <meshStandardMaterial color="#756049" map={floorColor} normalMap={floorNormal} roughnessMap={floorRough} roughness={0.9} />
         </mesh>
       ))}
       {[-9, -4.5, 0, 4.5, 9].map((x) => (
@@ -103,7 +79,6 @@ function PbrRoom() {
         </group>
       ))}
 
-      {/* Broken window opening, mullions and cold exterior fill light */}
       <group position={[-6.3, 4.7, -12.08]}>
         <mesh><boxGeometry args={[3.6, 3.2, 0.18]} /><meshStandardMaterial color="#463a30" roughness={0.92} /></mesh>
         <mesh position={[0, 0, 0.12]}><boxGeometry args={[3.22, 2.84, 0.06]} /><meshStandardMaterial color="#71818a" roughness={0.22} metalness={0.15} emissive="#526a79" emissiveIntensity={0.2} /></mesh>
@@ -111,17 +86,11 @@ function PbrRoom() {
         <mesh position={[0, 0, 0.2]}><boxGeometry args={[3.22, 0.12, 0.08]} /><meshStandardMaterial color="#3b3028" roughness={0.9} /></mesh>
         <pointLight position={[0, 0, 1.2]} color="#9fc5df" intensity={16} distance={13} />
       </group>
-
     </group>
   );
 }
 
-function PolyHavenModel({
-  asset,
-  position,
-  scale = 1,
-  rotationY = 0,
-}: {
+function PolyHavenModel({ asset, position, scale = 1, rotationY = 0 }: {
   asset: string;
   position: [number, number, number];
   scale?: number;
@@ -177,6 +146,45 @@ function ManorProps() {
       <pointLight position={[-8.1, 3.3, -8]} color="#f0a75c" intensity={18} distance={8} decay={2} />
     </group>
   );
+}
+
+function CameraKeyboard({ controlsRef }: { controlsRef: React.RefObject<any> }) {
+  const { camera } = useThree();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
+
+      const key = event.key.toLowerCase();
+      if (!['w', 'a', 's', 'd'].includes(key)) return;
+      event.preventDefault();
+
+      const forward = camera.getWorldDirection(new THREE.Vector3());
+      forward.y = 0;
+      forward.normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+      const step = event.shiftKey ? 1.1 : 0.45;
+      const movement = new THREE.Vector3();
+
+      if (key === 'w') movement.addScaledVector(forward, step);
+      if (key === 's') movement.addScaledVector(forward, -step);
+      if (key === 'a') movement.addScaledVector(right, -step);
+      if (key === 'd') movement.addScaledVector(right, step);
+
+      camera.position.add(movement);
+      const controls = controlsRef.current;
+      if (controls) {
+        controls.target.add(movement);
+        controls.update();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [camera, controlsRef]);
+
+  return null;
 }
 
 function CharacterMesh({ char }: { char: Character }) {
@@ -285,6 +293,7 @@ export function GameScene({
 }) {
   const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.5) : Math.min(pixelRatio, 2);
+  const controlsRef = useRef<any>(null);
   const dustPositions = useMemo(() => {
     const positions = new Float32Array(150 * 3);
     for (let i = 0; i < 150; i++) {
@@ -316,7 +325,8 @@ export function GameScene({
         shadow-bias={-0.00015}
       />
       <pointLight intensity={0.65} color="#748eaa" position={[8, 7, 7]} />
-      <OrbitControls target={[0, 2.35, -2.2]} enablePan enableRotate enableZoom minDistance={4} maxDistance={24} maxPolarAngle={Math.PI / 2 - 0.04} />
+      <OrbitControls ref={controlsRef} target={[0, 2.35, -2.2]} enablePan enableRotate enableZoom minDistance={4} maxDistance={24} maxPolarAngle={Math.PI / 2 - 0.04} />
+      <CameraKeyboard controlsRef={controlsRef} />
 
       <Suspense fallback={null}>
         <PbrRoom />

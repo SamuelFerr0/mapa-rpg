@@ -155,7 +155,7 @@ export default function MapEditor() {
         </aside>
 
         <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 bg-[#121214]/90 backdrop-blur border border-[#1f232a]/60 rounded-lg px-4 py-2 text-xs text-slate-400">
-          Arraste para orbitar · Scroll para zoom · WASD não está habilitado nesta versão
+          WASD move · Shift acelera · Arraste para orbitar · Scroll para zoom
         </div>
       </div>
     </div>
