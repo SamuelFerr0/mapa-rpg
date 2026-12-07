@@ -14,7 +14,7 @@ export default function ChatPanel({ roomId, isMaster }: ChatPanelProps) {
   const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { sendEvent, connected } = useRoomRealtime(
+  const { connected, sendEvent } = useRoomRealtime(
     roomId,
     { user_id: 'local', user_name: 'Você', user_role: isMaster ? 'master' : 'player' } as any,
     (event: any) => {
@@ -38,7 +38,6 @@ export default function ChatPanel({ roomId, isMaster }: ChatPanelProps) {
         if (data) setMessages(data);
         if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
 
   const sendMessage = useCallback(async () => {
@@ -137,7 +136,6 @@ export default function ChatPanel({ roomId, isMaster }: ChatPanelProps) {
       {isMaster && (
         <div className="mt-3">
           <OllamaChatButton
-            roomId={roomId}
             isMaster={isMaster}
             lastMessages={messages.map((m) => `${m.user_name}: ${m.content}`).slice(-10)}
             onNarration={handleIaNarration}

@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
-import { Heart, RotateCw, Terminal, Play } from 'lucide-react';
+import { Heart, RotateCw, Terminal, Play, ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { ollamaClient } from '@/lib/ollama-client';
 
 export default function SoloPage() {
@@ -148,11 +149,13 @@ export default function SoloPage() {
           </button>
         </div>
 
-        <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>
             <Terminal className="w-4 h-4 inline mr-1 text-accent-400" /> Rodando localmente via Ollama — sem custos, sem limite de API
           </span>
-          <span>Dica: peça "descreva uma igreja abandonada" e depois importe ou construa o mapa no editor</span>
+          <Link to="/guia-ollama" className="inline-flex items-center gap-1 text-accent-300 hover:underline">
+            <ArrowRight size={12} /> Guia do Ollama
+          </Link>
         </div>
       </footer>
     </div>

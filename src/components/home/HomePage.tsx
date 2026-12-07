@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Play, MapPin, Image, User, Settings, History, BookOpen, ArrowRight, LogIn, Heart, ShieldAlert, Map as MapIcon } from 'lucide-react';
+import { Plus, Play, MapPin, Image, User, Settings, History, BookOpen, ArrowRight, LogIn, Heart, ShieldAlert, Map as MapIcon, Terminal } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 export default function HomePage() {
@@ -70,6 +70,19 @@ export default function HomePage() {
             <button onClick={() => setStatusMessage('')} aria-label="Fechar aviso" className="text-red-300 hover:text-white">×</button>
           </div>
         )}
+
+        <section className="mb-6 rounded-xl border border-accent-500/40 bg-accent-950/20 px-4 py-3">
+          <div className="flex items-start gap-3">
+            <Terminal className="mt-0.5 shrink-0 text-accent-400" size={18} />
+            <div>
+              <p className="font-semibold text-slate-100 mb-1">Quer usar a IA Mestre (Ollama)?</p>
+              <p className="text-sm text-slate-400">Instale o Ollama, rode o proxy local e gere narrações e mapas sem sair do seu computador. Tudo grátis e sem chave de API.</p>
+              <Link to="/guia-ollama" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-accent-300 hover:underline">
+                <ArrowRight size={14} /> Veja o passo a passo do Ollama
+              </Link>
+            </div>
+          </div>
+        </section>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
           <section className="space-y-5 lg:col-span-8">

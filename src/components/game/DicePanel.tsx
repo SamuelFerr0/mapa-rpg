@@ -1,7 +1,6 @@
 import { useState, useCallback } from 'react';
-import { Dice6, Plus, Minus, Send, Play } from 'lucide-react';
+import { Dice6, Play } from 'lucide-react';
 import { useRoomRealtime } from '@/hooks/useRoomRealtime';
-import { useStore } from '@/store/gameStore';
 import { rollDice, formatRollResult } from '@/lib/dice';
 import { getSupabase } from '@/lib/supabase';
 

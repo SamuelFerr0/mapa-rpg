@@ -187,7 +187,7 @@ export default function WorkspacePage() {
           </label>
           <label className="text-xs text-slate-400">Conceito
             <select value={characterArchetype} onChange={(e) => setCharacterArchetype(e.target.value)} className="input-field mt-1">
-              <option>Investigador</option><option>Ocultista</option><option>Sobrevivente</option><option>NPC</option><option>Outro</option>
+              <option>Investigador</option><option>Ocultista</option> <option>Sobrevivente</option><option>NPC</option><option>Outro</option>
             </select>
           </label>
           <label className="text-xs text-slate-400 md:col-span-2">Descrição

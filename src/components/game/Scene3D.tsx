@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
-import { OrbitControls, useGLTF } from '@react-three/drei';
+import { OrbitControls, useGLTF, TransformControls } from '@react-three/drei';
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import type { Character, SceneObject } from '@/types';
 
 const ASSETS = '/assets/polyhaven';
 const MATERIALS = `${ASSETS}/textures`;
+
+type SceneTemplate = 'none' | 'mansao' | 'porao' | 'igreja' | 'escritorio';
 
 function PbrRoom() {
   const [floorColor, floorNormal, floorRough, wallColor, wallNormal, wallRough] = useLoader(
@@ -90,13 +92,14 @@ function PbrRoom() {
   );
 }
 
-function PolyHavenModel({ asset, position, scale = 1, rotationY = 0 }: {
+function PolyHavenModel({ asset, url, position, scale = 1, rotationY = 0 }: {
   asset: string;
+  url?: string;
   position: [number, number, number];
-  scale?: number;
+  scale?: number | [number, number, number];
   rotationY?: number;
 }) {
-  const { scene } = useGLTF(`${ASSETS}/models/${asset}/${asset}_1k.gltf`);
+  const { scene } = useGLTF(url || `${ASSETS}/models/${asset}/${asset}_1k.gltf`);
   const clone = useMemo(() => {
     const model = scene.clone(true);
     model.traverse((object) => {
@@ -212,92 +215,172 @@ function CharacterMesh({ char }: { char: Character }) {
   );
 }
 
-function SceneObjectMesh({ object }: { object: SceneObject }) {
+function SceneObjectMesh({
+  object,
+  isSelected = false,
+  onClick,
+  registerMesh,
+}: {
+  object: SceneObject;
+  isSelected?: boolean;
+  onClick?: (id: string | null) => void;
+  registerMesh?: (id: string, mesh: THREE.Object3D) => void;
+}) {
   const { x, y, z } = object.position;
   const rotation: [number, number, number] = [0, object.rotationY, 0];
+  const scale: [number, number, number] = [object.scale?.x ?? 1, object.scale?.y ?? 1, object.scale?.z ?? 1];
+  const groupRef = useRef<THREE.Group>(null);
+
+  useEffect(() => {
+    if (groupRef.current) registerMesh?.(object.id, groupRef.current);
+    return () => {
+    };
+  }, [object.id, registerMesh]);
+
+  const handleClick = () => {
+    onClick?.(object.id);
+  };
 
   if (object.kind === 'asset' && object.assetId) {
-    return <PolyHavenModel asset={object.assetId} position={[x, y, z]} scale={1.4} rotationY={object.rotationY} />;
+    const modelId = object.assetId.startsWith('local:') ? 'local-upload' : object.assetId;
+    return (
+      <group ref={groupRef} position={[x, y, z]} rotation={rotation} scale={scale} onClick={handleClick}>
+        <PolyHavenModel
+          asset={modelId}
+          url={object.assetUrl}
+          position={[0, 0, 0]}
+          scale={[1.4 * scale[0], 1.4 * scale[1], 1.4 * scale[2]]}
+          rotationY={object.rotationY}
+        />
+      </group>
+    );
   }
 
+  let piece: React.ReactNode = null;
   switch (object.kind) {
     case 'wall':
-      return (
-        <mesh position={[x, y + 1.5, z]} rotation={rotation} castShadow receiveShadow>
-          <boxGeometry args={[3, 3, 0.24]} />
-          <meshStandardMaterial color="#786e60" roughness={0.95} />
-        </mesh>
-      );
+      piece = <mesh position={[0, 1.5, 0]} castShadow receiveShadow><boxGeometry args={[3, 3, 0.24]} /><meshStandardMaterial color="#786e60" roughness={0.95} /></mesh>;
+      break;
     case 'door':
-      return (
-        <mesh position={[x, y + 1.1, z]} rotation={rotation} castShadow>
-          <boxGeometry args={[1.1, 2.2, 0.16]} />
-          <meshStandardMaterial color="#644b36" roughness={0.9} />
-        </mesh>
-      );
+      piece = <mesh position={[0, 1.1, 0]} castShadow><boxGeometry args={[1.1, 2.2, 0.16]} /><meshStandardMaterial color="#644b36" roughness={0.9} /></mesh>;
+      break;
     case 'window':
-      return (
-        <mesh position={[x, y + 1.5, z]} rotation={rotation}>
-          <boxGeometry args={[1.4, 1, 0.12]} />
-          <meshStandardMaterial color="#8a9ba0" emissive="#344753" roughness={0.28} />
-        </mesh>
-      );
+      piece = <mesh position={[0, 1.5, 0]}><boxGeometry args={[1.4, 1, 0.12]} /><meshStandardMaterial color="#8a9ba0" emissive="#344753" roughness={0.28} /></mesh>;
+      break;
     case 'floor':
-      return (
-        <mesh position={[x, y + 0.03, z]} rotation={[-Math.PI / 2, 0, object.rotationY]} receiveShadow>
-          <planeGeometry args={[4, 4]} />
-          <meshStandardMaterial color="#84735e" roughness={0.9} />
-        </mesh>
+      piece = <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4, 4]} /><meshStandardMaterial color="#84735e" roughness={0.9} /></mesh>;
+      break;
+    case 'ceiling':
+      piece = <mesh position={[0, 3.97, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4, 4]} /><meshStandardMaterial color="#dcd7ca" roughness={0.9} /></mesh>;
+      break;
+    case 'wall_module':
+      piece = (
+        <group castShadow receiveShadow>
+          <mesh position={[0, 1.5, 0]}><boxGeometry args={[3, 3, 0.15]} /><meshStandardMaterial color="#6b5b4e" roughness={0.95} /></mesh>
+          <mesh position={[0, 0.08, 0.075]}><boxGeometry args={[3.04, 0.12, 0.17]} /><meshStandardMaterial color="#4a3a30" roughness={0.9} /></mesh>
+          <mesh position={[0, 2.94, 0.075]}><boxGeometry args={[3.04, 0.12, 0.17]} /><meshStandardMaterial color="#4a3a30" roughness={0.9} /></mesh>
+        </group>
       );
+      break;
+    case 'door_module':
+      piece = (
+        <group castShadow>
+          <mesh position={[0, 1.1, 0.08]}><boxGeometry args={[1.2, 2.3, 0.14]} /><meshStandardMaterial color="#5c4a3a" roughness={0.9} /></mesh>
+          <mesh position={[0, 0, 0.15]}><boxGeometry args={[1.4, 2.5, 0.04]} /><meshStandardMaterial color="#4a3a30" roughness={0.9} /></mesh>
+        </group>
+      );
+      break;
+    case 'window_module':
+      piece = (
+        <group>
+          <mesh position={[0, 1.6, 0.08]}><boxGeometry args={[1.6, 1.2, 0.14]} /><meshStandardMaterial color="#5c4a3a" roughness={0.9} /></mesh>
+          <mesh position={[0, 1.6, 0.15]}><boxGeometry args={[1.8, 1.4, 0.04]} /><meshStandardMaterial color="#4a3a30" roughness={0.9} /></mesh>
+          <mesh position={[0, 1.6, 0.16]}><boxGeometry args={[1.6, 1.2, 0.02]} /><meshStandardMaterial color="#8a9ba0" emissive="#344753" roughness={0.28} transparent opacity={0.6} /></mesh>
+        </group>
+      );
+      break;
+    case 'floor_module':
+      piece = <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[6, 6]} /><meshStandardMaterial color="#84735e" roughness={0.95} /></mesh>;
+      break;
+    case 'ceiling_module':
+      piece = <mesh position={[0, 3.98, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[6, 6]} /><meshStandardMaterial color="#dcd7ca" roughness={0.9} /></mesh>;
+      break;
     case 'furniture':
-      return (
-        <mesh position={[x, y + 0.55, z]} rotation={rotation} castShadow receiveShadow>
-          <boxGeometry args={[1.5, 1.1, 0.9]} />
-          <meshStandardMaterial color="#65503c" roughness={0.9} />
-        </mesh>
-      );
+      piece = <mesh position={[0, 0.55, 0]} castShadow receiveShadow><boxGeometry args={[1.5, 1.1, 0.9]} /><meshStandardMaterial color="#65503c" roughness={0.9} /></mesh>;
+      break;
     case 'light':
-      return (
-        <group position={[x, y + 2, z]}>
-          <pointLight color="#ffbd72" intensity={18} distance={10} />
-          <mesh>
-            <sphereGeometry args={[0.14, 12, 12]} />
-            <meshBasicMaterial color="#ffd18a" />
-          </mesh>
-        </group>
-      );
+      piece = <group position={[0, 2, 0]}><pointLight color="#ffbd72" intensity={18} distance={10} /><mesh><sphereGeometry args={[0.14, 12, 12]} /><meshBasicMaterial color="#ffd18a" /></mesh></group>;
+      break;
     case 'vegetation':
-      return null;
+      piece = <group position={[0, 0, 0]} rotation={rotation}><mesh position={[0, 0.7, 0]} castShadow><cylinderGeometry args={[0.12, 0.2, 1.4, 8]} /><meshStandardMaterial color="#49362a" roughness={1} /></mesh><mesh position={[0, 1.8, 0]} castShadow><coneGeometry args={[1, 2, 9]} /><meshStandardMaterial color="#294335" roughness={0.95} /></mesh></group>;
+      break;
     case 'npc':
-      return (
-        <group position={[x, y, z]} rotation={rotation}>
-          <mesh position={[0, 0.72, 0]} castShadow>
-            <capsuleGeometry args={[0.28, 0.8, 5, 10]} />
-            <meshStandardMaterial color="#59474b" roughness={0.9} />
-          </mesh>
-          <mesh position={[0, 1.55, 0]} castShadow>
-            <sphereGeometry args={[0.28, 16, 16]} />
-            <meshStandardMaterial color="#c3a389" roughness={0.84} />
-          </mesh>
-        </group>
-      );
-    default:
-      return null;
+      piece = <group><mesh position={[0, 0.72, 0]} castShadow><capsuleGeometry args={[0.28, 0.8, 5, 10]} /><meshStandardMaterial color="#59474b" roughness={0.9} /></mesh><mesh position={[0, 1.55, 0]} castShadow><sphereGeometry args={[0.28, 16, 16]} /><meshStandardMaterial color="#c3a389" roughness={0.84} /></mesh></group>;
+      break;
   }
+
+  return (
+    <group ref={groupRef} position={[x, y, z]} rotation={rotation} scale={scale} onClick={handleClick}>
+      {piece}
+      {isSelected && (
+        <mesh>
+          <boxGeometry args={[3.2, 3.2, 0.24]} />
+          <meshBasicMaterial color="#8b5cf6" transparent opacity={0.15} />
+        </mesh>
+      )}
+    </group>
+  );
 }
 
 export function GameScene({
   characters,
   objects = [],
   quality = 'medium',
+  template = 'none',
+  selectedObjectId = null,
+  onObjectSelect,
+  onObjectMove,
 }: {
   characters: Character[];
   objects?: SceneObject[];
   quality?: 'low' | 'medium' | 'high';
+  template?: SceneTemplate;
+  selectedObjectId?: string | null;
+  onObjectSelect?: (id: string | null) => void;
+  onObjectMove?: (id: string, position: { x: number; y: number; z: number }) => void;
 }) {
   const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.5) : Math.min(pixelRatio, 2);
   const controlsRef = useRef<any>(null);
+  const selectedMeshRef = useRef<THREE.Object3D | null>(null);
+  const meshRefs = useRef<Record<string, THREE.Object3D>>({});
+  const meshToId = useRef<Record<string, string>>({});
+
+  const registerMesh = (id: string, mesh: THREE.Object3D) => {
+    meshRefs.current[id] = mesh;
+    meshToId.current[mesh.uuid] = id;
+    if (selectedObjectId === id) selectedMeshRef.current = mesh;
+  };
+
+
+
+  useEffect(() => {
+    selectedMeshRef.current = selectedObjectId ? meshRefs.current[selectedObjectId] ?? null : null;
+  }, [selectedObjectId]);
+
+  const lastPosition = useRef<{ x: number; y: number; z: number } | null>(null);
+
+  useFrame(() => {
+    if (!selectedObjectId || !selectedMeshRef.current || !onObjectMove) return;
+    const mesh = selectedMeshRef.current;
+    const pos = mesh.position;
+    const prev = lastPosition.current;
+    if (!prev || prev.x !== pos.x || prev.y !== pos.y || prev.z !== pos.z) {
+      lastPosition.current = { x: pos.x, y: pos.y, z: pos.z };
+      onObjectMove(selectedObjectId, { x: pos.x, y: pos.y, z: pos.z });
+    }
+  });
+
   const dustPositions = useMemo(() => {
     const positions = new Float32Array(150 * 3);
     for (let i = 0; i < 150; i++) {
@@ -333,11 +416,34 @@ export function GameScene({
       <CameraKeyboard controlsRef={controlsRef} />
 
       <Suspense fallback={null}>
-        <PbrRoom />
-        <ManorProps />
-        {objects.map((object) => <SceneObjectMesh key={object.id} object={object} />)}
+        {template === 'mansao' ? (
+          <>
+            <PbrRoom />
+            <ManorProps />
+          </>
+        ) : (
+          <gridHelper args={[24, 24, 40, 40]} />
+        )}
+        {objects.map((object) => (
+          <SceneObjectMesh
+            key={object.id}
+            object={object}
+            isSelected={selectedObjectId === object.id}
+            onClick={onObjectSelect}
+            registerMesh={registerMesh}
+          />
+        ))}
         {characters.map((character) => <CharacterMesh key={character.id} char={character} />)}
       </Suspense>
+
+      {selectedObjectId && selectedMeshRef.current && (
+        <TransformControls
+          object={selectedMeshRef.current!}
+          mode="translate"
+          space="world"
+          size={1.5}
+        />
+      )}
 
       <points>
         <bufferGeometry>

@@ -3,13 +3,12 @@ import { Bot, RefreshCw } from 'lucide-react';
 import { ollamaClient } from '@/lib/ollama-client';
 
 interface OllamaChatButtonProps {
-  roomId: string;
   isMaster: boolean;
   lastMessages: string[];
   onNarration: (text: string) => void;
 }
 
-export default function OllamaChatButton({ roomId, isMaster, lastMessages, onNarration }: OllamaChatButtonProps) {
+export default function OllamaChatButton({ isMaster, lastMessages, onNarration }: OllamaChatButtonProps) {
   if (!isMaster) return null;
 
   const [narrating, setNarrating] = useState(false);

@@ -27,7 +27,6 @@ export function useRoomRealtime(
   onEvent: (event: SocketEvent) => void,
   onPresenceChange: (presences: Record<string, PresenceState[]>) => void
 ) {
-  const supabase = getSupabase();
   const channelRef = useRef<RealtimeChannel | null>(null);
   const [connected, setConnected] = useState(false);
   const [memberCount, setMemberCount] = useState(0);
@@ -45,7 +44,7 @@ export function useRoomRealtime(
   );
 
   const handlePresence = useCallback(
-    (newPresences: Record<string, any[]>, leaves: any[]) => {
+    (newPresences: Record<string, any[]>) => {
       const presences: Record<string, PresenceState[]> = {};
       Object.entries(newPresences).forEach(([key, arr]) => {
         presences[key] = arr.map((a) => ({

@@ -3,6 +3,7 @@ import HomePage from '@/components/home/HomePage';
 import MapEditor from '@/components/editor/MapEditor';
 import SoloPage from '@/components/solo/SoloPage';
 import WorkspacePage from '@/components/workspace/WorkspacePage';
+import OllamaGuidePage from '@/components/game/OllamaGuidePage';
 import Layout from '@/components/layout/Layout';
 
 function App() {
@@ -14,6 +15,7 @@ function App() {
           <Route path="/editor" element={<MapEditor />} />
           <Route path="/editor/:mapId" element={<MapEditor />} />
           <Route path="/solo" element={<SoloPage />} />
+          <Route path="/guia-ollama" element={<OllamaGuidePage />} />
           <Route path="/campaigns" element={<WorkspacePage />} />
           <Route path="/campaigns/history" element={<WorkspacePage />} />
           <Route path="/maps" element={<WorkspacePage />} />

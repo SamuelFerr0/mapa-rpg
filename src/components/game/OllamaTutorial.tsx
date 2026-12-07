@@ -72,7 +72,7 @@ export default function OllamaTutorial({ isOpen, onClose }: OllamaTutorialProps)
 
         <div className="mt-6 flex justify-end">
           <button onClick={onClose} className="glass-btn-primary">
-            <ArrowRight size={16} /> Entendi, fechar
+            <ArrowRight size={16} className="mr-1" /> Entendi, fechar
           </button>
         </div>
       </div>

@@ -24,7 +24,7 @@ export default function GameRoom() {
 
   const supabase = getSupabase();
 
-  const { connected, memberCount, sendEvent, updatePresence } = useRoomRealtime(
+  const { connected, memberCount, updatePresence } = useRoomRealtime(
     code || '',
     {
       user_id: 'local',
@@ -104,7 +104,6 @@ export default function GameRoom() {
       .then(({ data }) => {
         if (data) setCharacters(data as Character[]);
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
   const selectCharacter = useCallback((id: string | null) => {

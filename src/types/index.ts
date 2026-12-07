@@ -32,12 +32,16 @@ export interface RoomMember {
   is_online: boolean;
 }
 
-export type SceneObjectKind = 'wall' | 'door' | 'window' | 'floor' | 'furniture' | 'light' | 'vegetation' | 'npc' | 'asset';
+export type SceneObjectKind = 'wall' | 'door' | 'window' | 'floor' | 'ceiling' | 'furniture' | 'light' | 'vegetation' | 'npc' | 'asset' | 'wall_module' | 'door_module' | 'window_module' | 'floor_module' | 'ceiling_module';
 
 export interface SceneObject {
   id: string;
   kind: SceneObjectKind;
   assetId?: string;
+  assetName?: string;
+  /** Runtime-only object URL. The GLB blob itself is persisted in IndexedDB. */
+  assetUrl?: string;
+  scale?: { x: number; y: number; z: number };
   position: { x: number; y: number; z: number };
   rotationY: number;
 }
