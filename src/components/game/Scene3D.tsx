@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Character } from '@/types';
 
 function rand(min: number, max: number) {
@@ -211,6 +211,15 @@ function CharacterMesh({ char }: CharacterMeshProps) {
 
 export function GameScene({ characters }: { characters: Character[] }) {
   const camRef = useRef<THREE.Camera>(null);
+  const particlePositions = useMemo(() => {
+    const positions = new Float32Array(220 * 3);
+    for (let i = 0; i < 220; i++) {
+      positions[i * 3] = rand(-35, 35);
+      positions[i * 3 + 1] = rand(0.5, 12);
+      positions[i * 3 + 2] = rand(-35, 35);
+    }
+    return positions;
+  }, []);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -261,14 +270,13 @@ export function GameScene({ characters }: { characters: Character[] }) {
         />
       </mesh>
 
-      <Points>
-        <bufferGeometry
-          vertices={Array.from({ length: 220 }, () => [
-            rand(-35, 35),
-            rand(0.5, 12),
-            rand(-35, 35),
-          ])}
-        />
+      <points>
+        <bufferGeometry>
+          <bufferAttribute
+            attach="attributes-position"
+            args={[particlePositions, 3]}
+          />
+        </bufferGeometry>
         <pointsMaterial
           size={0.35}
           transparent
@@ -276,7 +284,7 @@ export function GameScene({ characters }: { characters: Character[] }) {
           color="#9fb3c8"
           sizeAttenuation
         />
-      </Points>
+      </points>
 
       <Building x={-6} z={-4} sx={5} sz={6} sy={3.2} />
       <Building x={6} z={-8} sx={4} sz={5} sy={2.8} />
