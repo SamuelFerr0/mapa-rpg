@@ -1,4 +1,5 @@
-import { ShieldCheck, Eye, Plus, Trash2, Layers, Settings, BookOpen } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ShieldCheck, BookOpen, Map, ShieldAlert } from 'lucide-react';
 import { useStore } from '@/store/gameStore';
 import OllamaConfig from './OllamaConfig';
 
@@ -8,101 +9,60 @@ interface MasterToolsProps {
 }
 
 export default function MasterTools({ isMaster, onOpenTutorial }: MasterToolsProps) {
+  const navigate = useNavigate();
   const { masterEditing, setMasterEditing, setToast } = useStore();
 
   if (!isMaster) return null;
 
   const toggleEdit = () => {
-    setMasterEditing(!masterEditing);
+    const next = !masterEditing;
+    setMasterEditing(next);
     setToast({
-      message: masterEditing ? 'Modo edição desativado' : 'Modo edição ativado — mestre',
-      type: 'success',
+      message: next ? 'Modo edição local ativado.' : 'Modo edição local desativado.',
+      type: 'info',
     });
   };
 
   return (
-    <div className="glass-panel p-5 h-full flex flex-col animate-slide-up">
-      <div className="flex items-center justify-between mb-4">
+    <div className="glass-panel flex h-full flex-col p-5 animate-slide-up">
+      <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-5 h-5 text-accent-400" />
-          <h3 className="font-semibold text-slate-200">Mestre</h3>
+          <ShieldCheck className="h-5 w-5 text-accent-400" />
+          <h3 className="font-semibold text-slate-200">Ferramentas do mestre</h3>
         </div>
         <button
           onClick={toggleEdit}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border ${
+          aria-pressed={masterEditing}
+          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all ${
             masterEditing
-              ? 'bg-red-900/20 border-red-900 text-red-400 hover:bg-red-900/40'
-              : 'bg-accent-500/10 border-accent-500 text-accent-300 hover:bg-accent-500/20'
+              ? 'border-red-900 bg-red-900/20 text-red-300'
+              : 'border-accent-500/40 bg-accent-500/10 text-accent-300'
           }`}
         >
-          {masterEditing ? 'Sair da edição' : 'Editar cenário'}
+          {masterEditing ? 'Sair da edição' : 'Ativar edição'}
         </button>
       </div>
 
-      <div className="space-y-3 flex-1 overflow-y-auto">
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-slate-400">Modo de edição</span>
-          <span className={`text-xs font-bold ${masterEditing ? 'text-green-400' : 'text-slate-500'}`}>
-            {masterEditing ? 'ATIVO' : 'INATIVO'}
-          </span>
-        </div>
+      <div className="space-y-4">
+        <p className="text-xs leading-5 text-slate-400">
+          O editor atual permite adicionar, mover, rotacionar e remover objetos; os mapas são locais e ainda não sincronizam com uma sala online.
+        </p>
+        <button onClick={() => navigate('/editor')} className="glass-btn w-full justify-start text-xs">
+          <Map size={16} /> Abrir editor de mapas
+        </button>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button className="glass-btn text-xs">
-            <Plus size={16} /> Adicionar objeto
-          </button>
-          <button className="glass-btn text-xs">
-            <Trash2 size={16} /> Remover
-          </button>
-          <button className="glass-btn text-xs">
-            <Layers size={16} /> Agrupar
-          </button>
-          <button className="glass-btn text-xs">
-            <Eye size={16} /> Ocultar área
-          </button>
-        </div>
-
-        <div className="mt-4 pt-3 border-t border-[#1f232a]">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-400 uppercase">Iluminação</span>
-          </div>
-          <div className="flex gap-2">
-            <button className="flex-1 glass-btn text-xs py-2">Dia</button>
-            <button className="flex-1 glass-btn text-xs py-2">Noite</button>
-            <button className="flex-1 glass-btn text-xs py-2">Neblina</button>
+        <div className="rounded-lg border border-amber-900/40 bg-amber-950/20 p-3">
+          <div className="flex gap-2 text-amber-200">
+            <ShieldAlert className="mt-0.5 shrink-0" size={16} />
+            <p className="text-xs leading-5">Controle de iluminação da sessão, áreas ocultas e permissões compartilhadas ainda não estão conectados ao multiplayer.</p>
           </div>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-[#1f232a]">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-slate-400 uppercase">Jogadores</span>
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between px-3 py-2 bg-[#0b0c10]/40 rounded border border-[#1f232a]">
-              <span className="text-sm text-slate-300">Jogador 1</span>
-              <span className="text-[10px] text-slate-500">Conectado</span>
-            </div>
-          </div>
-        </div>
+        <OllamaConfig isMaster onConfigChange={() => {}} />
 
-        <OllamaConfig isMaster={true} onConfigChange={() => {}} />
-
-        <div className="mt-auto pt-3 border-t border-[#1f232a]">
-          <button
-            onClick={onOpenTutorial}
-            className="w-full glass-btn text-xs justify-between"
-          >
-            <span className="flex items-center gap-2"><BookOpen size={16} /> Tutorial IA Mestre</span>
-          </button>
-          <button
-            onClick={() => {
-              setToast({ message: 'Versão do mapa salva', type: 'success' });
-            }}
-            className="w-full glass-btn text-xs"
-          >
-            <Settings size={16} /> Salvar versão do mapa
-          </button>
-        </div>
+        <button onClick={onOpenTutorial} className="glass-btn w-full justify-start text-xs">
+          <BookOpen size={16} /> Tutorial da IA local
+        </button>
       </div>
     </div>
   );

@@ -32,6 +32,15 @@ export interface RoomMember {
   is_online: boolean;
 }
 
+export type SceneObjectKind = 'wall' | 'door' | 'window' | 'floor' | 'furniture' | 'light' | 'vegetation' | 'npc';
+
+export interface SceneObject {
+  id: string;
+  kind: SceneObjectKind;
+  position: { x: number; y: number; z: number };
+  rotationY: number;
+}
+
 export interface MapScenario {
   id: string;
   room_id?: string | null;

@@ -14,7 +14,7 @@ import type { Character } from '@/types';
 export default function GameRoom() {
   const { code } = useParams();
   const navigate = useNavigate();
-  const { room, setRoom, setToast, isMaster, setIsMaster } = useStore();
+  const { room, setRoom, setToast, isMaster, setIsMaster, panelOpen, setPanelOpen, togglePanel } = useStore();
   const [characters, setCharacters] = useState<Character[]>([]);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const [myRole, setMyRole] = useState<'master' | 'player'>('player');
@@ -151,10 +151,10 @@ export default function GameRoom() {
           </div>
         </div>
 
-        <div className="absolute top-20 left-0 bottom-4 w-80 bg-[#0b0c10] border-r border-[#1f232a]/40 z-20 flex flex-col shadow-2xl transform transition-transform duration-300">
+        <div className="pointer-events-auto absolute top-20 left-0 bottom-4 w-80 bg-[#0b0c10] border-r border-[#1f232a]/40 z-20 flex flex-col shadow-2xl transform transition-transform duration-300">
           <div className="flex items-center justify-between px-4 py-3 border-b border-[#1f232a] bg-[#121214]/60">
             <h3 className="text-sm font-semibold text-slate-300">Painéis</h3>
-            <button onClick={() => {}} className="text-slate-500 hover:text-white"><X size={18} /></button>
+            <button onClick={() => setPanelOpen(null)} aria-label="Fechar painel" className="text-slate-500 hover:text-white"><X size={18} /></button>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
@@ -189,20 +189,23 @@ export default function GameRoom() {
               </div>
               <div className="space-y-1.5">
                 <button
-                  onClick={() => {}}
+                  onClick={() => togglePanel('dice')}
+                  aria-pressed={panelOpen === 'dice'}
                   className="w-full glass-btn text-xs justify-between"
                 >
                   <span className="flex items-center gap-2"><Dice6 size={16} /> Dados</span>
                 </button>
                 <button
-                  onClick={() => {}}
+                  onClick={() => togglePanel('chat')}
+                  aria-pressed={panelOpen === 'chat'}
                   className="w-full glass-btn text-xs justify-between"
                 >
                   <span className="flex items-center gap-2"><MessageSquare size={16} /> Chat</span>
                 </button>
                 {isMaster && (
                   <button
-                    onClick={() => {}}
+                    onClick={() => togglePanel('master')}
+                    aria-pressed={panelOpen === 'master'}
                     className="w-full glass-btn text-xs justify-between"
                   >
                     <span className="flex items-center gap-2"><ShieldCheck size={16} /> Mestre</span>
@@ -213,13 +216,15 @@ export default function GameRoom() {
           </div>
         </div>
 
-        <div className="absolute top-20 right-0 bottom-4 w-[340px] bg-[#0b0c10] border-l border-[#1f232a]/40 z-20 flex flex-col shadow-2xl">
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <DicePanel roomId={code || ''} />
-            <ChatPanel roomId={code || ''} isMaster={isMaster} />
-            {isMaster && <MasterTools isMaster={true} onOpenTutorial={() => setOllamaTutorialOpen(true)} />}
+        {panelOpen && (
+          <div className="pointer-events-auto absolute top-20 right-0 bottom-4 w-[340px] bg-[#0b0c10] border-l border-[#1f232a]/40 z-20 flex flex-col shadow-2xl">
+            <div className="flex-1 overflow-y-auto p-4">
+              {panelOpen === 'dice' && <DicePanel roomId={code || ''} />}
+              {panelOpen === 'chat' && <ChatPanel roomId={code || ''} isMaster={isMaster} />}
+              {panelOpen === 'master' && isMaster && <MasterTools isMaster onOpenTutorial={() => setOllamaTutorialOpen(true)} />}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <OllamaTutorial isOpen={ollamaTutorialOpen} onClose={() => setOllamaTutorialOpen(false)} />

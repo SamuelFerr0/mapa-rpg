@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
-import type { Character } from '@/types';
+import { OrbitControls } from '@react-three/drei';
+import { useMemo, useRef } from 'react';
+import type { Character, SceneObject } from '@/types';
 
 function rand(min: number, max: number) {
   return Math.random() * (max - min) + min;
@@ -209,8 +210,98 @@ function CharacterMesh({ char }: CharacterMeshProps) {
   );
 }
 
-export function GameScene({ characters }: { characters: Character[] }) {
-  const camRef = useRef<THREE.Camera>(null);
+function SceneObjectMesh({ object }: { object: SceneObject }) {
+  const { x, y, z } = object.position;
+  const rotation: [number, number, number] = [0, object.rotationY, 0];
+
+  switch (object.kind) {
+    case 'wall':
+      return (
+        <mesh position={[x, y + 1.5, z]} rotation={rotation} castShadow receiveShadow>
+          <boxGeometry args={[3, 3, 0.24]} />
+          <meshStandardMaterial color="#57514a" roughness={0.92} />
+        </mesh>
+      );
+    case 'door':
+      return (
+        <mesh position={[x, y + 1.1, z]} rotation={rotation} castShadow>
+          <boxGeometry args={[1.1, 2.2, 0.16]} />
+          <meshStandardMaterial color="#513a2b" roughness={0.82} />
+        </mesh>
+      );
+    case 'window':
+      return (
+        <mesh position={[x, y + 1.5, z]} rotation={rotation}>
+          <boxGeometry args={[1.4, 1, 0.12]} />
+          <meshStandardMaterial color="#75909b" emissive="#293b43" roughness={0.24} metalness={0.35} />
+        </mesh>
+      );
+    case 'floor':
+      return (
+        <mesh position={[x, y + 0.03, z]} rotation={[-Math.PI / 2, 0, object.rotationY]} receiveShadow>
+          <planeGeometry args={[4, 4]} />
+          <meshStandardMaterial color="#594b3b" roughness={0.94} />
+        </mesh>
+      );
+    case 'furniture':
+      return (
+        <mesh position={[x, y + 0.55, z]} rotation={rotation} castShadow receiveShadow>
+          <boxGeometry args={[1.5, 1.1, 0.9]} />
+          <meshStandardMaterial color="#49382b" roughness={0.86} />
+        </mesh>
+      );
+    case 'light':
+      return (
+        <group position={[x, y + 2, z]}>
+          <pointLight color="#ffbd72" intensity={18} distance={10} />
+          <mesh>
+            <sphereGeometry args={[0.14, 12, 12]} />
+            <meshBasicMaterial color="#ffd18a" />
+          </mesh>
+        </group>
+      );
+    case 'vegetation':
+      return (
+        <group position={[x, y, z]} rotation={rotation}>
+          <mesh position={[0, 0.7, 0]} castShadow>
+            <cylinderGeometry args={[0.12, 0.2, 1.4, 8]} />
+            <meshStandardMaterial color="#49362a" roughness={1} />
+          </mesh>
+          <mesh position={[0, 1.8, 0]} castShadow>
+            <coneGeometry args={[1, 2, 9]} />
+            <meshStandardMaterial color="#294335" roughness={0.95} />
+          </mesh>
+        </group>
+      );
+    case 'npc':
+      return (
+        <group position={[x, y, z]} rotation={rotation}>
+          <mesh position={[0, 0.72, 0]} castShadow>
+            <capsuleGeometry args={[0.28, 0.8, 5, 10]} />
+            <meshStandardMaterial color="#6c3942" roughness={0.86} />
+          </mesh>
+          <mesh position={[0, 1.55, 0]} castShadow>
+            <sphereGeometry args={[0.28, 16, 16]} />
+            <meshStandardMaterial color="#c69b7b" roughness={0.8} />
+          </mesh>
+        </group>
+      );
+    default:
+      return null;
+  }
+}
+
+export function GameScene({
+  characters,
+  objects = [],
+  quality = 'medium',
+}: {
+  characters: Character[];
+  objects?: SceneObject[];
+  quality?: 'low' | 'medium' | 'high';
+}) {
+  const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.5) : Math.min(pixelRatio, 2);
   const particlePositions = useMemo(() => {
     const positions = new Float32Array(220 * 3);
     for (let i = 0; i < 220; i++) {
@@ -221,37 +312,18 @@ export function GameScene({ characters }: { characters: Character[] }) {
     return positions;
   }, []);
 
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (!camRef.current) return;
-      const step = 0.18;
-      const dir = new THREE.Vector3();
-      camRef.current.getWorldDirection(dir);
-      dir.y = 0;
-      dir.normalize();
-      const right = new THREE.Vector3().crossVectors(camRef.current.up, dir).normalize();
-      const pos = camRef.current.position.clone();
-      if (e.key === 'w') pos.addScaledVector(dir, step);
-      if (e.key === 's') pos.addScaledVector(dir, -step);
-      if (e.key === 'a') pos.addScaledVector(right, -step);
-      if (e.key === 'd') pos.addScaledVector(right, step);
-      pos.y = Math.max(pos.y, 1.2);
-      camRef.current.position.copy(pos);
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, []);
-
   return (
     <Canvas
-      shadows
+      shadows={quality !== 'low'}
+      dpr={dpr}
       camera={{ position: [0, 7, 14], fov: 45 }}
-      gl={{ antialias: true, alpha: true }}
+      gl={{ antialias: quality !== 'low', alpha: true }}
       style={{ position: 'fixed', inset: 0, background: '#0b0c10' }}
     >
-      <ambientLight intensity={0.35} color="#1a1a22" />
+      <ambientLight intensity={1.35} color="#d6d3ce" />
+      <hemisphereLight color="#d7e1ef" groundColor="#52614b" intensity={1.2} />
       <directionalLight
-        intensity={1.6}
+        intensity={2.8}
         color="#e8e2d0"
         position={[12, 18, 8]}
         castShadow
@@ -259,6 +331,7 @@ export function GameScene({ characters }: { characters: Character[] }) {
         shadow-bias={-0.0001}
       />
       <pointLight intensity={0.6} color="#4a6fa5" position={[-12, 6, -8]} />
+      <OrbitControls enablePan enableRotate enableZoom minDistance={4} maxDistance={55} maxPolarAngle={Math.PI / 2 - 0.05} />
 
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[100, 100]} />
@@ -303,6 +376,10 @@ export function GameScene({ characters }: { characters: Character[] }) {
       <PineTree x={22} z={-20} s={1} />
       <PineTree x={-24} z={18} s={0.9} />
       <PineTree x={24} z={16} s={1} />
+
+      {objects.map((object) => (
+        <SceneObjectMesh key={object.id} object={object} />
+      ))}
 
       {characters.map((c) => (
         <CharacterMesh key={c.id} char={c} />

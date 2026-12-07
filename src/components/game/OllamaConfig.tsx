@@ -13,9 +13,11 @@ export default function OllamaConfig({ onConfigChange, isMaster }: OllamaConfigP
 
   const [config, setConfig] = useState<OllamaConfig>(ollamaClient.getConfig());
   const [connected, setConnected] = useState<boolean | null>(null);
+  const [testing, setTesting] = useState(false);
   const [models, setModels] = useState<string[]>([]);
 
   const testConnection = async () => {
+    setTesting(true);
     setConnected(null);
     try {
       const ok = await ollamaClient.testConnection();
@@ -29,6 +31,8 @@ export default function OllamaConfig({ onConfigChange, isMaster }: OllamaConfigP
     } catch {
       setConnected(false);
       setModels([]);
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -42,8 +46,8 @@ export default function OllamaConfig({ onConfigChange, isMaster }: OllamaConfigP
   let statusClass: string;
 
   if (connected === null) {
-    statusIcon = <Wifi size={16} className="animate-pulse" />;
-    statusText = 'Testando...';
+    statusIcon = <Wifi size={16} className={testing ? 'animate-pulse' : ''} />;
+    statusText = testing ? 'Testando...' : 'Testar conexão';
     statusClass = 'border-[#1f232a] text-slate-400';
   } else if (connected) {
     statusIcon = <ShieldCheck size={16} />;
@@ -113,7 +117,7 @@ export default function OllamaConfig({ onConfigChange, isMaster }: OllamaConfigP
         <div className="flex items-center gap-3">
           <button
             onClick={testConnection}
-            disabled={connected === null}
+            disabled={testing}
             className={`flex-1 glass-btn text-xs justify-center ${statusClass}`}
           >
             {statusIcon} {statusText}

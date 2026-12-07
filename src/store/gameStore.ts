@@ -34,8 +34,11 @@ export const useStore = create<UIState>()(
       setPanelOpen: (p) => set({ panelOpen: p }),
       togglePanel: (p) => set((s) => ({ panelOpen: s.panelOpen === p ? null : p })),
 
-      quality: 'medium',
-      setQuality: (q) => set({ quality: q }),
+      quality: (localStorage.getItem('forja.quality') as UIState['quality']) || 'medium',
+      setQuality: (q) => {
+        localStorage.setItem('forja.quality', q);
+        set({ quality: q });
+      },
 
       room: null,
       setRoom: (r) => set({ room: r }),
