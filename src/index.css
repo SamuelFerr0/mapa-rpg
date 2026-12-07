@@ -1,0 +1,100 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-bg: #0b0c10;
+    --color-surface: #121214;
+    --color-border: #1f232a;
+    --color-text: #e2e8f0;
+    --color-muted: #94a3b8;
+    --color-accent: #7c3aed;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-[#0b0c10] text-slate-200 antialiased selection:bg-accent-500 selection:text-white;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #0b0c10;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #24242a;
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #374151;
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-[#121214]/80 backdrop-blur-md border border-[#1f232a]/60 rounded-xl shadow-2xl;
+  }
+
+  .glass-btn {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-200
+           bg-[#1a1a1e] border border-[#1f232a] text-slate-300 hover:bg-[#24242a] hover:border-accent-500/40 hover:text-white
+           focus:outline-none focus:ring-2 focus:ring-accent-500/30 active:scale-[0.97];
+  }
+
+  .glass-btn-primary {
+    @apply glass-btn bg-accent-500/10 border-accent-500/30 text-accent-300 hover:bg-accent-500/20 hover:border-accent-500 hover:text-accent-200;
+  }
+
+  .glass-btn-danger {
+    @apply glass-btn bg-red-900/10 border-red-900/30 text-red-400/90 hover:bg-red-900/20 hover:border-red-500/40 hover:text-red-300;
+  }
+
+  .input-field {
+    @apply w-full bg-[#0b0c10]/60 border border-[#1f232a] rounded-lg px-4 py-3 text-slate-200 placeholder-slate-500
+           transition-all duration-200 focus:outline-none focus:border-accent-500/50 focus:ring-1 focus:ring-accent-500;
+  }
+
+  .sidebar-item {
+    @apply flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-slate-400 transition-colors duration-200
+           hover:bg-[#1a1a1e] hover:text-slate-200 hover:border-transparent border-transparent border;
+  }
+
+  .sidebar-item.active {
+    @apply bg-accent-500/10 text-accent-300 border-accent-500/20;
+  }
+
+  .card {
+    @apply glass-panel p-6 transition-all duration-300 hover:border-accent-500/30;
+  }
+
+  .section-title {
+    @apply text-lg font-semibold text-slate-200 tracking-tight mb-1;
+  }
+
+  .section-subtitle {
+    @apply text-xs text-slate-500 uppercase tracking-wider mb-4;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .no-select {
+    user-select: none;
+  }
+}

@@ -1,0 +1,73 @@
+export interface OllamaConfig {
+  url: string;
+  model: string;
+  systemPrompt: string;
+}
+
+const DEFAULT_CONFIG: OllamaConfig = {
+  url: 'http://localhost:3001',
+  model: 'llama3',
+  systemPrompt: `Você é um Mestre de RPG experiente de terror sobrenatural e investigação. Crie narrativas imersivas, sombrias e detalhadas em português do Brasil. Descreva cenários, NPCs e consequências das ações dos jogadores. Se possível, sugira elementos que possam ser construídos em um mapa 3D. Mantenha as respostas curtas e diretas, focadas na narrativa.`,
+};
+
+export class OllamaClient {
+  private config: OllamaConfig;
+
+  constructor(config: OllamaConfig = DEFAULT_CONFIG) {
+    this.config = config;
+  }
+
+  setConfig(config: Partial<OllamaConfig>) {
+    this.config = { ...this.config, ...config };
+  }
+
+  getConfig(): OllamaConfig {
+    return { ...this.config };
+  }
+
+  async testConnection(): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.config.url}/api/ollama/models`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(5000),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async listModels(): Promise<string[]> {
+    const res = await fetch(`${this.config.url}/api/ollama/models`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error('Não foi possível listar modelos');
+    const data = await res.json();
+    return (data.models || []).map((m: any) => m.name);
+  }
+
+  async narrate(prompt: string, context?: number[]): Promise<string> {
+    const res = await fetch(`${this.config.url}/api/ollama/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({
+        model: this.config.model,
+        prompt,
+        system: this.config.systemPrompt,
+        stream: false,
+        ...(context ? { context } : {}),
+      }),
+    });
+
+    if (!res.ok) {
+      const errorText = await res.text().catch(() => 'Erro desconhecido');
+      throw new Error(`Ollama respondeu ${res.status}: ${errorText}`);
+    }
+
+    const data = await res.json();
+    return data.response || '';
+  }
+}
+
+export const ollamaClient = new OllamaClient();
