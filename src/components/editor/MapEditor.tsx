@@ -4,7 +4,7 @@ import { Plus, Save, ArrowLeft, Box, TreePine, Building2, Lightbulb, Trash2, Rot
 import { useStore } from '@/store/gameStore';
 import { GameScene } from '@/components/game/Scene3D';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
-import type { Character, SceneObject, SceneObjectKind } from '@/types';
+import type { SceneObject, SceneObjectKind } from '@/types';
 
 const TOOLS: { id: SceneObjectKind; label: string; icon: React.ElementType }[] = [
   { id: 'wall', label: 'Parede', icon: Box },
@@ -17,28 +17,13 @@ const TOOLS: { id: SceneObjectKind; label: string; icon: React.ElementType }[] =
   { id: 'npc', label: 'NPC', icon: Building2 },
 ];
 
-const baseChar: Character = {
-  id: 'investigator',
-  name: 'Investigador',
-  owner_id: 'local',
-  room_id: null,
-  position: { x: 0, y: 0, z: 0 },
-  rotation: { x: 0, y: 0, z: 0 },
-  attributes: {},
-  inventory: [],
-  is_npc: false,
-  is_visible: true,
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-};
-
 export default function MapEditor() {
   const navigate = useNavigate();
   const { mapId } = useParams();
   const { setToast, quality } = useStore();
   const [activeTool, setActiveTool] = useState<SceneObjectKind>('wall');
   const [objects, setObjects] = useState<SceneObject[]>([]);
-  const [mapName, setMapName] = useState('Meu cenário');
+  const [mapName, setMapName] = useState('Salão da Mansão');
 
   useEffect(() => {
     if (!mapId) return;
@@ -80,11 +65,10 @@ export default function MapEditor() {
     if (!mapId) navigate(`/editor/${saved[0].id}`, { replace: true });
   };
 
-  const characters = [baseChar];
 
   return (
     <div className="relative h-screen overflow-hidden bg-[#0b0c10]">
-      <GameScene characters={characters} objects={objects} quality={quality} />
+      <GameScene characters={[]} objects={objects} quality={quality} />
 
       <div className="absolute inset-0 z-20 pointer-events-none">
         <div className="absolute top-4 left-4 right-4 flex justify-between items-start gap-3 pointer-events-auto">
