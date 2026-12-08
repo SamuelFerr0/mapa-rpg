@@ -332,6 +332,43 @@ function SceneObjectMesh({
   );
 }
 
+function SelectedObjectTracker({
+  selectedObjectId,
+  selectedMeshRef,
+  onObjectMove,
+}: {
+  selectedObjectId: string | null;
+  selectedMeshRef: React.MutableRefObject<THREE.Object3D | null>;
+  onObjectMove?: (id: string, position: { x: number; y: number; z: number }) => void;
+}) {
+  const lastPosition = useRef<{ x: number; y: number; z: number } | null>(null);
+
+  useEffect(() => {
+    lastPosition.current = null;
+  }, [selectedObjectId]);
+
+  useFrame(() => {
+    if (!selectedObjectId || !selectedMeshRef.current || !onObjectMove) {
+      lastPosition.current = null;
+      return;
+    }
+
+    const position = selectedMeshRef.current.position;
+    const next = { x: position.x, y: position.y, z: position.z };
+    const previous = lastPosition.current;
+    if (!previous) {
+      lastPosition.current = next;
+      return;
+    }
+    if (previous.x !== next.x || previous.y !== next.y || previous.z !== next.z) {
+      lastPosition.current = next;
+      onObjectMove(selectedObjectId, next);
+    }
+  });
+
+  return null;
+}
+
 export function GameScene({
   characters,
   objects = [],
@@ -368,19 +405,6 @@ export function GameScene({
     selectedMeshRef.current = selectedObjectId ? meshRefs.current[selectedObjectId] ?? null : null;
   }, [selectedObjectId]);
 
-  const lastPosition = useRef<{ x: number; y: number; z: number } | null>(null);
-
-  useFrame(() => {
-    if (!selectedObjectId || !selectedMeshRef.current || !onObjectMove) return;
-    const mesh = selectedMeshRef.current;
-    const pos = mesh.position;
-    const prev = lastPosition.current;
-    if (!prev || prev.x !== pos.x || prev.y !== pos.y || prev.z !== pos.z) {
-      lastPosition.current = { x: pos.x, y: pos.y, z: pos.z };
-      onObjectMove(selectedObjectId, { x: pos.x, y: pos.y, z: pos.z });
-    }
-  });
-
   const dustPositions = useMemo(() => {
     const positions = new Float32Array(150 * 3);
     for (let i = 0; i < 150; i++) {
@@ -414,6 +438,11 @@ export function GameScene({
       <pointLight intensity={0.65} color="#748eaa" position={[8, 7, 7]} />
       <OrbitControls ref={controlsRef} target={[0, 2.35, -2.2]} enablePan enableRotate enableZoom minDistance={4} maxDistance={24} maxPolarAngle={Math.PI / 2 - 0.04} />
       <CameraKeyboard controlsRef={controlsRef} />
+      <SelectedObjectTracker
+        selectedObjectId={selectedObjectId}
+        selectedMeshRef={selectedMeshRef}
+        onObjectMove={onObjectMove}
+      />
 
       <Suspense fallback={null}>
         {template === 'mansao' ? (

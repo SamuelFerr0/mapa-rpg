@@ -1,4 +1,5 @@
-import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { ensureSupabaseUser, getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { SceneObject } from '@/types';
 
 export interface SupabaseMap {
@@ -31,6 +32,14 @@ export interface SupabaseMapObject {
   updated_at: string;
 }
 
+type Position = { x: number; y: number; z: number };
+type ObjectMoveListener = (objectId: string, position: Position) => void;
+type MapChannelEntry = { channel: RealtimeChannel; ready: Promise<boolean> };
+
+const mapChannels: Record<string, MapChannelEntry> = {};
+const moveListeners: Record<string, Set<ObjectMoveListener>> = {};
+let databaseChannelId = 0;
+
 function toSceneObject(obj: SupabaseMapObject): SceneObject {
   return {
     id: obj.id,
@@ -43,8 +52,9 @@ function toSceneObject(obj: SupabaseMapObject): SceneObject {
   };
 }
 
-function toSupabaseObject(mapId: string, obj: SceneObject): Omit<SupabaseMapObject, 'id' | 'created_at' | 'updated_at'> {
+function toSupabaseObject(mapId: string, obj: SceneObject): Omit<SupabaseMapObject, 'created_at' | 'updated_at'> {
   return {
+    id: obj.id,
     map_id: mapId,
     kind: obj.kind,
     asset_id: obj.assetId || null,
@@ -59,11 +69,58 @@ function toSupabaseObject(mapId: string, obj: SceneObject): Omit<SupabaseMapObje
   };
 }
 
-let mapChannels: Record<string, any> = {};
+function ensureMoveChannel(mapId: string): MapChannelEntry {
+  const existing = mapChannels[mapId];
+  if (existing) return existing;
+
+  const supabase = getSupabase();
+  const channel = supabase.channel(`map-live:${mapId}`, {
+    config: { broadcast: { self: false } },
+  });
+
+  channel.on('broadcast', { event: 'message' }, (payload: any) => {
+    const event = payload?.payload;
+    if (event?.type !== 'object.move' || !event.payload) return;
+    const { objectId, position } = event.payload;
+    moveListeners[mapId]?.forEach((listener) => listener(objectId, position));
+  });
+
+  let setReady: (connected: boolean) => void = () => {};
+  const ready = new Promise<boolean>((resolve) => {
+    setReady = resolve;
+  });
+  const entry = { channel, ready };
+  mapChannels[mapId] = entry;
+
+  channel.subscribe((status, error) => {
+    if (status === 'SUBSCRIBED') {
+      setReady(true);
+      return;
+    }
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+      setReady(false);
+      if (status !== 'CLOSED') console.error(`Realtime do mapa ${mapId}: ${status}`, error);
+    }
+  });
+
+  return entry;
+}
+
+function subscribeObjectMove(mapId: string, onMove: ObjectMoveListener) {
+  if (!isSupabaseConfigured) return () => {};
+  if (!moveListeners[mapId]) moveListeners[mapId] = new Set();
+  moveListeners[mapId].add(onMove);
+  ensureMoveChannel(mapId);
+
+  return () => {
+    moveListeners[mapId]?.delete(onMove);
+  };
+}
 
 export const supabaseMaps = {
   async list(ownerId?: string) {
     if (!isSupabaseConfigured) throw new Error('Supabase não configurado');
+    await ensureSupabaseUser();
     const supabase = getSupabase();
     let query = supabase.from('maps').select('*').order('updated_at', { ascending: false });
     if (ownerId) query = query.eq('owner_id', ownerId);
@@ -74,13 +131,15 @@ export const supabaseMaps = {
 
   async get(mapId: string) {
     if (!isSupabaseConfigured) throw new Error('Supabase não configurado');
+    await ensureSupabaseUser();
     const supabase = getSupabase();
     const { data: map, error: mapError } = await supabase
       .from('maps')
       .select('*')
       .eq('id', mapId)
-      .single();
+      .maybeSingle();
     if (mapError) throw mapError;
+    if (!map) throw new Error('Mapa não encontrado na nuvem.');
 
     const { data: objects, error: objError } = await supabase
       .from('map_objects')
@@ -97,19 +156,20 @@ export const supabaseMaps = {
 
   async save({ map, objects }: { map: Partial<SupabaseMap>; objects: SceneObject[] }) {
     if (!isSupabaseConfigured) throw new Error('Supabase não configurado');
+    const ownerId = await ensureSupabaseUser();
     const supabase = getSupabase();
 
     const { data: savedMap, error: mapError } = await supabase
       .from('maps')
       .upsert({
         id: map.id,
-        owner_id: map.owner_id,
+        owner_id: ownerId,
         room_id: map.room_id || null,
         name: map.name,
         description: map.description || null,
         thumbnail_url: map.thumbnail_url || null,
         version: map.version || 1,
-        is_public: map.is_public || false,
+        is_public: map.is_public ?? false,
         updated_at: new Date().toISOString(),
       })
       .select()
@@ -117,11 +177,13 @@ export const supabaseMaps = {
     if (mapError) throw mapError;
 
     if (savedMap.id) {
-      await supabase.from('map_objects').delete().eq('map_id', savedMap.id);
+      const { error: deleteError } = await supabase.from('map_objects').delete().eq('map_id', savedMap.id);
+      if (deleteError) throw deleteError;
+
       if (objects.length > 0) {
         const { error: objError } = await supabase
           .from('map_objects')
-          .insert(objects.map((o) => toSupabaseObject(savedMap.id, o)));
+          .insert(objects.map((object) => toSupabaseObject(savedMap.id, object)));
         if (objError) throw objError;
       }
     }
@@ -131,43 +193,54 @@ export const supabaseMaps = {
 
   async remove(mapId: string) {
     if (!isSupabaseConfigured) throw new Error('Supabase não configurado');
+    await ensureSupabaseUser();
     const supabase = getSupabase();
     const { error } = await supabase.from('maps').delete().eq('id', mapId);
     if (error) throw error;
   },
 
-  subscribeToMap(mapId: string, onChange: (objects: SceneObject[]) => void) {
+  subscribeToMap(mapId: string, onChange: (objects: SceneObject[]) => void, onMove?: ObjectMoveListener) {
     if (!isSupabaseConfigured) return () => {};
     const supabase = getSupabase();
-    const channel = supabase.channel(`map:${mapId}`);
+    const channel = supabase.channel(`map-db:${mapId}:${++databaseChannelId}`);
 
-    channel
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'map_objects', filter: `map_id=eq.${mapId}` },
-        async () => {
-          const { data } = await supabase
-            .from('map_objects')
-            .select('*')
-            .eq('map_id', mapId)
-            .order('created_at', { ascending: true });
-          if (data) onChange((data || []).map(toSceneObject));
+    channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'map_objects', filter: `map_id=eq.${mapId}` },
+      async () => {
+        const { data, error } = await supabase
+          .from('map_objects')
+          .select('*')
+          .eq('map_id', mapId)
+          .order('created_at', { ascending: true });
+        if (error) {
+          console.error(`Erro ao recarregar o mapa ${mapId}:`, error);
+          return;
         }
-      )
-      .subscribe();
+        onChange((data || []).map(toSceneObject));
+      }
+    );
+
+    const unsubscribeMove = onMove ? subscribeObjectMove(mapId, onMove) : undefined;
+    channel.subscribe((status, error) => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error(`Sincronização do mapa ${mapId}: ${status}`, error);
+      }
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      unsubscribeMove?.();
+      void supabase.removeChannel(channel);
     };
   },
 
-  broadcastObjectMove(mapId: string, objectId: string, position: { x: number; y: number; z: number }) {
+  async broadcastObjectMove(mapId: string, objectId: string, position: Position) {
     if (!isSupabaseConfigured) return;
-    const supabase = getSupabase();
-    if (!mapChannels[mapId]) {
-      mapChannels[mapId] = supabase.channel(`map:${mapId}`).subscribe();
-    }
-    mapChannels[mapId].send({
+    await ensureSupabaseUser();
+    const entry = ensureMoveChannel(mapId);
+    if (!await entry.ready) throw new Error('Não foi possível conectar ao canal do mapa.');
+
+    const response = await entry.channel.send({
       type: 'broadcast',
       event: 'message',
       payload: {
@@ -175,23 +248,6 @@ export const supabaseMaps = {
         payload: { objectId, position },
       },
     });
-  },
-
-  subscribeObjectMove(mapId: string, onMove: (objectId: string, position: { x: number; y: number; z: number }) => void) {
-    if (!isSupabaseConfigured) return () => {};
-    const supabase = getSupabase();
-    if (!mapChannels[mapId]) {
-      mapChannels[mapId] = supabase.channel(`map:${mapId}`).subscribe();
-    }
-    mapChannels[mapId].on('broadcast', { event: 'message' }, (payload: any) => {
-      const event = payload?.payload;
-      if (event?.type === 'object.move' && event.payload) {
-        onMove(event.payload.objectId, event.payload.position);
-      }
-    });
-
-    return () => {
-      // não remove o canal pois pode ser compartilhado
-    };
+    if (response !== 'ok') throw new Error(`Falha ao transmitir movimento: ${response}`);
   },
 };

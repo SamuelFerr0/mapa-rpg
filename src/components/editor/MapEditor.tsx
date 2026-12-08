@@ -136,7 +136,6 @@ export default function MapEditor() {
 
   useEffect(() => {
     let cancelled = false;
-    const unsubscribeMapRef = useRef<(() => void) | undefined>(undefined);
     modelUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     modelUrlsRef.current = [];
 
@@ -158,19 +157,22 @@ export default function MapEditor() {
       setCloudMode('local');
       let saved = loadFromLocal();
 
-      if (!saved && isSupabaseConfigured) {
-        setCloudMode('supabase');
+      if (isSupabaseConfigured) {
         try {
           const { map, objects } = await supabaseMaps.get(mapId);
+          if (cancelled) return;
           saved = { id: map.id, name: map.name, objects, updatedAt: map.updated_at } as any;
+          setCloudMode('supabase');
         } catch (err) {
-          setToast({ message: 'Não foi possível carregar o mapa da nuvem.', type: 'error' });
-          return;
+          if (!saved) {
+            if (!cancelled) setToast({ message: 'Não foi possível carregar o mapa da nuvem.', type: 'error' });
+            return;
+          }
         }
       }
 
       if (!saved) {
-        setToast({ message: 'Esse mapa não foi encontrado.', type: 'error' });
+        if (!cancelled) setToast({ message: 'Esse mapa não foi encontrado.', type: 'error' });
         return;
       }
 
@@ -189,42 +191,34 @@ export default function MapEditor() {
       }
       setMapName(saved.name);
       setObjects(restored);
-
-      if (cloudMode === 'supabase' && isSupabaseConfigured) {
-        unsubscribeMapRef.current = supabaseMaps.subscribeToMap(mapId, (remoteObjects) => {
-          setObjects((local) => {
-            const next = local.map((o) => {
-              const remote = remoteObjects.find((r) => r.id === o.id);
-              if (remote) {
-                return { ...o, position: remote.position, rotationY: remote.rotationY };
-              }
-              return o;
-            });
-            return next;
-          });
-        });
-
-        const unsubscribeMove = supabaseMaps.subscribeObjectMove(mapId, (objectId, position) => {
-          setObjects((local) =>
-            local.map((o) => (o.id === objectId ? { ...o, position } : o))
-          );
-        });
-        const originalUnsubscribe = unsubscribeMapRef.current;
-        unsubscribeMapRef.current = () => {
-          originalUnsubscribe?.();
-          unsubscribeMove();
-        };
-      }
     };
 
     void loadMap();
     return () => {
       cancelled = true;
-      if (unsubscribeMapRef.current) unsubscribeMapRef.current();
       modelUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       modelUrlsRef.current = [];
     };
-  }, [mapId, setToast, template, cloudMode]);
+  }, [mapId, setToast, template]);
+
+  useEffect(() => {
+    if (!mapId || cloudMode !== 'supabase' || !isSupabaseConfigured) return;
+
+    return supabaseMaps.subscribeToMap(
+      mapId,
+      (remoteObjects) => {
+        setObjects((local) => remoteObjects.map((remote) => {
+          const current = local.find((object) => object.id === remote.id);
+          return current ? { ...remote, assetUrl: current.assetUrl } : remote;
+        }));
+      },
+      (objectId, position) => {
+        setObjects((local) =>
+          local.map((object) => (object.id === objectId ? { ...object, position } : object))
+        );
+      }
+    );
+  }, [mapId, cloudMode]);
 
   const beforeUnload = (event: BeforeUnloadEvent) => {
     if (!preventClosing || objects.length === 0) return;
@@ -438,12 +432,11 @@ export default function MapEditor() {
   };
 
   const moveObject = (id: string, axis: 'x' | 'y' | 'z', delta: number) => {
-    updateObject(id, (object) => ({
-      ...object,
-      position: { ...object.position, [axis]: snap(object.position[axis] + delta) },
-    }));
-    const updated = objects.find((o) => o.id === id);
-    if (updated) broadcastMove(id, updated.position);
+    const current = objects.find((object) => object.id === id);
+    if (!current) return;
+    const position = { ...current.position, [axis]: snap(current.position[axis] + delta) };
+    updateObject(id, (object) => ({ ...object, position }));
+    broadcastMove(id, position);
   };
 
   const resizeObject = (id: string, axis: 'x' | 'y' | 'z', value: number) => {
@@ -455,7 +448,9 @@ export default function MapEditor() {
 
   const broadcastMove = (id: string, position: { x: number; y: number; z: number }) => {
     if (cloudMode === 'supabase' && isSupabaseConfigured && mapId) {
-      supabaseMaps.broadcastObjectMove(mapId, id, position);
+      void supabaseMaps.broadcastObjectMove(mapId, id, position).catch((error) => {
+        console.error('Falha ao sincronizar movimento do objeto:', error);
+      });
     }
   };
 
@@ -469,14 +464,12 @@ export default function MapEditor() {
       objects: objects.map(({ assetUrl, ...object }) => object),
       updatedAt: new Date().toISOString(),
     });
-    setCloudMode('local');
 
     if (isSupabaseConfigured || cloudMode === 'supabase') {
       try {
         await supabaseMaps.save({
           map: {
             id: mapIdToSave,
-            owner_id: 'local',
             room_id: undefined,
             name: mapName.trim() || 'Meu cenário',
             version: 1,
@@ -489,8 +482,11 @@ export default function MapEditor() {
           type: 'success',
         });
       } catch (err) {
+        const message = err instanceof Error
+          ? err.message
+          : (err as { message?: string } | null)?.message || 'erro desconhecido';
         setToast({
-          message: `Salvo no navegador. Nuvem indisponível: ${err instanceof Error ? err.message : 'erro desconhecido'}`,
+          message: `Salvo no navegador. Nuvem indisponível: ${message}`,
           type: 'error',
         });
       }
