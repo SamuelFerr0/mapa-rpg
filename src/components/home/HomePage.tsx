@@ -53,16 +53,14 @@ export default function HomePage() {
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-8 md:px-8 md:py-12">
-        <div className="mb-6 rounded-xl border border-amber-900/40 bg-amber-950/20 px-4 py-3 text-sm text-amber-100/90">
-          <div className="flex items-start gap-3">
-            <ShieldAlert className="mt-0.5 shrink-0 text-amber-400" size={18} />
-            <p>
-              {isSupabaseConfigured
-                ? 'O Supabase está configurado, mas o fluxo de criação/autenticação de salas ainda não está integrado. Mapas, campanhas e personagens desta versão são salvos apenas neste navegador.'
-                : 'Modo local: mapas, campanhas e personagens são salvos neste navegador. O multiplayer online ainda depende de configurar e integrar autenticação/Supabase.'}
-            </p>
+        {!isSupabaseConfigured && (
+          <div className="mb-6 rounded-xl border border-amber-900/40 bg-amber-950/20 px-4 py-3 text-sm text-amber-100/90">
+            <div className="flex items-start gap-3">
+              <ShieldAlert className="mt-0.5 shrink-0 text-amber-400" size={18} />
+              <p>Modo local: mapas, campanhas e personagens são salvos neste navegador. O multiplayer online ainda depende de configurar e integrar autenticação/Supabase.</p>
+            </div>
           </div>
-        </div>
+        )}
 
         {statusMessage && (
           <div role="status" className="mb-5 flex items-start justify-between gap-3 rounded-lg border border-red-900/50 bg-red-950/30 px-4 py-3 text-sm text-red-200">
