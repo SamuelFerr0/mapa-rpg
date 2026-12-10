@@ -34,10 +34,26 @@ export default function OllamaGuidePage() {
           </div>
         </section>
 
+        <section className="glass-panel border-emerald-900/40 bg-emerald-950/10 p-5">
+          <div className="flex items-center gap-2">
+            <Download size={19} className="text-emerald-400" />
+            <h2 className="font-serif text-lg font-semibold">Baixar o Forja Mestre Offline completo</h2>
+          </div>
+          <p className="mt-3 text-sm leading-6 text-slate-400">O pacote inclui o <b>aplicativo, o proxy e o modelo personalizado para RPG e criação de mapas</b>. Você não precisa baixar o código do projeto nem usar o GitHub.</p>
+          <a href="/forja-mestre-offline.zip" download className="glass-btn-primary mt-4 border-emerald-500/30 bg-emerald-500/10 text-emerald-300"><Download size={17} /> Baixar Forja Mestre Offline (.zip)</a>
+          <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-6 text-slate-400">
+            <li>Extraia o ZIP em uma pasta de sua preferência.</li>
+            <li>Com Ollama e Node.js instalados, execute <code className="text-accent-300">powershell -ExecutionPolicy Bypass -File .\setup-forja-mestre.ps1</code>. A primeira instalação precisa de internet para baixar o modelo.</li>
+            <li>Depois da instalação, execute <code className="text-accent-300">powershell -ExecutionPolicy Bypass -File .\start-forja-mestre.ps1</code>.</li>
+            <li>Abra <code className="text-accent-300">http://localhost:3001/solo</code>. <b>A partir daí, aplicativo, campanha e IA funcionam sem internet.</b></li>
+          </ol>
+          <p className="mt-3 text-xs leading-5 text-slate-500">O mesmo proxy também permite usar a IA local com o site online. Não exponha esse proxy na internet sem autenticação.</p>
+        </section>
+
         <section className="glass-panel p-5">
           <div className="flex items-center gap-2">
             <Download size={19} className="text-emerald-400" />
-            <h2 className="font-serif text-lg font-semibold">Instalação rápida no Windows</h2>
+            <h2 className="font-serif text-lg font-semibold">Alternativa: usar os scripts do repositório</h2>
           </div>
           <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-6 text-slate-400">
             <li>
