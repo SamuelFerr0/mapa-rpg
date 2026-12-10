@@ -71,7 +71,7 @@ export class OllamaClient {
     return (data.models || []).map((m: any) => m.name);
   }
 
-  async narrate(prompt: string, context?: number[], systemOverride?: string): Promise<string> {
+  async narrate(prompt: string, context?: number[], systemOverride?: string, json = false): Promise<string> {
     const res = await fetch(`${this.config.url}/api/ollama/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -81,6 +81,7 @@ export class OllamaClient {
         prompt,
         system: systemOverride || this.config.systemPrompt,
         stream: false,
+        ...(json ? { format: 'json' } : {}),
         ...(context ? { context } : {}),
       }),
     });
@@ -91,7 +92,10 @@ export class OllamaClient {
     }
 
     const data = await res.json();
-    return data.response || '';
+    if (typeof data.response !== 'string' || !data.response.trim()) {
+      throw new Error(data.error || 'Ollama retornou uma resposta vazia.');
+    }
+    return data.response;
   }
 }
 
