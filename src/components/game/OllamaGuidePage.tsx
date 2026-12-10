@@ -1,106 +1,127 @@
 import { Link } from 'react-router-dom';
-import { BookOpen, ArrowRight, Play, Info as InfoCircle, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Cpu, Download, Info as InfoCircle, Play, Sparkles } from 'lucide-react';
+
+function CodeBlock({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mt-3 rounded-lg border border-[#1f232a] bg-[#0b0c10] p-3">
+      <div className="mb-1 text-[10px] uppercase tracking-wider text-slate-500">Terminal</div>
+      <code className="whitespace-pre-line font-mono text-xs leading-5 text-accent-300">{children}</code>
+    </div>
+  );
+}
 
 export default function OllamaGuidePage() {
   return (
     <div className="min-h-screen bg-[#0b0c10] text-slate-200">
       <header className="sticky top-0 z-10 flex items-center gap-4 border-b border-[#1f232a] bg-[#0b0c10]/90 px-5 py-4 backdrop-blur">
-        <Link to="/" className="glass-btn px-3 py-2" aria-label="Voltar para início"><ArrowRight className="rotate-180" size={17} /></Link>
+        <Link to="/" className="glass-btn px-3 py-2" aria-label="Voltar para início"><ArrowRight size={17} className="rotate-180" /></Link>
         <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-accent-500/30 bg-accent-500/10 text-accent-300"><BookOpen size={20} /></div>
         <div>
-          <h1 className="font-serif text-xl font-bold">Guia da IA Mestre com Ollama</h1>
-          <p className="text-xs text-slate-500">100% local, grátis e sem chave de API</p>
+          <h1 className="font-serif text-xl font-bold">Como ativar a IA no modo solo</h1>
+          <p className="text-xs text-slate-500">Modelo Forja Mestre · local, privado e sem cobrança por uso</p>
         </div>
       </header>
 
-      <div className="mx-auto max-w-4xl px-5 py-8">
-        <div className="glass-panel mb-6 p-5">
+      <main className="mx-auto max-w-4xl space-y-6 px-5 py-8">
+        <section className="glass-panel p-5">
           <div className="flex items-start gap-3">
-            <InfoCircle className="mt-0.5 shrink-0 text-accent-400" size={18} />
-            <div>
-              <p className="font-semibold text-slate-100 mb-1">O que é isso?</p>
-              <p className="text-sm text-slate-400">
-                O Forja de Mapas usa uma IA rodando <b>no seu próprio computador</b> (via Ollama) para narrar sessões, sugerir cenários e montar rascunhos de mapas no editor. Não envia dados para nenhuma API externa e não custa nada.
-              </p>
+            <InfoCircle className="mt-0.5 shrink-0 text-accent-400" size={19} />
+            <div className="text-sm leading-6 text-slate-400">
+              <p className="font-semibold text-slate-100">Antes de começar</p>
+              <p className="mt-1">Hoje o modelo roda <b>no computador de cada jogador</b> ou em um servidor Ollama compartilhado. A Vercel hospeda o site, mas não executa o modelo. Se o Ollama e o proxy não estiverem rodando, o modo solo ficará offline.</p>
+              <p className="mt-2">Ao usar <code className="text-accent-300">localhost</code>, o navegador procura o Ollama no dispositivo de quem está jogando — não no servidor do site.</p>
             </div>
           </div>
-        </div>
+        </section>
 
-        <ol className="space-y-6">
-          {[
-            {
-              num: 1,
-              title: 'Instale o Ollama no computador do mestre',
-              body: 'Baixe e instale em <code className="bg-[#0b0c10] px-1.5 py-0.5 rounded border border-[#1f232a] text-accent-300 text-xs">ollama.com</code>. Depois abra o terminal e baixe um modelo:',
-              code: 'ollama pull llama3',
-              hint: 'Pode usar também mistral, phi3 ou gemma2: ollama pull mistral',
-            },
-            {
-              num: 2,
-              title: 'Rode o proxy Ollama (este projeto)',
-              body: 'O navegador não conversa diretamente com o Ollama por questões de segurança/CORS, então este projeto inclui um pequeno proxy na pasta <code className="bg-[#0b0c10] px-1.5 py-0.5 rounded border border-[#1f232a] text-accent-300 text-xs">ollama-proxy</code>. Deixe essa janela aberta enquanto jogar:',
-              code: 'cd ollama-proxy\nnpm install\nnpm start',
-              hint: 'O proxy fica disponível em http://localhost:3001',
-            },
-            {
-              num: 3,
-              title: 'Configure a URL no site',
-              body: 'No Forja, abra a página de configuração da IA (painel do mestre ou configurações) e cole a URL do proxy:',
-              code: 'http://localhost:3001',
-              hint: 'Se o Ollama estiver em outro computador da rede, use o IP dele, ex: http://192.168.1.50:3001. Clique em "Testar conexão".',
-            },
-            {
-              num: 4,
-              title: 'Comece uma campanha solo',
-              body: 'Abra o Modo solo, personalize seu personagem e descreva a cena inicial no chat. O mestre usará o histórico da campanha, pedirá dados quando necessário e criará o mapa 3D automaticamente quando você mudar de local. A campanha fica salva no navegador e cada mapa pode ser aberto no editor.',
-              code: null,
-              hint: 'Se a narrativa aparecer sem mapa, use o botão “Gerar mapa desta cena”. O gerador organiza peças e modelos existentes; modelos 3D próprios podem ser importados no editor.',
-            },
-          ].map((step) => (
-            <li key={step.num} className="glass-panel p-5 mb-2">
-              <div className="flex gap-3 mb-3">
-                <div className="flex-shrink-0 w-8 h-8 rounded-full bg-accent-500/20 border border-accent-500 flex items-center justify-center text-accent-300 font-bold text-xs">{step.num}</div>
-                <div>
-                  <div className="font-semibold text-slate-100">{step.title}</div>
-                  <div className="mt-1 text-sm text-slate-400 leading-relaxed">{step.body}</div>
-                </div>
-              </div>
-              {step.code && (
-                <div className="bg-[#0b0c10] p-3 rounded border border-[#1f232a] mb-3">
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider mb-1">Terminal</div>
-                  <div className="font-mono text-xs text-accent-300 whitespace-pre-line">{step.code}</div>
-                </div>
-              )}
-              {step.hint && <div className="text-xs text-slate-500">{step.hint}</div>}
-              {step.num === 4 && (
-                <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  <Link to="/solo" className="glass-btn"><Play size={15} className="mr-1" /> Modo solo</Link>
-                  <Link to="/editor" className="glass-btn"><Play size={15} className="mr-1" /> Editor</Link>
-                  <Link to="/campaigns" className="glass-btn"><Play size={15} className="mr-1" /> Sala</Link>
-                </div>
-              )}
+        <section className="glass-panel p-5">
+          <div className="flex items-center gap-2">
+            <Download size={19} className="text-emerald-400" />
+            <h2 className="font-serif text-lg font-semibold">Instalação rápida no Windows</h2>
+          </div>
+          <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-6 text-slate-400">
+            <li>
+              Instale o Ollama pelo <a href="https://ollama.com/download" target="_blank" rel="noreferrer" className="text-accent-300 hover:underline">site oficial</a> ou execute:
+              <CodeBlock>winget install Ollama.Ollama</CodeBlock>
             </li>
-          ))}
-        </ol>
+            <li>Abra o aplicativo Ollama e deixe-o executando.</li>
+            <li>
+              Na raiz do projeto, execute o instalador do Forja Mestre:
+              <CodeBlock>npm run solo:setup</CodeBlock>
+              O script baixa o modelo recomendado, cria o <code className="text-accent-300">forja-mestre</code> e instala o proxy.
+            </li>
+            <li>
+              Deixe o proxy aberto enquanto jogar:
+              <CodeBlock>npm run solo:proxy</CodeBlock>
+            </li>
+            <li>Abra o <Link to="/solo" className="text-accent-300 hover:underline">Modo solo</Link>, selecione <b>Forja Mestre (recomendado)</b> e confirme que aparece <b>Ollama conectado</b>.</li>
+          </ol>
+        </section>
 
-        <div className="mt-8 glass-panel p-5">
-          <div className="flex items-start gap-3 mb-4">
-            <AlertTriangle className="mt-0.5 shrink-0 text-amber-400" size={18} />
-            <h2 className="font-semibold text-slate-100">Não está funcionando?</h2>
+        <section className="glass-panel p-5">
+          <div className="flex items-center gap-2">
+            <Play size={18} className="text-accent-400" />
+            <h2 className="font-serif text-lg font-semibold">Como começar a campanha</h2>
           </div>
-          <div className="space-y-3 text-sm text-slate-400 leading-relaxed">
-            <p><span className="font-bold text-slate-200">Conexão recusada:</span> verifique se o Ollama está rodando (<code className="bg-[#0b0c10] px-1 rounded text-accent-300">ollama serve</code>) e se o proxy foi iniciado em <code className="bg-[#0b0c10] px-1 rounded text-accent-300">http://localhost:3001</code>.</p>
-            <p><span className="font-bold text-slate-200">Modelo não encontrado:</span> rode <code className="bg-[#0b0c10] px-1 rounded text-accent-300">ollama pull llama3</code> (ou o modelo que escolheu na configuração).</p>
-            <p><span className="font-bold text-slate-200">Resposta demora muito:</span> modelos grandes dependem da sua placa de vídeo/RAM. Tente o <code className="bg-[#0b0c10] px-1 rounded text-accent-300">phi3</code>, que é mais leve.</p>
-            <p><span className="font-bold text-slate-200">Erro de JSON:</span> atualize o Ollama para uma versão com suporte a respostas estruturadas e tente outro modelo. A narrativa continua disponível mesmo quando a geração do mapa falha.</p>
-            <p><span className="font-bold text-slate-200">Dica:</span> peça à IA algo como "descreva um porão úmido, cheiro de mofo, uma porta trancada e sussurros nas paredes" e depois construa esse cenário no editor de mapas.</p>
-          </div>
-        </div>
+          <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-6 text-slate-400">
+            <li>Personalize nome, arquétipo, vida e inventário do personagem.</li>
+            <li>No chat, descreva quem você é e onde a história começa.</li>
+            <li>A IA narra com o histórico, cria o primeiro mapa e coloca seu personagem na cena.</li>
+            <li>Ao mudar de local na ficção, um mapa novo é gerado. Não crie outro mapa para cada mensagem: só quando a história mudar de lugar.</li>
+            <li>Quando o mestre pedir um teste, use o botão da rolagem. O resultado volta para a IA e influencia a narrativa.</li>
+          </ol>
+          <p className="mt-4 text-xs leading-5 text-slate-500">Se uma resposta vier sem mapa, use <b>Gerar mapa desta cena</b>. Você também pode abrir o mapa no editor e ajustar qualquer objeto.</p>
+        </section>
 
-        <div className="mt-6 flex justify-end">
-          <Link to="/" className="glass-btn-primary"><CheckCircle2 size={16} className="mr-1" /> Entendi, voltar ao início</Link>
+        <section className="glass-panel p-5">
+          <div className="flex items-center gap-2">
+            <Cpu size={19} className="text-accent-400" />
+            <h2 className="font-serif text-lg font-semibold">Qual modelo escolher</h2>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead className="text-xs uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-[#1f232a]"><th className="py-2">Memória disponível</th><th>Modelo</th><th>Download</th><th>Indicação</th></tr>
+              </thead>
+              <tbody className="divide-y divide-[#1f232a] text-slate-400">
+                <tr><td className="py-3">Cerca de 8 GB</td><td><code className="text-accent-300">qwen2.5:3b</code></td><td>1,9 GB</td><td>Mais rápido, mas menos consistente.</td></tr>
+                <tr className="bg-emerald-950/10"><td className="py-3">Cerca de 16 GB</td><td><code className="text-emerald-300">qwen2.5:7b</code></td><td>4,7 GB</td><td><b className="text-emerald-300">Recomendado para começar.</b></td></tr>
+                <tr><td className="py-3">Cerca de 32 GB</td><td><code className="text-accent-300">qwen2.5:14b</code></td><td>9 GB</td><td>Melhor narrativa, porém mais lento.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-4 text-xs leading-5 text-slate-500">A família Qwen 2.5 foi escolhida pelo suporte a português, role-play e respostas estruturadas em JSON. Modelos maiores precisam de mais memória e podem demorar mais em cada turno.</p>
+        </section>
+
+        <section className="glass-panel p-5">
+          <div className="flex items-center gap-2">
+            <Sparkles size={19} className="text-accent-400" />
+            <h2 className="font-serif text-lg font-semibold">O que é o Forja Mestre?</h2>
+          </div>
+          <p className="mt-3 text-sm leading-6 text-slate-400">É um <b>modelo personalizado local</b>, criado pelo arquivo <code className="text-accent-300">ollama/Modelfile</code>. Ele usa <code className="text-accent-300">qwen2.5:7b</code> como base e adiciona comportamento de mestre, temperatura e contexto adequados ao Forja.</p>
+          <p className="mt-2 text-sm leading-6 text-slate-400">Isso <b>não é um treinamento novo nem fine-tuning</b> e não exige placa de vídeo dedicada para criar o modelo. É uma configuração reutilizável. Se futuramente quisermos treinar com campanhas reais, esse material poderá servir como base para um fine-tuning separado.</p>
+          <CodeBlock>ollama pull qwen2.5:7b{`\n`}ollama create forja-mestre -f ollama/Modelfile</CodeBlock>
+        </section>
+
+        <section className="glass-panel p-5">
+          <div className="mb-3 flex items-center gap-2">
+            <AlertTriangle size={19} className="text-amber-400" />
+            <h2 className="font-serif text-lg font-semibold">Se não funcionar</h2>
+          </div>
+          <div className="space-y-3 text-sm leading-6 text-slate-400">
+            <p><b className="text-slate-200">Ollama offline:</b> abra o Ollama ou execute <code className="text-accent-300">ollama serve</code>. Depois rode <code className="text-accent-300">npm run solo:proxy</code> em outro terminal.</p>
+            <p><b className="text-slate-200">Model not found:</b> execute <code className="text-accent-300">npm run solo:setup</code> para baixar a base e recriar o Forja Mestre.</p>
+            <p><b className="text-slate-200">Erro de JSON:</b> atualize o Ollama e prefira o Forja Mestre ou Qwen 2.5. A narrativa continua disponível mesmo quando a geração do mapa falha.</p>
+            <p><b className="text-slate-200">Demora para responder:</b> escolha <code className="text-accent-300">qwen2.5:3b</code> ou feche programas pesados. O primeiro uso do modelo também pode demorar mais.</p>
+            <p><b className="text-slate-200">Jogar em outro dispositivo:</b> instale o Ollama nele ou use a URL de um proxy compartilhado acessível pela rede. Não exponha o proxy publicamente sem autenticação.</p>
+          </div>
+        </section>
+
+        <div className="flex flex-wrap justify-between gap-3">
+          <Link to="/" className="glass-btn"><ArrowRight size={16} className="rotate-180" /> Voltar</Link>
+          <Link to="/solo" className="glass-btn-primary"><CheckCircle2 size={16} /> Abrir modo solo</Link>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

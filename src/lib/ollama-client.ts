@@ -8,7 +8,7 @@ const STORAGE_KEY = 'forja.ollama';
 
 const DEFAULT_CONFIG: OllamaConfig = {
   url: 'http://localhost:3001',
-  model: 'llama3',
+  model: 'forja-mestre',
   systemPrompt: `Você é um Mestre de RPG experiente de terror sobrenatural e investigação. Crie narrativas imersivas, sombrias e detalhadas em português do Brasil. Descreva cenários, NPCs e consequências das ações dos jogadores. Se possível, sugira elementos que possam ser construídos em um mapa 3D. Mantenha as respostas curtas e diretas, focadas na narrativa.`,
 };
 

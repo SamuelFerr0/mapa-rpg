@@ -322,11 +322,13 @@ export default function SoloPage() {
             {ollamaOnline ? '● Ollama conectado' : ollamaOnline === false ? '● Ollama offline' : '● Verificando Ollama'}
           </span>
           <select value={model} onChange={(event) => setModel(event.target.value)} className="input-field w-32 px-3 py-2 text-sm" aria-label="Modelo do Ollama">
-            <option value="llama3">Llama 3</option>
+            <option value="forja-mestre">Forja Mestre (recomendado)</option>
+            <option value="qwen2.5:7b">Qwen 2.5 · 7B</option>
+            <option value="qwen2.5:3b">Qwen 2.5 · 3B (leve)</option>
+            <option value="qwen2.5:14b">Qwen 2.5 · 14B (avançado)</option>
             <option value="llama3.1">Llama 3.1</option>
             <option value="mistral">Mistral</option>
             <option value="phi3">Phi 3</option>
-            <option value="qwen2.5">Qwen 2.5</option>
           </select>
           <Link to="/guia-ollama" className="glass-btn px-3 text-xs" title="Guia do Ollama"><BookOpen size={15} /></Link>
           <button onClick={startNewCampaign} disabled={isWorking} className="glass-btn text-xs disabled:opacity-50"><RotateCw size={15} /> Nova campanha</button>
