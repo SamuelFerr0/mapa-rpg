@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { OrbitControls, useGLTF, TransformControls } from '@react-three/drei';
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Character, SceneObject } from '@/types';
 
 const ASSETS = '/assets/polyhaven';
@@ -249,8 +249,8 @@ function SceneObjectMesh({
           asset={modelId}
           url={object.assetUrl}
           position={[0, 0, 0]}
-          scale={[1.4 * scale[0], 1.4 * scale[1], 1.4 * scale[2]]}
-          rotationY={object.rotationY}
+          scale={1.4}
+          rotationY={0}
         />
       </group>
     );
@@ -377,6 +377,7 @@ export function GameScene({
   selectedObjectId = null,
   onObjectSelect,
   onObjectMove,
+  embedded = false,
 }: {
   characters: Character[];
   objects?: SceneObject[];
@@ -385,25 +386,33 @@ export function GameScene({
   selectedObjectId?: string | null;
   onObjectSelect?: (id: string | null) => void;
   onObjectMove?: (id: string, position: { x: number; y: number; z: number }) => void;
+  embedded?: boolean;
 }) {
   const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.5) : Math.min(pixelRatio, 2);
   const controlsRef = useRef<any>(null);
   const selectedMeshRef = useRef<THREE.Object3D | null>(null);
+  const [selectedMesh, setSelectedMesh] = useState<THREE.Object3D | null>(null);
   const meshRefs = useRef<Record<string, THREE.Object3D>>({});
   const meshToId = useRef<Record<string, string>>({});
 
   const registerMesh = (id: string, mesh: THREE.Object3D) => {
     meshRefs.current[id] = mesh;
     meshToId.current[mesh.uuid] = id;
-    if (selectedObjectId === id) selectedMeshRef.current = mesh;
+    if (selectedObjectId === id) {
+      selectedMeshRef.current = mesh;
+      setSelectedMesh(mesh);
+    }
   };
 
 
 
   useEffect(() => {
-    selectedMeshRef.current = selectedObjectId ? meshRefs.current[selectedObjectId] ?? null : null;
-  }, [selectedObjectId]);
+    const exists = selectedObjectId && objects.some((object) => object.id === selectedObjectId);
+    const mesh = exists ? meshRefs.current[selectedObjectId] ?? null : null;
+    selectedMeshRef.current = mesh;
+    setSelectedMesh(mesh);
+  }, [selectedObjectId, objects]);
 
   const dustPositions = useMemo(() => {
     const positions = new Float32Array(150 * 3);
@@ -421,7 +430,7 @@ export function GameScene({
       dpr={dpr}
       camera={{ position: [0, 7, 11], fov: 50 }}
       gl={{ antialias: quality !== 'low', alpha: true }}
-      style={{ position: 'fixed', inset: 0, background: '#20272b' }}
+      style={{ position: embedded ? 'absolute' : 'fixed', inset: 0, background: '#20272b' }}
     >
       <color attach="background" args={['#20272b']} />
       <fog attach="fog" args={['#20272b', 25, 60]} />
@@ -465,9 +474,9 @@ export function GameScene({
         {characters.map((character) => <CharacterMesh key={character.id} char={character} />)}
       </Suspense>
 
-      {selectedObjectId && selectedMeshRef.current && (
+      {selectedObjectId && selectedMesh && (
         <TransformControls
-          object={selectedMeshRef.current!}
+          object={selectedMesh}
           mode="translate"
           space="world"
           size={1.5}

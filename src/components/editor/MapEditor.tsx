@@ -6,7 +6,7 @@ import { useStore } from '@/store/gameStore';
 import { GameScene } from '@/components/game/Scene3D';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
 import { getLocalModelUrl, saveLocalModel } from '@/lib/localAssets';
-import { ollamaClient } from '@/lib/ollama-client';
+import { generateMapObjects, REAL_ASSETS } from '@/lib/map-generation';
 import { supabaseMaps } from '@/lib/supabaseMaps';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SceneObject, SceneObjectKind } from '@/types';
@@ -29,14 +29,6 @@ const TOOLS: { id: SceneObjectKind; label: string; icon: React.ElementType }[] =
   { id: 'floor_module', label: 'Piso modular', icon: Box },
   { id: 'ceiling_module', label: 'Teto modular', icon: Box },
 ];
-
-const REAL_ASSETS = [
-  { id: 'ArmChair_01', name: 'Poltrona vitoriana', group: 'Móveis' },
-  { id: 'GothicCabinet_01', name: 'Armário gótico', group: 'Móveis' },
-  { id: 'WoodenTable_01', name: 'Mesa de madeira', group: 'Móveis' },
-  { id: 'Lantern_01', name: 'Lanterna antiga', group: 'Iluminação' },
-  { id: 'Chandelier_02', name: 'Lustre antigo', group: 'Iluminação' },
-] as const;
 
 const TEMPLATES: { id: SceneTemplate; name: string; description: string; objects: SceneObject[] }[] = [
   {
@@ -113,9 +105,6 @@ const TEMPLATES: { id: SceneTemplate; name: string; description: string; objects
     ],
   },
 ];
-
-const ALLOWED_KINDS = new Set<SceneObjectKind>(['wall', 'door', 'window', 'floor', 'ceiling', 'furniture', 'light', 'vegetation', 'npc', 'asset', 'wall_module', 'door_module', 'window_module', 'floor_module', 'ceiling_module']);
-const AI_SYSTEM_PROMPT = `Você é um assistente de layout para mapas de RPG 3D. Retorne somente JSON válido, sem Markdown, no formato {"objects":[{"kind":"wall|door|window|floor|ceiling|furniture|light|vegetation|npc|asset|wall_module|door_module|window_module|floor_module|ceiling_module","assetId":"ArmChair_01|GothicCabinet_01|WoodenTable_01|Lantern_01|Chandelier_02","position":{"x":0,"y":0,"z":0},"rotationY":0,"scale":{"x":1,"y":1,"z":1}}]}. Planeje uma sala jogável de até 24 objetos, mantenha corredores livres, use metros, x e z entre -10 e 10, y entre 0 e 4, escala entre 0.5 e 3. Use modelos da biblioteca sempre que apropriado. Não invente nomes de modelos. Não gere malhas 3D novas; organize apenas peças e modelos existentes.`;
 
 export default function MapEditor() {
   const navigate = useNavigate();
@@ -199,7 +188,7 @@ export default function MapEditor() {
       modelUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       modelUrlsRef.current = [];
     };
-  }, [mapId, setToast, template]);
+  }, [mapId, setToast]);
 
   useEffect(() => {
     if (!mapId || cloudMode !== 'supabase' || !isSupabaseConfigured) return;
@@ -314,55 +303,7 @@ export default function MapEditor() {
 
     setGenerating(true);
     try {
-      const response = await ollamaClient.narrate(
-        `Crie o layout 3D para este pedido: ${aiPrompt.trim()}`,
-        undefined,
-        AI_SYSTEM_PROMPT
-      );
-      const firstBrace = response.indexOf('{');
-      const lastBrace = response.lastIndexOf('}');
-      if (firstBrace < 0 || lastBrace < firstBrace) throw new Error('A resposta não veio em JSON. Tente descrever o espaço com mais simplicidade.');
-      const jsonText = response.slice(firstBrace, lastBrace + 1);
-
-      const parsed = JSON.parse(jsonText) as { objects?: unknown[] };
-      if (!Array.isArray(parsed.objects)) throw new Error('A IA não retornou uma lista de objetos. Tente novamente.');
-
-      const imported = parsed.objects.slice(0, 24).flatMap((raw): SceneObject[] => {
-        if (!raw || typeof raw !== 'object') return [];
-        const item = raw as Record<string, unknown>;
-        const kind = item.kind;
-        if (typeof kind !== 'string' || !ALLOWED_KINDS.has(kind as SceneObjectKind)) return [];
-        const pos = item.position && typeof item.position === 'object' ? item.position as Record<string, unknown> : {};
-        const numberOr = (value: unknown, fallback: number, min: number, max: number) => {
-          const parsedNumber = Number(value);
-          return Number.isFinite(parsedNumber) ? Math.min(max, Math.max(min, parsedNumber)) : fallback;
-        };
-        const assetId = typeof item.assetId === 'string' && REAL_ASSETS.some((asset) => asset.id === item.assetId)
-          ? item.assetId
-          : undefined;
-        if (kind === 'asset' && !assetId) return [];
-        return [{
-          id: createLocalId(),
-          kind: kind as SceneObjectKind,
-          ...(assetId ? { assetId } : {}),
-          position: {
-            x: numberOr(pos.x, 0, -11, 11),
-            y: numberOr(pos.y, 0, 0, 4),
-            z: numberOr(pos.z, 0, -11, 11),
-          },
-          rotationY: numberOr(item.rotationY, 0, -Math.PI * 4, Math.PI * 4),
-          scale: (() => {
-            const requestedScale = item.scale && typeof item.scale === 'object' ? item.scale as Record<string, unknown> : {};
-            return {
-              x: numberOr(requestedScale.x, 1, 0.5, 3),
-              y: numberOr(requestedScale.y, 1, 0.5, 3),
-              z: numberOr(requestedScale.z, 1, 0.5, 3),
-            };
-          })(),
-        }];
-      });
-
-      if (!imported.length) throw new Error('Não encontrei peças válidas na resposta da IA. Tente outro pedido.');
+      const imported = await generateMapObjects(aiPrompt.trim());
       setObjects((current) => [...current, ...imported]);
       setPreventClosing(true);
       setToast({ message: `A IA montou um rascunho com ${imported.length} peças. Revise e ajuste antes de salvar.`, type: 'success' });
@@ -456,7 +397,7 @@ export default function MapEditor() {
 
   const saveMap = async () => {
     const existing = mapId ? localWorkspace.maps.list().find((map) => map.id === mapId) : undefined;
-    const mapIdToSave = existing?.id || createLocalId();
+    const mapIdToSave = mapId || existing?.id || createLocalId();
 
     const saved = localWorkspace.maps.save({
       id: mapIdToSave,
@@ -494,7 +435,7 @@ export default function MapEditor() {
       setToast({ message: `Mapa salvo neste navegador (${objects.length} objetos).`, type: 'success' });
     }
 
-    if (!mapId) navigate(`/editor/${saved[0].id}`, { replace: true });
+    if (mapId !== saved[0].id) navigate(`/editor/${saved[0].id}`, { replace: true });
   };
 
   return (

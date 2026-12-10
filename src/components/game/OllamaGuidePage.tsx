@@ -51,10 +51,10 @@ export default function OllamaGuidePage() {
             },
             {
               num: 4,
-              title: 'Use a IA onde quiser',
-              body: '',
+              title: 'Comece uma campanha solo',
+              body: 'Abra o Modo solo, personalize seu personagem e descreva a cena inicial no chat. O mestre usará o histórico da campanha, pedirá dados quando necessário e criará o mapa 3D automaticamente quando você mudar de local. A campanha fica salva no navegador e cada mapa pode ser aberto no editor.',
               code: null,
-              hint: null,
+              hint: 'Se a narrativa aparecer sem mapa, use o botão “Gerar mapa desta cena”. O gerador organiza peças e modelos existentes; modelos 3D próprios podem ser importados no editor.',
             },
           ].map((step) => (
             <li key={step.num} className="glass-panel p-5 mb-2">
@@ -92,6 +92,7 @@ export default function OllamaGuidePage() {
             <p><span className="font-bold text-slate-200">Conexão recusada:</span> verifique se o Ollama está rodando (<code className="bg-[#0b0c10] px-1 rounded text-accent-300">ollama serve</code>) e se o proxy foi iniciado em <code className="bg-[#0b0c10] px-1 rounded text-accent-300">http://localhost:3001</code>.</p>
             <p><span className="font-bold text-slate-200">Modelo não encontrado:</span> rode <code className="bg-[#0b0c10] px-1 rounded text-accent-300">ollama pull llama3</code> (ou o modelo que escolheu na configuração).</p>
             <p><span className="font-bold text-slate-200">Resposta demora muito:</span> modelos grandes dependem da sua placa de vídeo/RAM. Tente o <code className="bg-[#0b0c10] px-1 rounded text-accent-300">phi3</code>, que é mais leve.</p>
+            <p><span className="font-bold text-slate-200">Erro de JSON:</span> atualize o Ollama para uma versão com suporte a respostas estruturadas e tente outro modelo. A narrativa continua disponível mesmo quando a geração do mapa falha.</p>
             <p><span className="font-bold text-slate-200">Dica:</span> peça à IA algo como "descreva um porão úmido, cheiro de mofo, uma porta trancada e sussurros nas paredes" e depois construa esse cenário no editor de mapas.</p>
           </div>
         </div>
