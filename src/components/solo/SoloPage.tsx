@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Cloud,
   Dice6,
+  Download,
   ExternalLink,
   Heart,
   Loader2,
@@ -330,6 +331,7 @@ export default function SoloPage() {
             <option value="mistral">Mistral</option>
             <option value="phi3">Phi 3</option>
           </select>
+          <a href="/forja-mestre-offline.zip" download className="glass-btn px-3 text-xs" title="Baixar aplicativo e IA para jogar offline"><Download size={15} /><span className="hidden sm:inline">Offline</span></a>
           <Link to="/guia-ollama" className="glass-btn px-3 text-xs" title="Guia do Ollama"><BookOpen size={15} /></Link>
           <button onClick={startNewCampaign} disabled={isWorking} className="glass-btn text-xs disabled:opacity-50"><RotateCw size={15} /> Nova campanha</button>
         </div>
