@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Play, MapPin, Image, User, Settings, History, BookOpen, ArrowRight, LogIn, Heart, ShieldAlert, Map as MapIcon, Terminal } from 'lucide-react';
+import { Plus, Play, MapPin, Image, User, Settings, History, BookOpen, ArrowRight, LogIn, Heart, ShieldAlert, Map as MapIcon, Cloud, LogOut, Sparkles } from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const { user, signOut } = useSupabaseAuth();
   const [roomCode, setRoomCode] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
 
@@ -15,10 +17,10 @@ export default function HomePage() {
 
   const actions = [
     { icon: Plus, label: 'Criar campanha', description: 'Registre sua campanha e comece um mapa.', action: () => navigate('/campaigns'), accent: true },
-    { icon: Play, label: 'Continuar campanha', description: 'Abra uma campanha salva neste navegador.', action: () => navigate('/campaigns') },
+    { icon: Play, label: 'Continuar campanha', description: 'Abra uma campanha salva na sua conta.', action: () => navigate('/campaigns') },
     { icon: MapPin, label: 'Entrar na sala', description: 'Digite o código de convite no painel ao lado.', action: focusJoin },
-    { icon: Image, label: 'Meus mapas', description: 'Abra, edite ou remova seus mapas locais.', action: () => navigate('/maps') },
-    { icon: User, label: 'Meus personagens', description: 'Crie e organize fichas básicas locais.', action: () => navigate('/characters') },
+    { icon: Image, label: 'Meus mapas', description: 'Abra, edite ou remova mapas da sua conta.', action: () => navigate('/maps') },
+    { icon: User, label: 'Meus personagens', description: 'Crie e organize fichas na sua conta.', action: () => navigate('/characters') },
     { icon: BookOpen, label: 'Biblioteca de cenários', description: 'Comece de um modelo editável.', action: () => navigate('/library') },
     { icon: History, label: 'Histórico de campanhas', description: 'Consulte as campanhas salvas.', action: () => navigate('/campaigns/history') },
     { icon: Settings, label: 'Configurações', description: 'Preferências gráficas deste navegador.', action: () => navigate('/settings') },
@@ -46,9 +48,11 @@ export default function HomePage() {
           <span className="font-serif text-xl font-bold tracking-tight text-slate-100">Forja de Mapas</span>
         </Link>
         <nav className="flex flex-wrap items-center gap-2">
+          <span className="hidden items-center gap-2 text-xs text-slate-400 md:flex"><Cloud size={14} className="text-emerald-400" /> {user?.email}</span>
           <Link to="/solo" className="glass-btn"><Heart size={16} /> Modo solo</Link>
           <Link to="/editor" className="glass-btn"><Plus size={17} /> Novo mapa</Link>
           <Link to="/room/new" className="glass-btn-primary"><Play size={17} /> Criar sala</Link>
+          <button onClick={() => void signOut()} className="glass-btn px-3" title="Sair da conta" aria-label="Sair da conta"><LogOut size={16} /></button>
         </nav>
       </header>
 
@@ -57,7 +61,7 @@ export default function HomePage() {
           <div className="mb-6 rounded-xl border border-amber-900/40 bg-amber-950/20 px-4 py-3 text-sm text-amber-100/90">
             <div className="flex items-start gap-3">
               <ShieldAlert className="mt-0.5 shrink-0 text-amber-400" size={18} />
-              <p>Modo local: mapas, campanhas e personagens são salvos neste navegador. O multiplayer online ainda depende de configurar e integrar autenticação/Supabase.</p>
+              <p>Supabase não configurado: defina as variáveis do projeto para liberar login e sincronização. O cache local não substitui o backup da sua conta.</p>
             </div>
           </div>
         )}
@@ -69,15 +73,12 @@ export default function HomePage() {
           </div>
         )}
 
-        <section className="mb-6 rounded-xl border border-accent-500/40 bg-accent-950/20 px-4 py-3">
+        <section className="mb-6 rounded-xl border border-emerald-900/40 bg-emerald-950/10 px-4 py-3">
           <div className="flex items-start gap-3">
-            <Terminal className="mt-0.5 shrink-0 text-accent-400" size={18} />
+            <Sparkles className="mt-0.5 shrink-0 text-emerald-400" size={18} />
             <div>
-              <p className="font-semibold text-slate-100 mb-1">Quer usar a IA Mestre (Ollama)?</p>
-              <p className="text-sm text-slate-400">Instale o Ollama, rode o proxy local e gere narrações e mapas sem sair do seu computador. Tudo grátis e sem chave de API.</p>
-              <Link to="/guia-ollama" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-accent-300 hover:underline">
-                <ArrowRight size={14} /> Veja o passo a passo do Ollama
-              </Link>
+              <p className="font-semibold text-slate-100 mb-1">Mestre IA online, sem instalar nada</p>
+              <p className="text-sm text-slate-400">O site alterna automaticamente entre provedores gratuitos e a contingência no navegador. A IA também cria os mapas 3D durante a narrativa.</p>
             </div>
           </div>
         </section>
@@ -87,7 +88,7 @@ export default function HomePage() {
             <div className="glass-panel p-6 md:p-8">
               <p className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-accent-300">Um espaço para suas histórias</p>
               <h1 className="font-serif text-3xl font-bold tracking-tight text-slate-100 md:text-4xl">Prepare o cenário. Conte a história.</h1>
-              <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">Construa mapas no editor, organize campanhas e experimente o modo solo com Ollama local. Os controles abaixo levam a áreas existentes — recursos ainda em desenvolvimento são identificados claramente.</p>
+              <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">Construa mapas no editor, organize campanhas e jogue com um Mestre IA que lembra da história e cria os cenários. Tudo fica vinculado à sua conta.</p>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -126,7 +127,7 @@ export default function HomePage() {
               <div className="space-y-2">
                 <Link to="/editor" className="flex items-center justify-between rounded-lg border border-[#1f232a] bg-[#0b0c10]/50 px-3 py-3 text-sm text-slate-300 hover:border-accent-500/40 hover:text-white"><span className="flex items-center gap-2"><MapIcon size={16} className="text-accent-300" /> Abrir editor local</span><ArrowRight size={15} /></Link>
                 <Link to="/library" className="flex items-center justify-between rounded-lg border border-[#1f232a] bg-[#0b0c10]/50 px-3 py-3 text-sm text-slate-300 hover:border-accent-500/40 hover:text-white"><span className="flex items-center gap-2"><BookOpen size={16} className="text-accent-300" /> Usar cenário inicial</span><ArrowRight size={15} /></Link>
-                <Link to="/solo" className="flex items-center justify-between rounded-lg border border-[#1f232a] bg-[#0b0c10]/50 px-3 py-3 text-sm text-slate-300 hover:border-accent-500/40 hover:text-white"><span className="flex items-center gap-2"><Heart size={16} className="text-accent-300" /> Jogar solo com Ollama</span><ArrowRight size={15} /></Link>
+                <Link to="/solo" className="flex items-center justify-between rounded-lg border border-[#1f232a] bg-[#0b0c10]/50 px-3 py-3 text-sm text-slate-300 hover:border-accent-500/40 hover:text-white"><span className="flex items-center gap-2"><Heart size={16} className="text-accent-300" /> Jogar solo com Mestre IA</span><ArrowRight size={15} /></Link>
               </div>
             </section>
           </aside>

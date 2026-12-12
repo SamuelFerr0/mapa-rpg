@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { OrbitControls, useGLTF, TransformControls } from '@react-three/drei';
+import { ProceduralFloor, ProceduralFurniture, ProceduralLight, ProceduralVegetation, ProceduralWall } from './ProceduralMeshes';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Character, SceneObject } from '@/types';
+import type { SceneEnvironment } from '@/lib/scene-builder';
 
 const ASSETS = '/assets/polyhaven';
 const MATERIALS = `${ASSETS}/textures`;
@@ -190,6 +192,43 @@ function CameraKeyboard({ controlsRef }: { controlsRef: React.RefObject<any> }) 
   return null;
 }
 
+function WeatherParticles({ weather }: { weather?: string }) {
+  const ref = useRef<THREE.Points>(null);
+  const isRain = weather === 'rain' || weather === 'storm';
+  const isSnow = weather === 'snow';
+  const positions = useMemo(() => {
+    if (!isRain && !isSnow) return null;
+    const values = new Float32Array(500 * 3);
+    for (let index = 0; index < 500; index++) {
+      values[index * 3] = (Math.random() - 0.5) * 30;
+      values[index * 3 + 1] = Math.random() * 12;
+      values[index * 3 + 2] = (Math.random() - 0.5) * 30;
+    }
+    return values;
+  }, [isRain, isSnow]);
+
+  useFrame((_, delta) => {
+    const attribute = ref.current?.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!attribute) return;
+    const speed = isSnow ? 1.2 : 10;
+    for (let index = 0; index < attribute.count; index++) {
+      let y = attribute.getY(index) - delta * speed;
+      if (y < 0) y = 12;
+      attribute.setY(index, y);
+      if (isSnow) attribute.setX(index, attribute.getX(index) + Math.sin(y + index) * delta * 0.08);
+    }
+    attribute.needsUpdate = true;
+  });
+
+  if (!positions) return null;
+  return (
+    <points ref={ref}>
+      <bufferGeometry><bufferAttribute attach="attributes-position" args={[positions, 3]} /></bufferGeometry>
+      <pointsMaterial color={isSnow ? '#f1f5f9' : '#94b8d8'} size={isSnow ? 0.07 : 0.035} transparent opacity={0.65} sizeAttenuation />
+    </points>
+  );
+}
+
 function CharacterMesh({ char }: { char: Character }) {
   const ref = useRef<THREE.Group>(null);
 
@@ -259,7 +298,7 @@ function SceneObjectMesh({
   let piece: React.ReactNode = null;
   switch (object.kind) {
     case 'wall':
-      piece = <mesh position={[0, 1.5, 0]} castShadow receiveShadow><boxGeometry args={[3, 3, 0.24]} /><meshStandardMaterial color="#786e60" roughness={0.95} /></mesh>;
+      piece = <ProceduralWall object={object} />;
       break;
     case 'door':
       piece = <mesh position={[0, 1.1, 0]} castShadow><boxGeometry args={[1.1, 2.2, 0.16]} /><meshStandardMaterial color="#644b36" roughness={0.9} /></mesh>;
@@ -268,7 +307,7 @@ function SceneObjectMesh({
       piece = <mesh position={[0, 1.5, 0]}><boxGeometry args={[1.4, 1, 0.12]} /><meshStandardMaterial color="#8a9ba0" emissive="#344753" roughness={0.28} /></mesh>;
       break;
     case 'floor':
-      piece = <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4, 4]} /><meshStandardMaterial color="#84735e" roughness={0.9} /></mesh>;
+      piece = <ProceduralFloor object={object} />;
       break;
     case 'ceiling':
       piece = <mesh position={[0, 3.97, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4, 4]} /><meshStandardMaterial color="#dcd7ca" roughness={0.9} /></mesh>;
@@ -306,13 +345,13 @@ function SceneObjectMesh({
       piece = <mesh position={[0, 3.98, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[6, 6]} /><meshStandardMaterial color="#dcd7ca" roughness={0.9} /></mesh>;
       break;
     case 'furniture':
-      piece = <mesh position={[0, 0.55, 0]} castShadow receiveShadow><boxGeometry args={[1.5, 1.1, 0.9]} /><meshStandardMaterial color="#65503c" roughness={0.9} /></mesh>;
+      piece = <ProceduralFurniture object={object} />;
       break;
     case 'light':
-      piece = <group position={[0, 2, 0]}><pointLight color="#ffbd72" intensity={18} distance={10} /><mesh><sphereGeometry args={[0.14, 12, 12]} /><meshBasicMaterial color="#ffd18a" /></mesh></group>;
+      piece = <ProceduralLight object={object} />;
       break;
     case 'vegetation':
-      piece = <group position={[0, 0, 0]} rotation={rotation}><mesh position={[0, 0.7, 0]} castShadow><cylinderGeometry args={[0.12, 0.2, 1.4, 8]} /><meshStandardMaterial color="#49362a" roughness={1} /></mesh><mesh position={[0, 1.8, 0]} castShadow><coneGeometry args={[1, 2, 9]} /><meshStandardMaterial color="#294335" roughness={0.95} /></mesh></group>;
+      piece = <ProceduralVegetation object={object} />;
       break;
     case 'npc':
       piece = <group><mesh position={[0, 0.72, 0]} castShadow><capsuleGeometry args={[0.28, 0.8, 5, 10]} /><meshStandardMaterial color="#59474b" roughness={0.9} /></mesh><mesh position={[0, 1.55, 0]} castShadow><sphereGeometry args={[0.28, 16, 16]} /><meshStandardMaterial color="#c3a389" roughness={0.84} /></mesh></group>;
@@ -378,6 +417,7 @@ export function GameScene({
   onObjectSelect,
   onObjectMove,
   embedded = false,
+  environment,
 }: {
   characters: Character[];
   objects?: SceneObject[];
@@ -387,6 +427,7 @@ export function GameScene({
   onObjectSelect?: (id: string | null) => void;
   onObjectMove?: (id: string, position: { x: number; y: number; z: number }) => void;
   embedded?: boolean;
+  environment?: SceneEnvironment;
 }) {
   const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.5) : Math.min(pixelRatio, 2);
@@ -430,15 +471,15 @@ export function GameScene({
       dpr={dpr}
       camera={{ position: [0, 7, 11], fov: 50 }}
       gl={{ antialias: quality !== 'low', alpha: true }}
-      style={{ position: embedded ? 'absolute' : 'fixed', inset: 0, background: '#20272b' }}
+      style={{ position: embedded ? 'absolute' : 'fixed', inset: 0, background: environment?.backgroundColor || '#20272b' }}
     >
-      <color attach="background" args={['#20272b']} />
-      <fog attach="fog" args={['#20272b', 25, 60]} />
-      <ambientLight intensity={0.95} color="#c3c8c8" />
+      <color attach="background" args={[environment?.backgroundColor || '#20272b']} />
+      <fog attach="fog" args={[environment?.fogColor || '#20272b', environment?.weather === 'fog' ? 5 : 25, environment?.weather === 'fog' ? 32 : 60]} />
+      <ambientLight intensity={environment?.timeOfDay === 'night' ? 0.5 : 0.95} color={environment?.ambientColor || '#c3c8c8'} />
       <hemisphereLight color="#d7e1eb" groundColor="#514941" intensity={1.25} />
       <directionalLight
-        intensity={3.2}
-        color="#afc5d5"
+        intensity={environment?.timeOfDay === 'night' ? 0.8 : 3.2}
+        color={environment?.timeOfDay === 'night' ? '#8296c5' : '#afc5d5'}
         position={[-7, 11, 12]}
         castShadow
         shadow-mapSize={2048}
@@ -483,6 +524,7 @@ export function GameScene({
         />
       )}
 
+      <WeatherParticles weather={environment?.weather} />
       <points>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[dustPositions, 3]} />

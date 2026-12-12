@@ -37,16 +37,7 @@ export async function ensureSupabaseUser(): Promise<string> {
       const { data: sessionData, error: sessionError } = await client.auth.getSession();
       if (sessionError) throw sessionError;
       if (sessionData.session?.user.id) return sessionData.session.user.id;
-
-      const { data, error } = await client.auth.signInAnonymously();
-      if (error) {
-        if (error.code === 'anonymous_provider_disabled') {
-          throw new Error('Ative o login anônimo em Supabase → Authentication → Sign In / Providers → Anonymous.');
-        }
-        throw error;
-      }
-      if (!data.user?.id) throw new Error('O Supabase não retornou um usuário para a sessão anônima.');
-      return data.user.id;
+      throw new Error('Entre com seu e-mail para salvar e sincronizar seus dados.');
     })();
   }
 

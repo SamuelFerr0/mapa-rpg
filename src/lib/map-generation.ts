@@ -1,6 +1,16 @@
 import { createLocalId } from '@/lib/localWorkspace';
-import { ollamaClient } from '@/lib/ollama-client';
+import { aiClient } from '@/lib/ai-client';
 import type { SceneObject, SceneObjectKind } from '@/types';
+import {
+  ALLOWED_MATERIALS,
+  ALLOWED_VARIANTS,
+  buildGeneratedScene,
+  buildProceduralFallback as createProceduralFallback,
+  MAX_SCENE_OBJECTS,
+} from '@/lib/scene-builder';
+import type { SceneEnvironment } from '@/lib/scene-builder';
+
+export type { SceneEnvironment } from '@/lib/scene-builder';
 
 export const REAL_ASSETS = [
   { id: 'ArmChair_01', name: 'Poltrona vitoriana', group: 'Móveis' },
@@ -10,73 +20,91 @@ export const REAL_ASSETS = [
   { id: 'Chandelier_02', name: 'Lustre antigo', group: 'Iluminação' },
 ] as const;
 
-const ALLOWED_KINDS = new Set<SceneObjectKind>([
+export const PROCEDURAL_ASSETS: Array<{ variant: string; kind: SceneObjectKind; name: string; group: string }> = [
+  { variant: 'table', kind: 'furniture', name: 'Mesa', group: 'Mobiliário' },
+  { variant: 'chair', kind: 'furniture', name: 'Cadeira', group: 'Mobiliário' },
+  { variant: 'sofa', kind: 'furniture', name: 'Sofá', group: 'Mobiliário' },
+  { variant: 'bed', kind: 'furniture', name: 'Cama', group: 'Mobiliário' },
+  { variant: 'desk', kind: 'furniture', name: 'Escrivaninha', group: 'Mobiliário' },
+  { variant: 'bench', kind: 'furniture', name: 'Banco', group: 'Mobiliário' },
+  { variant: 'bookshelf', kind: 'furniture', name: 'Estante de livros', group: 'Mobiliário' },
+  { variant: 'shelf', kind: 'furniture', name: 'Prateleira', group: 'Mobiliário' },
+  { variant: 'cabinet', kind: 'furniture', name: 'Armário', group: 'Mobiliário' },
+  { variant: 'chest', kind: 'furniture', name: 'Baú', group: 'Mobiliário' },
+  { variant: 'barrel', kind: 'furniture', name: 'Barril', group: 'Mobiliário' },
+  { variant: 'crate', kind: 'furniture', name: 'Caixa', group: 'Mobiliário' },
+  { variant: 'rug', kind: 'furniture', name: 'Tapete', group: 'Decoração' },
+  { variant: 'altar', kind: 'furniture', name: 'Altar', group: 'Decoração' },
+  { variant: 'statue', kind: 'furniture', name: 'Estátua', group: 'Decoração' },
+  { variant: 'pillar', kind: 'furniture', name: 'Pilar', group: 'Arquitetura' },
+  { variant: 'stairs', kind: 'furniture', name: 'Escada', group: 'Arquitetura' },
+  { variant: 'fence', kind: 'furniture', name: 'Cerca', group: 'Arquitetura' },
+  { variant: 'fountain', kind: 'furniture', name: 'Fonte', group: 'Arquitetura' },
+  { variant: 'well', kind: 'furniture', name: 'Poço', group: 'Arquitetura' },
+  { variant: 'gravestone', kind: 'furniture', name: 'Lápide', group: 'Decoração' },
+  { variant: 'ruin', kind: 'furniture', name: 'Ruína', group: 'Arquitetura' },
+  { variant: 'market_stall', kind: 'furniture', name: 'Barraca de mercado', group: 'Decoração' },
+  { variant: 'anvil', kind: 'furniture', name: 'Bigorna', group: 'Oficina' },
+  { variant: 'cauldron', kind: 'furniture', name: 'Caldeirão', group: 'Oficina' },
+  { variant: 'tent', kind: 'furniture', name: 'Tenda', group: 'Acampamento' },
+  { variant: 'sign', kind: 'furniture', name: 'Placa', group: 'Decoração' },
+  { variant: 'debris', kind: 'furniture', name: 'Escombros', group: 'Decoração' },
+  { variant: 'tree', kind: 'vegetation', name: 'Árvore', group: 'Natureza' },
+  { variant: 'dead_tree', kind: 'vegetation', name: 'Árvore morta', group: 'Natureza' },
+  { variant: 'bush', kind: 'vegetation', name: 'Arbusto', group: 'Natureza' },
+  { variant: 'rock', kind: 'vegetation', name: 'Rocha', group: 'Natureza' },
+  { variant: 'flower', kind: 'vegetation', name: 'Flores', group: 'Natureza' },
+  { variant: 'mushroom', kind: 'vegetation', name: 'Cogumelos', group: 'Natureza' },
+  { variant: 'candle', kind: 'light', name: 'Vela', group: 'Iluminação' },
+  { variant: 'lamp', kind: 'light', name: 'Luminária', group: 'Iluminação' },
+  { variant: 'lantern', kind: 'light', name: 'Lanterna', group: 'Iluminação' },
+  { variant: 'torch', kind: 'light', name: 'Tocha', group: 'Iluminação' },
+  { variant: 'campfire', kind: 'light', name: 'Fogueira', group: 'Iluminação' },
+];
+
+const REAL_ASSET_IDS = new Set<string>(REAL_ASSETS.map((asset) => asset.id));
+const KINDS: SceneObjectKind[] = [
   'wall', 'door', 'window', 'floor', 'ceiling', 'furniture', 'light', 'vegetation', 'npc', 'asset',
   'wall_module', 'door_module', 'window_module', 'floor_module', 'ceiling_module',
-]);
+];
 
-const MAP_SYSTEM_PROMPT = `Você é um assistente de layout para mapas de RPG 3D. Retorne somente JSON válido, sem Markdown, no formato {"objects":[{"kind":"wall|door|window|floor|ceiling|furniture|light|vegetation|npc|asset|wall_module|door_module|window_module|floor_module|ceiling_module","assetId":"ArmChair_01|GothicCabinet_01|WoodenTable_01|Lantern_01|Chandelier_02","assetName":"nome opcional","position":{"x":0,"y":0,"z":0},"rotationY":0,"scale":{"x":1,"y":1,"z":1}}]}. Planeje um local jogável e visualmente coerente de 12 a 32 objetos. Inclua piso, limites/paredes e iluminação quando fizer sentido. Mantenha corredores e o centro inicial livres para o personagem começar em x=0,z=3. Use metros, x e z entre -10 e 10, y entre 0 e 4, escala entre 0.5 e 3. Use modelos da biblioteca sempre que apropriado. Não invente nomes de modelos. Não gere malhas 3D novas; organize apenas peças e modelos existentes.`;
+const MAP_SYSTEM_PROMPT = `Você é um gerador de mapas 3D jogáveis de RPG, não um narrador. Retorne SOMENTE JSON válido, sem Markdown nem explicações. O resultado será convertido diretamente em geometria Three.js.
 
-function extractJson(response: string): { objects?: unknown[] } {
-  const firstBrace = response.indexOf('{');
-  const lastBrace = response.lastIndexOf('}');
-  if (firstBrace < 0 || lastBrace < firstBrace) throw new Error('A resposta da IA não veio em JSON.');
-  return JSON.parse(response.slice(firstBrace, lastBrace + 1)) as { objects?: unknown[] };
+Prefira o formato de alto nível:
+{
+  "environment": {"backgroundColor":"#20262b","fogColor":"#20262b","ambientColor":"#c5d0d8","timeOfDay":"day|dusk|night|dawn","weather":"clear|rain|fog|snow|storm"},
+  "rooms": [{"x":0,"z":0,"width":12,"depth":10,"height":3,"floorMaterial":"wood","wallMaterial":"stone","floorColor":"#74583e","wallColor":"#8a7964","openings":[{"side":"south","offset":0,"width":1.4,"type":"door|opening|window"}]}],
+  "objects": [{"kind":"furniture","variant":"table","material":"wood","color":"#6b4c32","dimensions":{"x":1.8,"y":1,"z":1.1},"position":{"x":0,"y":0,"z":-1},"rotationY":0,"scale":{"x":1,"y":1,"z":1}}]
 }
 
-function numberOr(value: unknown, fallback: number, min: number, max: number) {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
-}
+"rooms" descreve retângulos: x/z são o centro, width é o tamanho em x e depth em z. O construtor criará pisos e paredes automaticamente. Em openings, side é north/south/east/west, offset é a distância ao centro da parede, width é a largura e type door cria uma porta, opening deixa passagem livre e window cria uma janela. Também é possível usar "doors" com o mesmo formato das aberturas. Não duplique em objects os pisos e paredes das salas. Use objects para mobília, decoração, vegetação, NPCs, modelos e iluminação. Se não conseguir planejar rooms, retorne somente environment e uma lista plana objects completa, incluindo piso e limites.
+
+Campos de objects: kind (${KINDS.join('|')}); variant (${ALLOWED_VARIANTS.join('|')}); material (${ALLOWED_MATERIALS.join('|')}); color hexadecimal #RRGGBB; dimensions/position/scale com x,y,z; rotationY em radianos. assetId é obrigatório apenas para kind asset e assetName é opcional. IDs de modelos permitidos: ${REAL_ASSETS.map((asset) => asset.id).join('|')}. NUNCA invente outro assetId. Use kind furniture para móveis e construções como sofa, desk, bench, rug, cabinet, shelf, stairs, fence, fountain, well, gravestone, ruin, market_stall, anvil, cauldron, tent, sign e debris; vegetation para tree, bush, rock, dead_tree, flower e mushroom; light para candle, lamp, campfire, torch e lantern.
+
+Crie um espaço real, coerente e explorável, com a quantidade de detalhes que o tema pedir (normalmente 12 a 70 peças, sem preencher cotas). O limite final é ${MAX_SCENE_OBJECTS} objetos, incluindo a geometria derivada das salas. Use metros: posições x/z entre -11 e 11, y entre 0 e 4, dimensões positivas de no máximo 20 e escala entre 0.5 e 3. Deixe livres uma área de pelo menos 1 metro ao redor do ponto inicial x=0,z=3 e uma rota de circulação. Pisos podem ocupar essa área. Distribua salas sem sobreposições acidentais, conecte-as por aberturas e inclua iluminação quando fizer sentido.`;
 
 export function parseGeneratedObjects(response: string): SceneObject[] {
-  const parsed = extractJson(response);
-  if (!Array.isArray(parsed.objects)) throw new Error('A IA não retornou uma lista de objetos.');
+  return buildGeneratedScene(response, REAL_ASSET_IDS, createLocalId).objects;
+}
 
-  return parsed.objects.slice(0, 32).flatMap((raw): SceneObject[] => {
-    if (!raw || typeof raw !== 'object') return [];
-    const item = raw as Record<string, unknown>;
-    const kind = item.kind;
-    if (typeof kind !== 'string' || !ALLOWED_KINDS.has(kind as SceneObjectKind)) return [];
-    const position = item.position && typeof item.position === 'object'
-      ? item.position as Record<string, unknown>
-      : {};
-    const assetId = typeof item.assetId === 'string' && REAL_ASSETS.some((asset) => asset.id === item.assetId)
-      ? item.assetId
-      : undefined;
-    if (kind === 'asset' && !assetId) return [];
-    const requestedScale = item.scale && typeof item.scale === 'object'
-      ? item.scale as Record<string, unknown>
-      : {};
+export function buildProceduralFallback(description: string): { objects: SceneObject[]; environment: SceneEnvironment } {
+  return createProceduralFallback(description);
+}
 
-    return [{
-      id: createLocalId(),
-      kind: kind as SceneObjectKind,
-      ...(assetId ? { assetId } : {}),
-      ...(typeof item.assetName === 'string' && item.assetName.trim() ? { assetName: item.assetName.trim().slice(0, 80) } : {}),
-      position: {
-        x: numberOr(position.x, 0, -11, 11),
-        y: numberOr(position.y, 0, 0, 4),
-        z: numberOr(position.z, 0, -11, 11),
-      },
-      rotationY: numberOr(item.rotationY, 0, -Math.PI * 4, Math.PI * 4),
-      scale: {
-        x: numberOr(requestedScale.x, 1, 0.5, 3),
-        y: numberOr(requestedScale.y, 1, 0.5, 3),
-        z: numberOr(requestedScale.z, 1, 0.5, 3),
-      },
-    }];
-  });
+export async function generateMapScene(description: string): Promise<{ objects: SceneObject[]; environment: SceneEnvironment }> {
+  const trimmedDescription = description.trim();
+  if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
+  const response = await aiClient.narrate(
+    `Crie a geometria 3D jogável para este cenário de RPG. Descrição: ${trimmedDescription.slice(0, 4000)}`,
+    undefined,
+    MAP_SYSTEM_PROMPT,
+    true,
+    'map'
+  );
+  return buildGeneratedScene(response, REAL_ASSET_IDS, createLocalId);
 }
 
 export async function generateMapObjects(description: string): Promise<SceneObject[]> {
-  const response = await ollamaClient.narrate(
-    `Crie o layout 3D jogável para este cenário de RPG. Descrição: ${description}`,
-    undefined,
-    MAP_SYSTEM_PROMPT,
-    true
-  );
-  const objects = parseGeneratedObjects(response);
-  if (!objects.length) throw new Error('Não encontrei peças válidas na resposta da IA. Tente descrever o espaço novamente.');
-  return objects;
+  const scene = await generateMapScene(description);
+  return scene.objects;
 }

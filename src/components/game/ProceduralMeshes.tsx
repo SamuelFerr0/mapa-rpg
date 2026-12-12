@@ -1,0 +1,722 @@
+import * as THREE from 'three';
+import { useEffect, useMemo } from 'react';
+import { RoundedBox } from '@react-three/drei';
+import type { SceneObject } from '@/types';
+
+const MATERIAL_COLORS: Record<string, string> = {
+  wood: '#6b4c32',
+  stone: '#6d6d68',
+  brick: '#7a4b3d',
+  metal: '#5b6068',
+  fabric: '#69536f',
+  marble: '#aaa69d',
+  dirt: '#4a3a2b',
+  tile: '#7d8587',
+  grass: '#426038',
+  leaves: '#35523a',
+  water: '#397c91',
+  glass: '#9bbbc2',
+  leather: '#704c36',
+  rope: '#9a8055',
+  sand: '#a4936d',
+  plaster: '#aaa394',
+  hay: '#9c8848',
+};
+
+function seededRandom(seed: number) {
+  let value = seed % 2147483647;
+  return () => {
+    value = value * 16807 % 2147483647;
+    return (value - 1) / 2147483646;
+  };
+}
+
+function makeTexture(material: string, color: string) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext('2d')!;
+  const random = seededRandom(material.length * 97 + color.length * 31);
+  context.fillStyle = color;
+  context.fillRect(0, 0, 128, 128);
+
+  if (material === 'wood') {
+    for (let y = 0; y < 128; y += 32) {
+      context.fillStyle = 'rgba(20,10,4,.35)';
+      context.fillRect(0, y, 128, 2);
+      for (let index = 0; index < 14; index++) {
+        context.strokeStyle = `rgba(35,18,8,${0.08 + random() * 0.15})`;
+        context.beginPath();
+        const start = random() * 128;
+        context.moveTo(start, y + random() * 30);
+        context.bezierCurveTo(start + 25, y + random() * 30, start + 55, y + random() * 30, start + 90, y + random() * 30);
+        context.stroke();
+      }
+    }
+  } else if (material === 'brick') {
+    context.strokeStyle = 'rgba(220,210,190,.45)';
+    context.lineWidth = 2;
+    for (let y = 0; y <= 128; y += 24) {
+      context.beginPath(); context.moveTo(0, y); context.lineTo(128, y); context.stroke();
+      const offset = (y / 24) % 2 ? 20 : 0;
+      for (let x = offset; x < 128; x += 40) {
+        context.beginPath(); context.moveTo(x, y); context.lineTo(x, y + 24); context.stroke();
+      }
+    }
+  } else if (material === 'tile') {
+    context.strokeStyle = 'rgba(25,30,32,.4)';
+    context.lineWidth = 2;
+    for (let value = 0; value <= 128; value += 32) {
+      context.beginPath(); context.moveTo(value, 0); context.lineTo(value, 128); context.stroke();
+      context.beginPath(); context.moveTo(0, value); context.lineTo(128, value); context.stroke();
+    }
+  } else if (material === 'marble') {
+    for (let index = 0; index < 16; index++) {
+      context.strokeStyle = `rgba(55,60,65,${0.08 + random() * 0.16})`;
+      context.lineWidth = 0.5 + random();
+      context.beginPath();
+      const start = random() * 128;
+      context.moveTo(0, start);
+      context.bezierCurveTo(35, start + random() * 45, 75, start - random() * 45, 128, start + random() * 25);
+      context.stroke();
+    }
+  } else if (material === 'fabric' || material === 'leather') {
+    context.strokeStyle = 'rgba(255,255,255,.07)';
+    for (let value = 0; value < 128; value += 4) {
+      context.beginPath(); context.moveTo(value, 0); context.lineTo(value, 128); context.stroke();
+      context.beginPath(); context.moveTo(0, value); context.lineTo(128, value); context.stroke();
+    }
+  } else if (material === 'grass' || material === 'leaves' || material === 'hay') {
+    for (let index = 0; index < 90; index++) {
+      const x = random() * 128;
+      const y = random() * 128;
+      context.strokeStyle = `rgba(20,45,18,${0.1 + random() * 0.2})`;
+      context.beginPath(); context.moveTo(x, y); context.lineTo(x + random() * 5 - 2.5, y - 3 - random() * 7); context.stroke();
+    }
+  } else if (material === 'water') {
+    context.strokeStyle = 'rgba(210,240,245,.2)';
+    for (let y = 8; y < 128; y += 16) {
+      context.beginPath(); context.moveTo(0, y); context.bezierCurveTo(30, y - 5, 70, y + 5, 128, y); context.stroke();
+    }
+  } else if (material === 'glass') {
+    context.strokeStyle = 'rgba(255,255,255,.28)';
+    context.beginPath(); context.moveTo(12, 110); context.lineTo(110, 12); context.stroke();
+    context.beginPath(); context.moveTo(48, 124); context.lineTo(124, 48); context.stroke();
+  } else if (material === 'rope') {
+    context.strokeStyle = 'rgba(55,35,15,.25)';
+    for (let value = -128; value < 128; value += 12) {
+      context.beginPath(); context.moveTo(value, 0); context.lineTo(value + 128, 128); context.stroke();
+    }
+  }
+
+  for (let index = 0; index < 500; index++) {
+    const shade = random() > 0.5 ? 255 : 0;
+    context.fillStyle = `rgba(${shade},${shade},${shade},${random() * 0.055})`;
+    const size = ['stone', 'dirt', 'sand', 'plaster'].includes(material) ? 1 + random() * 3 : 1;
+    context.fillRect(random() * 128, random() * 128, size, size);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function ObjectMaterial({ object, roughness }: { object: SceneObject; roughness?: number }) {
+  const materialName = object.material || (object.variant === 'brick' ? 'brick' : 'wood');
+  const color = object.color || MATERIAL_COLORS[materialName] || '#6b5b4e';
+  const texture = useMemo(() => makeTexture(materialName, color), [materialName, color]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  const translucent = materialName === 'glass' || materialName === 'water';
+  const defaultRoughness = materialName === 'metal' ? 0.42 : materialName === 'glass' ? 0.12 : materialName === 'water' ? 0.22 : 0.86;
+  return (
+    <meshStandardMaterial
+      map={texture}
+      roughness={roughness ?? defaultRoughness}
+      metalness={materialName === 'metal' ? 0.55 : materialName === 'water' ? 0.12 : 0.03}
+      transparent={translucent}
+      opacity={materialName === 'glass' ? 0.55 : materialName === 'water' ? 0.82 : 1}
+    />
+  );
+}
+
+function Box({ args, position = [0, 0, 0], object, radius = 0.025 }: {
+  args: [number, number, number];
+  position?: [number, number, number];
+  object: SceneObject;
+  radius?: number;
+}) {
+  const safeRadius = Math.max(0.001, Math.min(radius, ...args.map((value) => value / 2.1)));
+  return (
+    <RoundedBox args={args} position={position} radius={safeRadius} smoothness={2} bevelSegments={2} castShadow receiveShadow>
+      <ObjectMaterial object={object} />
+    </RoundedBox>
+  );
+}
+
+function Table({ object }: { object: SceneObject }) {
+  return (
+    <group>
+      <Box object={object} args={[1.8, 0.14, 1.05]} position={[0, 0.78, 0]} />
+      {[[-0.75, 0.38, -0.4], [0.75, 0.38, -0.4], [-0.75, 0.38, 0.4], [0.75, 0.38, 0.4]].map((position, index) => (
+        <Box key={index} object={object} args={[0.12, 0.75, 0.12]} position={position as [number, number, number]} radius={0.015} />
+      ))}
+    </group>
+  );
+}
+
+function Chair({ object }: { object: SceneObject }) {
+  return (
+    <group>
+      <Box object={object} args={[0.7, 0.13, 0.7]} position={[0, 0.47, 0]} />
+      <Box object={object} args={[0.7, 0.72, 0.12]} position={[0, 0.86, -0.3]} />
+      {[[-0.26, 0.23, -0.26], [0.26, 0.23, -0.26], [-0.26, 0.23, 0.26], [0.26, 0.23, 0.26]].map((position, index) => (
+        <Box key={index} object={object} args={[0.09, 0.45, 0.09]} position={position as [number, number, number]} radius={0.012} />
+      ))}
+    </group>
+  );
+}
+
+function Bed({ object }: { object: SceneObject }) {
+  const fabric = { ...object, material: 'fabric', color: object.color || '#615765' };
+  return (
+    <group>
+      <Box object={object} args={[1.5, 0.24, 2.25]} position={[0, 0.22, 0]} />
+      <Box object={fabric} args={[1.4, 0.24, 2.12]} position={[0, 0.44, 0]} radius={0.09} />
+      <Box object={fabric} args={[0.85, 0.17, 0.48]} position={[0, 0.62, -0.72]} radius={0.08} />
+      <Box object={object} args={[1.5, 0.85, 0.13]} position={[0, 0.62, -1.08]} />
+    </group>
+  );
+}
+
+function Bookshelf({ object }: { object: SceneObject }) {
+  const bookColors = ['#713c35', '#374c62', '#4f653d', '#79603b'];
+  return (
+    <group>
+      <Box object={object} args={[1.35, 2.1, 0.32]} position={[0, 1.05, 0]} />
+      {[0.25, 0.75, 1.25, 1.75].map((height) => <Box key={height} object={object} args={[1.42, 0.1, 0.48]} position={[0, height, 0.05]} />)}
+      {bookColors.map((color, row) => (
+        <group key={color} position={[-0.42, 0.43 + row * 0.5, 0.27]}>
+          {Array.from({ length: 4 }, (_, index) => (
+            <mesh key={index} position={[index * 0.22, 0, 0]} castShadow>
+              <boxGeometry args={[0.14, 0.32 + (index % 2) * 0.08, 0.18]} />
+              <meshStandardMaterial color={color} roughness={0.9} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Chest({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: '#62553b' };
+  return (
+    <group>
+      <Box object={object} args={[1.05, 0.55, 0.7]} position={[0, 0.3, 0]} radius={0.06} />
+      <Box object={object} args={[1.08, 0.22, 0.72]} position={[0, 0.67, 0]} radius={0.09} />
+      <Box object={metal} args={[0.12, 0.8, 0.74]} position={[0, 0.43, 0]} radius={0.01} />
+      <Box object={metal} args={[0.17, 0.2, 0.08]} position={[0, 0.47, 0.39]} radius={0.015} />
+    </group>
+  );
+}
+
+function Barrel({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: '#4e4a43' };
+  return (
+    <group>
+      <mesh position={[0, 0.52, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.43, 0.48, 1.04, 16]} />
+        <ObjectMaterial object={object} />
+      </mesh>
+      {[0.15, 0.52, 0.89].map((height) => (
+        <mesh key={height} position={[0, height, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <torusGeometry args={[0.455, 0.035, 6, 18]} />
+          <ObjectMaterial object={metal} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Altar({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: object.material || 'stone' };
+  return (
+    <group>
+      <Box object={stone} args={[1.55, 0.22, 0.95]} position={[0, 0.11, 0]} radius={0.04} />
+      <Box object={stone} args={[1.15, 0.72, 0.7]} position={[0, 0.57, 0]} radius={0.03} />
+      <Box object={stone} args={[1.65, 0.18, 1]} position={[0, 1.01, 0]} radius={0.04} />
+      {[-0.5, 0.5].map((x) => (
+        <group key={x} position={[x, 1.17, 0]}>
+          <mesh castShadow><cylinderGeometry args={[0.06, 0.07, 0.28, 10]} /><meshStandardMaterial color="#d8c9a5" /></mesh>
+          <mesh position={[0, 0.19, 0]}><sphereGeometry args={[0.055, 10, 10]} /><meshBasicMaterial color="#ffbb55" /></mesh>
+          <pointLight position={[0, 0.2, 0]} color="#ff9e45" intensity={2.5} distance={3} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Statue({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: object.material || 'marble' };
+  return (
+    <group>
+      <Box object={stone} args={[0.85, 0.25, 0.85]} position={[0, 0.125, 0]} radius={0.03} />
+      <mesh position={[0, 0.85, 0]} castShadow><capsuleGeometry args={[0.27, 0.9, 6, 12]} /><ObjectMaterial object={stone} /></mesh>
+      <mesh position={[0, 1.65, 0]} castShadow><sphereGeometry args={[0.25, 16, 12]} /><ObjectMaterial object={stone} /></mesh>
+    </group>
+  );
+}
+
+function Crate({ object }: { object: SceneObject }) {
+  return (
+    <group>
+      <Box object={object} args={[0.9, 0.9, 0.9]} position={[0, 0.45, 0]} radius={0.025} />
+      <Box object={object} args={[0.12, 0.94, 0.94]} position={[0, 0.45, 0]} radius={0.01} />
+      <Box object={object} args={[0.94, 0.94, 0.12]} position={[0, 0.45, 0]} radius={0.01} />
+    </group>
+  );
+}
+
+function Pillar({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: object.material || 'stone' };
+  return (
+    <group>
+      <mesh position={[0, 1.5, 0]} castShadow receiveShadow><cylinderGeometry args={[0.32, 0.38, 3, 12]} /><ObjectMaterial object={stone} /></mesh>
+      <Box object={stone} args={[0.85, 0.18, 0.85]} position={[0, 0.09, 0]} />
+      <Box object={stone} args={[0.75, 0.18, 0.75]} position={[0, 2.94, 0]} />
+    </group>
+  );
+}
+
+function Sofa({ object }: { object: SceneObject }) {
+  const fabric = { ...object, material: 'fabric', color: object.color || '#69536f' };
+  return (
+    <group>
+      <Box object={fabric} args={[1.9, 0.35, 0.88]} position={[0, 0.3, 0]} radius={0.09} />
+      <Box object={fabric} args={[1.85, 0.85, 0.22]} position={[0, 0.82, -0.36]} radius={0.08} />
+      {[-0.45, 0.45].map((x) => <Box key={x} object={fabric} args={[0.82, 0.18, 0.68]} position={[x, 0.57, 0.06]} radius={0.07} />)}
+      {[-0.88, 0.88].map((x) => <Box key={x} object={fabric} args={[0.22, 0.55, 0.9]} position={[x, 0.55, 0]} radius={0.07} />)}
+    </group>
+  );
+}
+
+function Desk({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: '#62553b' };
+  return (
+    <group>
+      <Box object={object} args={[1.9, 0.15, 0.9]} position={[0, 0.82, 0]} />
+      {[-0.65, 0.65].map((x) => (
+        <group key={x}>
+          <Box object={object} args={[0.48, 0.7, 0.72]} position={[x, 0.4, 0]} />
+          {[0.28, 0.55].map((y) => <Box key={y} object={metal} args={[0.16, 0.035, 0.04]} position={[x, y, 0.38]} radius={0.005} />)}
+        </group>
+      ))}
+      <Box object={object} args={[0.65, 0.22, 0.72]} position={[0, 0.66, 0]} />
+    </group>
+  );
+}
+
+function Bench({ object }: { object: SceneObject }) {
+  return (
+    <group>
+      {[-0.17, 0.17].map((z) => <Box key={z} object={object} args={[1.9, 0.13, 0.27]} position={[0, 0.52, z]} />)}
+      <Box object={object} args={[1.9, 0.48, 0.11]} position={[0, 0.91, -0.29]} />
+      {[-0.7, 0.7].map((x) => (
+        <group key={x}>
+          <Box object={object} args={[0.13, 0.52, 0.13]} position={[x, 0.26, -0.18]} />
+          <Box object={object} args={[0.13, 0.52, 0.13]} position={[x, 0.26, 0.18]} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Rug({ object }: { object: SceneObject }) {
+  const fabric = { ...object, material: 'fabric', color: object.color || '#713f46' };
+  const width = object.dimensions?.x ?? 2.4;
+  const depth = object.dimensions?.z ?? 1.7;
+  return (
+    <mesh position={[0, 0.025, 0]} receiveShadow>
+      <boxGeometry args={[width, 0.035, depth]} />
+      <ObjectMaterial object={fabric} />
+    </mesh>
+  );
+}
+
+function Cabinet({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: '#8a7448' };
+  return (
+    <group>
+      <Box object={object} args={[1.3, 1.85, 0.58]} position={[0, 0.93, 0]} radius={0.04} />
+      {[-0.31, 0.31].map((x) => (
+        <group key={x}>
+          <Box object={object} args={[0.57, 1.6, 0.07]} position={[x, 0.93, 0.32]} radius={0.02} />
+          <Box object={metal} args={[0.04, 0.2, 0.05]} position={[x + (x < 0 ? 0.2 : -0.2), 0.95, 0.38]} radius={0.005} />
+        </group>
+      ))}
+      <Box object={object} args={[1.42, 0.12, 0.66]} position={[0, 1.88, 0]} />
+    </group>
+  );
+}
+
+function Shelf({ object }: { object: SceneObject }) {
+  return (
+    <group>
+      {[-0.64, 0.64].map((x) => <Box key={x} object={object} args={[0.12, 2, 0.45]} position={[x, 1, 0]} />)}
+      {[0.12, 0.58, 1.04, 1.5, 1.96].map((y) => <Box key={y} object={object} args={[1.4, 0.1, 0.48]} position={[0, y, 0]} />)}
+      <Box object={object} args={[1.25, 1.8, 0.06]} position={[0, 1, -0.22]} radius={0.01} />
+    </group>
+  );
+}
+
+function Stairs({ object }: { object: SceneObject }) {
+  return (
+    <group position={[0, 0, -0.8]}>
+      {[0, 1, 2, 3, 4].map((step) => {
+        const height = (step + 1) * 0.18;
+        return <Box key={step} object={object} args={[1.5, height, 0.42]} position={[0, height / 2, step * 0.4]} radius={0.015} />;
+      })}
+    </group>
+  );
+}
+
+function Fence({ object }: { object: SceneObject }) {
+  return (
+    <group>
+      {[-1.2, 0, 1.2].map((x) => (
+        <group key={x}>
+          <Box object={object} args={[0.15, 1.2, 0.15]} position={[x, 0.6, 0]} radius={0.015} />
+          <mesh position={[x, 1.28, 0]} castShadow><coneGeometry args={[0.13, 0.2, 4]} /><ObjectMaterial object={object} /></mesh>
+        </group>
+      ))}
+      {[0.43, 0.9].map((y) => <Box key={y} object={object} args={[2.65, 0.13, 0.12]} position={[0, y, 0]} radius={0.012} />)}
+    </group>
+  );
+}
+
+function Fountain({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: object.material || 'stone' };
+  const water = { ...object, material: 'water', color: '#4b9bad' };
+  return (
+    <group>
+      <mesh position={[0, 0.14, 0]} castShadow receiveShadow><cylinderGeometry args={[1, 1.08, 0.28, 24]} /><ObjectMaterial object={stone} /></mesh>
+      <mesh position={[0, 0.3, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow><torusGeometry args={[0.86, 0.13, 8, 24]} /><ObjectMaterial object={stone} /></mesh>
+      <mesh position={[0, 0.28, 0]}><cylinderGeometry args={[0.82, 0.82, 0.035, 24]} /><ObjectMaterial object={water} /></mesh>
+      <mesh position={[0, 0.72, 0]} castShadow><cylinderGeometry args={[0.12, 0.18, 0.95, 12]} /><ObjectMaterial object={stone} /></mesh>
+      <mesh position={[0, 1.15, 0]} castShadow><cylinderGeometry args={[0.4, 0.22, 0.18, 18]} /><ObjectMaterial object={stone} /></mesh>
+      <mesh position={[0, 1.27, 0]}><sphereGeometry args={[0.1, 10, 8]} /><meshStandardMaterial color="#73c2d0" transparent opacity={0.75} /></mesh>
+    </group>
+  );
+}
+
+function Well({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: object.material === 'wood' ? 'stone' : object.material || 'stone' };
+  const wood = { ...object, material: 'wood', color: '#60452f' };
+  return (
+    <group>
+      <mesh position={[0, 0.42, 0]} castShadow receiveShadow><cylinderGeometry args={[0.76, 0.84, 0.84, 18, 1, true]} /><ObjectMaterial object={stone} /></mesh>
+      <mesh position={[0, 0.84, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow><torusGeometry args={[0.76, 0.1, 7, 20]} /><ObjectMaterial object={stone} /></mesh>
+      <mesh position={[0, 0.18, 0]}><cylinderGeometry args={[0.66, 0.66, 0.04, 20]} /><ObjectMaterial object={{ ...object, material: 'water', color: '#326d80' }} /></mesh>
+      {[-0.75, 0.75].map((x) => <Box key={x} object={wood} args={[0.13, 1.65, 0.13]} position={[x, 1.25, 0]} />)}
+      <mesh position={[0, 2.05, 0]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[1.25, 0.65, 4]} /><ObjectMaterial object={wood} /></mesh>
+      <mesh position={[0, 1.25, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[0.09, 0.09, 1.45, 10]} /><ObjectMaterial object={wood} /></mesh>
+    </group>
+  );
+}
+
+function Gravestone({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: object.material || 'stone' };
+  return (
+    <group>
+      <Box object={stone} args={[0.86, 0.16, 0.5]} position={[0, 0.08, 0]} />
+      <Box object={stone} args={[0.62, 0.9, 0.2]} position={[0, 0.57, 0]} radius={0.06} />
+      <mesh position={[0, 1.02, 0]} scale={[1, 0.7, 0.35]} castShadow><sphereGeometry args={[0.31, 14, 10]} /><ObjectMaterial object={stone} /></mesh>
+      <Box object={stone} args={[0.09, 0.43, 0.05]} position={[0, 0.67, 0.13]} radius={0.005} />
+      <Box object={stone} args={[0.32, 0.09, 0.05]} position={[0, 0.74, 0.13]} radius={0.005} />
+    </group>
+  );
+}
+
+function Ruin({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: object.material || 'stone' };
+  return (
+    <group>
+      <Box object={stone} args={[0.65, 1.75, 0.55]} position={[-0.65, 0.875, 0]} radius={0.02} />
+      <Box object={stone} args={[0.7, 1.1, 0.55]} position={[0, 0.55, 0]} radius={0.02} />
+      <Box object={stone} args={[0.55, 0.62, 0.55]} position={[0.62, 0.31, 0]} radius={0.02} />
+      {[[-0.9, 0.18, 0.55], [0.45, 0.16, 0.65], [0.95, 0.14, -0.2]].map((position, index) => (
+        <mesh key={index} position={position as [number, number, number]} rotation={[index * 0.3, index, 0]} castShadow><dodecahedronGeometry args={[0.25, 0]} /><ObjectMaterial object={stone} /></mesh>
+      ))}
+    </group>
+  );
+}
+
+function MarketStall({ object }: { object: SceneObject }) {
+  const fabric = { ...object, material: 'fabric', color: object.color || '#8b5145' };
+  return (
+    <group>
+      <Box object={object} args={[1.95, 0.78, 0.78]} position={[0, 0.39, 0]} />
+      <Box object={object} args={[2.1, 0.13, 0.92]} position={[0, 0.82, 0]} />
+      {[-0.88, 0.88].flatMap((x) => [-0.4, 0.4].map((z) => (
+        <Box key={`${x}-${z}`} object={object} args={[0.1, 2.05, 0.1]} position={[x, 1.03, z]} radius={0.01} />
+      )))}
+      <Box object={fabric} args={[2.25, 0.13, 1.4]} position={[0, 2.08, 0]} radius={0.025} />
+      {[-0.8, -0.4, 0, 0.4, 0.8].map((x, index) => (
+        <mesh key={x} position={[x, 2.155, 0]}><boxGeometry args={[0.22, 0.025, 1.38]} /><meshStandardMaterial color={index % 2 ? '#d2b98e' : object.color || '#8b5145'} roughness={0.95} /></mesh>
+      ))}
+    </group>
+  );
+}
+
+function Anvil({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: object.color || '#4b5157' };
+  const wood = { ...object, material: 'wood', color: '#57402c' };
+  return (
+    <group>
+      <mesh position={[0, 0.27, 0]} castShadow><cylinderGeometry args={[0.43, 0.5, 0.54, 12]} /><ObjectMaterial object={wood} /></mesh>
+      <Box object={metal} args={[0.75, 0.18, 0.5]} position={[0, 0.61, 0]} radius={0.025} />
+      <Box object={metal} args={[0.5, 0.4, 0.35]} position={[-0.05, 0.84, 0]} radius={0.035} />
+      <Box object={metal} args={[1.15, 0.2, 0.48]} position={[0.15, 1.08, 0]} radius={0.035} />
+      <mesh position={[0.9, 1.08, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow><coneGeometry args={[0.23, 0.75, 12]} /><ObjectMaterial object={metal} /></mesh>
+    </group>
+  );
+}
+
+function Cauldron({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: object.color || '#343b3c' };
+  return (
+    <group>
+      <mesh position={[0, 0.55, 0]} scale={[1, 0.82, 1]} castShadow><sphereGeometry args={[0.58, 18, 12]} /><ObjectMaterial object={metal} /></mesh>
+      <mesh position={[0, 0.91, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow><torusGeometry args={[0.47, 0.07, 8, 20]} /><ObjectMaterial object={metal} /></mesh>
+      <mesh position={[0, 0.91, 0]}><cylinderGeometry args={[0.43, 0.43, 0.025, 20]} /><meshStandardMaterial color="#526b45" roughness={0.3} /></mesh>
+      <mesh position={[0, 1.05, 0]}><torusGeometry args={[0.58, 0.035, 6, 20, Math.PI]} /><ObjectMaterial object={metal} /></mesh>
+      {[-0.32, 0, 0.32].map((x, index) => <Box key={x} object={metal} args={[0.09, 0.35, 0.09]} position={[x, 0.18, index === 1 ? -0.28 : 0.16]} radius={0.01} />)}
+    </group>
+  );
+}
+
+function Tent({ object }: { object: SceneObject }) {
+  const fabric = { ...object, material: 'fabric', color: object.color || '#80664a' };
+  return (
+    <group>
+      <mesh position={[0, 0.85, 0]} rotation={[0, Math.PI / 4, 0]} castShadow receiveShadow><coneGeometry args={[1.4, 1.7, 4]} /><ObjectMaterial object={fabric} /></mesh>
+      <mesh position={[0, 0.48, 0.995]} rotation={[0, 0, Math.PI / 2]}><circleGeometry args={[0.48, 3]} /><meshStandardMaterial color="#272821" side={THREE.DoubleSide} /></mesh>
+      <mesh position={[0, 0.92, 0]} castShadow><cylinderGeometry args={[0.035, 0.035, 1.85, 8]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
+    </group>
+  );
+}
+
+function Sign({ object }: { object: SceneObject }) {
+  return (
+    <group>
+      <Box object={object} args={[0.13, 1.45, 0.13]} position={[0, 0.72, 0]} />
+      <Box object={object} args={[1.15, 0.58, 0.13]} position={[0, 1.35, 0]} radius={0.035} />
+      <mesh position={[0, 1.35, 0.075]}><boxGeometry args={[0.7, 0.055, 0.02]} /><meshStandardMaterial color="#d1b98a" /></mesh>
+    </group>
+  );
+}
+
+function Debris({ object }: { object: SceneObject }) {
+  return (
+    <group>
+      {[[-0.45, 0.2, 0.1], [0.25, 0.25, -0.25], [0.55, 0.15, 0.35], [-0.1, 0.12, 0.5]].map((position, index) => (
+        <mesh key={index} position={position as [number, number, number]} rotation={[index * 0.4, index * 0.8, index * 0.2]} scale={[1.2, 0.7, 0.9]} castShadow receiveShadow>
+          <dodecahedronGeometry args={[0.3 - index * 0.025, 0]} />
+          <ObjectMaterial object={object} />
+        </mesh>
+      ))}
+      <group position={[-0.15, 0.16, -0.5]} rotation={[0.1, 0.55, 0.15]}><Box object={{ ...object, material: 'wood' }} args={[1.25, 0.12, 0.22]} radius={0.01} /></group>
+    </group>
+  );
+}
+
+export function ProceduralFurniture({ object }: { object: SceneObject }) {
+  switch (object.variant) {
+    case 'table': return <Table object={object} />;
+    case 'chair': return <Chair object={object} />;
+    case 'bed': return <Bed object={object} />;
+    case 'bookshelf': return <Bookshelf object={object} />;
+    case 'chest': return <Chest object={object} />;
+    case 'barrel': return <Barrel object={object} />;
+    case 'altar': return <Altar object={object} />;
+    case 'statue': return <Statue object={object} />;
+    case 'crate': return <Crate object={object} />;
+    case 'pillar': return <Pillar object={object} />;
+    case 'sofa': return <Sofa object={object} />;
+    case 'desk': return <Desk object={object} />;
+    case 'bench': return <Bench object={object} />;
+    case 'rug': return <Rug object={object} />;
+    case 'cabinet': return <Cabinet object={object} />;
+    case 'shelf': return <Shelf object={object} />;
+    case 'stairs': return <Stairs object={object} />;
+    case 'fence': return <Fence object={object} />;
+    case 'fountain': return <Fountain object={object} />;
+    case 'well': return <Well object={object} />;
+    case 'gravestone': return <Gravestone object={object} />;
+    case 'ruin': return <Ruin object={object} />;
+    case 'market_stall': return <MarketStall object={object} />;
+    case 'anvil': return <Anvil object={object} />;
+    case 'cauldron': return <Cauldron object={object} />;
+    case 'tent': return <Tent object={object} />;
+    case 'sign': return <Sign object={object} />;
+    case 'debris': return <Debris object={object} />;
+    default: return <Box object={object} args={[1.35, 0.85, 0.85]} position={[0, 0.45, 0]} radius={0.06} />;
+  }
+}
+
+function Flowers({ object }: { object: SceneObject }) {
+  const positions: [number, number, number][] = [[-0.3, 0, 0.1], [0.25, 0, -0.15], [0.05, 0, 0.35]];
+  const petalColors = ['#c77888', '#d4b36a', '#9b83bd'];
+  return (
+    <group>
+      {positions.map((position, flowerIndex) => (
+        <group key={flowerIndex} position={position}>
+          <mesh position={[0, 0.25, 0]} castShadow><cylinderGeometry args={[0.018, 0.025, 0.5, 6]} /><meshStandardMaterial color="#3f693c" /></mesh>
+          <group position={[0, 0.52 + flowerIndex * 0.06, 0]}>
+            {[0, 1, 2, 3, 4].map((petal) => (
+              <mesh key={petal} position={[Math.cos(petal * Math.PI * 0.4) * 0.09, 0, Math.sin(petal * Math.PI * 0.4) * 0.09]} scale={[1, 0.45, 1]}><sphereGeometry args={[0.075, 8, 6]} /><meshStandardMaterial color={object.color || petalColors[flowerIndex]} roughness={0.9} /></mesh>
+            ))}
+            <mesh><sphereGeometry args={[0.055, 8, 6]} /><meshStandardMaterial color="#d5ae45" /></mesh>
+          </group>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Mushrooms({ object }: { object: SceneObject }) {
+  const mushrooms = [
+    { x: -0.25, z: 0.1, size: 1 },
+    { x: 0.25, z: -0.15, size: 0.72 },
+    { x: 0.2, z: 0.3, size: 0.5 },
+  ];
+  return (
+    <group>
+      {mushrooms.map((mushroom, index) => (
+        <group key={index} position={[mushroom.x, 0, mushroom.z]} scale={mushroom.size}>
+          <mesh position={[0, 0.24, 0]} castShadow><cylinderGeometry args={[0.07, 0.1, 0.48, 9]} /><meshStandardMaterial color="#c7bda3" roughness={0.95} /></mesh>
+          <mesh position={[0, 0.49, 0]} scale={[1, 0.48, 1]} castShadow><sphereGeometry args={[0.28, 14, 9]} /><meshStandardMaterial color={object.color || '#a75e4f'} roughness={0.88} /></mesh>
+          <mesh position={[0.08, 0.62, 0.12]}><sphereGeometry args={[0.035, 7, 5]} /><meshStandardMaterial color="#ddd2b9" /></mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+export function ProceduralVegetation({ object }: { object: SceneObject }) {
+  if (object.variant === 'rock') {
+    return <mesh position={[0, 0.45, 0]} scale={[1.2, 0.8, 1]} castShadow receiveShadow><dodecahedronGeometry args={[0.65, 0]} /><ObjectMaterial object={{ ...object, material: 'stone' }} /></mesh>;
+  }
+  if (object.variant === 'bush') {
+    return (
+      <group>
+        {[[-0.35, 0.4, 0], [0.25, 0.5, 0.15], [0, 0.65, -0.25], [0.45, 0.35, -0.2]].map((position, index) => (
+          <mesh key={index} position={position as [number, number, number]} castShadow><sphereGeometry args={[0.48, 10, 8]} /><meshStandardMaterial color={object.color || '#294b31'} roughness={1} /></mesh>
+        ))}
+      </group>
+    );
+  }
+  if (object.variant === 'dead_tree') {
+    return (
+      <group>
+        <mesh position={[0, 0.85, 0]} castShadow><cylinderGeometry args={[0.1, 0.2, 1.7, 8]} /><ObjectMaterial object={object} /></mesh>
+        {[-1, 1].map((side) => <mesh key={side} position={[side * 0.3, 1.45, 0]} rotation={[0, 0, side * 0.8]} castShadow><cylinderGeometry args={[0.045, 0.07, 0.8, 7]} /><ObjectMaterial object={object} /></mesh>)}
+        <mesh position={[-0.42, 1.82, 0]} rotation={[0, 0, -0.65]} castShadow><cylinderGeometry args={[0.025, 0.045, 0.55, 7]} /><ObjectMaterial object={object} /></mesh>
+      </group>
+    );
+  }
+  if (object.variant === 'flower') return <Flowers object={object} />;
+  if (object.variant === 'mushroom') return <Mushrooms object={object} />;
+  const crownColor = object.material === 'leaves' && object.color ? object.color : '#294b31';
+  return (
+    <group>
+      <mesh position={[0, 0.8, 0]} castShadow><cylinderGeometry args={[0.13, 0.23, 1.6, 9]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
+      {[1.4, 1.9, 2.35].map((height, index) => <mesh key={height} position={[0, height, 0]} castShadow><coneGeometry args={[0.95 - index * 0.16, 1.5, 10]} /><meshStandardMaterial color={crownColor} roughness={1} /></mesh>)}
+    </group>
+  );
+}
+
+export function ProceduralWall({ object }: { object: SceneObject }) {
+  const width = Math.max(0.1, object.dimensions?.x ?? 3);
+  const height = Math.max(0.1, object.dimensions?.y ?? 3);
+  const depth = Math.max(0.05, object.dimensions?.z ?? 0.24);
+  return <Box object={{ ...object, material: object.material || 'stone' }} args={[width, height, depth]} position={[0, height / 2, 0]} radius={0.035} />;
+}
+
+export function ProceduralFloor({ object }: { object: SceneObject }) {
+  const material = object.material || 'wood';
+  const width = Math.max(0.1, object.dimensions?.x ?? 4);
+  const depth = Math.max(0.1, object.dimensions?.z ?? 4);
+  return (
+    <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[width, depth]} />
+      <ObjectMaterial object={{ ...object, material }} roughness={material === 'water' ? 0.22 : 0.9} />
+    </mesh>
+  );
+}
+
+function Campfire({ object, color }: { object: SceneObject; color: string }) {
+  const stone = { ...object, material: 'stone', color: '#625e55' };
+  const wood = { ...object, material: 'wood', color: '#4e3020' };
+  return (
+    <group>
+      {Array.from({ length: 10 }, (_, index) => {
+        const angle = index / 10 * Math.PI * 2;
+        return <mesh key={index} position={[Math.cos(angle) * 0.58, 0.12, Math.sin(angle) * 0.58]} rotation={[0, angle, 0]} castShadow><dodecahedronGeometry args={[0.16, 0]} /><ObjectMaterial object={stone} /></mesh>;
+      })}
+      {[0, 1, 2].map((index) => (
+        <mesh key={index} position={[0, 0.22 + index * 0.035, 0]} rotation={[Math.PI / 2, index * Math.PI / 3, Math.PI / 2]} castShadow><cylinderGeometry args={[0.09, 0.11, 0.9, 9]} /><ObjectMaterial object={wood} /></mesh>
+      ))}
+      <mesh position={[0, 0.62, 0]}><coneGeometry args={[0.3, 0.85, 10]} /><meshBasicMaterial color={color} transparent opacity={0.85} /></mesh>
+      <mesh position={[0, 0.52, 0]}><coneGeometry args={[0.17, 0.58, 9]} /><meshBasicMaterial color="#ffe083" /></mesh>
+      <pointLight position={[0, 0.85, 0]} color={color} intensity={24} distance={9} />
+    </group>
+  );
+}
+
+function Torch({ object, color }: { object: SceneObject; color: string }) {
+  const wood = { ...object, material: 'wood', color: '#4f3525' };
+  return (
+    <group>
+      <mesh position={[0, 0.66, 0]} castShadow><cylinderGeometry args={[0.045, 0.065, 1.32, 8]} /><ObjectMaterial object={wood} /></mesh>
+      <mesh position={[0, 1.25, 0]} castShadow><cylinderGeometry args={[0.12, 0.07, 0.28, 9]} /><ObjectMaterial object={{ ...object, material: 'fabric', color: '#493529' }} /></mesh>
+      <mesh position={[0, 1.52, 0]}><coneGeometry args={[0.14, 0.48, 9]} /><meshBasicMaterial color={color} /></mesh>
+      <mesh position={[0, 1.43, 0]}><sphereGeometry args={[0.09, 9, 8]} /><meshBasicMaterial color="#ffe29a" /></mesh>
+      <pointLight position={[0, 1.55, 0]} color={color} intensity={18} distance={8} />
+    </group>
+  );
+}
+
+function Lantern({ object, color }: { object: SceneObject; color: string }) {
+  const metal = { ...object, material: 'metal', color: '#41474a' };
+  return (
+    <group>
+      <mesh position={[0, 0.72, 0]} castShadow><cylinderGeometry args={[0.045, 0.075, 1.44, 9]} /><ObjectMaterial object={metal} /></mesh>
+      <mesh position={[0, 0.08, 0]} castShadow><cylinderGeometry args={[0.2, 0.25, 0.16, 12]} /><ObjectMaterial object={metal} /></mesh>
+      <mesh position={[0, 1.58, 0]}><boxGeometry args={[0.28, 0.4, 0.28]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.7} transparent opacity={0.85} /></mesh>
+      {[-0.17, 0.17].flatMap((x) => [-0.17, 0.17].map((z) => <Box key={`${x}-${z}`} object={metal} args={[0.035, 0.48, 0.035]} position={[x, 1.58, z]} radius={0.003} />))}
+      <mesh position={[0, 1.88, 0]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[0.34, 0.25, 4]} /><ObjectMaterial object={metal} /></mesh>
+      <pointLight position={[0, 1.6, 0]} color={color} intensity={16} distance={10} />
+    </group>
+  );
+}
+
+export function ProceduralLight({ object }: { object: SceneObject }) {
+  const color = object.color || '#ffbd72';
+  if (object.variant === 'candle') {
+    return (
+      <group position={[0, 0.2, 0]}>
+        <mesh castShadow><cylinderGeometry args={[0.06, 0.07, 0.35, 10]} /><meshStandardMaterial color="#d8c9a5" /></mesh>
+        <mesh position={[0, 0.24, 0]}><sphereGeometry args={[0.06, 10, 10]} /><meshBasicMaterial color={color} /></mesh>
+        <pointLight position={[0, 0.25, 0]} color={color} intensity={5} distance={5} />
+      </group>
+    );
+  }
+  if (object.variant === 'campfire') return <Campfire object={object} color={color} />;
+  if (object.variant === 'torch') return <Torch object={object} color={color} />;
+  return <Lantern object={object} color={color} />;
+}

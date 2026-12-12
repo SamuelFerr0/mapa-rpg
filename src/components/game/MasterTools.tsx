@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { ShieldCheck, BookOpen, Map, ShieldAlert } from 'lucide-react';
 import { useStore } from '@/store/gameStore';
-import OllamaConfig from './OllamaConfig';
+import AIConfig from './AIConfig';
 
 interface MasterToolsProps {
   isMaster: boolean;
@@ -45,7 +45,7 @@ export default function MasterTools({ isMaster, onOpenTutorial }: MasterToolsPro
 
       <div className="space-y-4">
         <p className="text-xs leading-5 text-slate-400">
-          O editor atual permite adicionar, mover, rotacionar e remover objetos; os mapas são locais e ainda não sincronizam com uma sala online.
+          O editor permite adicionar, mover, rotacionar e remover objetos; os mapas ficam na sua conta. O compartilhamento em tempo real com salas ainda não está conectado.
         </p>
         <button onClick={() => navigate('/editor')} className="glass-btn w-full justify-start text-xs">
           <Map size={16} /> Abrir editor de mapas
@@ -58,10 +58,10 @@ export default function MasterTools({ isMaster, onOpenTutorial }: MasterToolsPro
           </div>
         </div>
 
-        <OllamaConfig isMaster onConfigChange={() => {}} />
+        <AIConfig isMaster />
 
         <button onClick={onOpenTutorial} className="glass-btn w-full justify-start text-xs">
-          <BookOpen size={16} /> Tutorial da IA local
+          <BookOpen size={16} /> Como a IA funciona
         </button>
       </div>
     </div>

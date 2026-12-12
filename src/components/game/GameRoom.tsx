@@ -7,7 +7,7 @@ import { getSupabase } from '@/lib/supabase';
 import DicePanel from './DicePanel';
 import ChatPanel from './ChatPanel';
 import MasterTools from './MasterTools';
-import OllamaTutorial from './OllamaTutorial';
+import AITutorial from './AITutorial';
 import { GameScene } from './Scene3D';
 import type { Character } from '@/types';
 
@@ -19,7 +19,7 @@ export default function GameRoom() {
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const [myRole, setMyRole] = useState<'master' | 'player'>('player');
   const [roomName, setRoomName] = useState('Sala');
-  const [ollamaTutorialOpen, setOllamaTutorialOpen] = useState(false);
+  const [aiTutorialOpen, setAiTutorialOpen] = useState(false);
   [room];
 
   const supabase = getSupabase();
@@ -220,13 +220,13 @@ export default function GameRoom() {
             <div className="flex-1 overflow-y-auto p-4">
               {panelOpen === 'dice' && <DicePanel roomId={code || ''} />}
               {panelOpen === 'chat' && <ChatPanel roomId={code || ''} isMaster={isMaster} />}
-              {panelOpen === 'master' && isMaster && <MasterTools isMaster onOpenTutorial={() => setOllamaTutorialOpen(true)} />}
+              {panelOpen === 'master' && isMaster && <MasterTools isMaster onOpenTutorial={() => setAiTutorialOpen(true)} />}
             </div>
           </div>
         )}
       </div>
 
-      <OllamaTutorial isOpen={ollamaTutorialOpen} onClose={() => setOllamaTutorialOpen(false)} />
+      <AITutorial isOpen={aiTutorialOpen} onClose={() => setAiTutorialOpen(false)} />
     </div>
   );
 }

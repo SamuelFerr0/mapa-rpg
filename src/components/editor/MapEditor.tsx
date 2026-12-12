@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Plus, Save, ArrowLeft, Box, TreePine, Building2, Lightbulb, Trash2, RotateCw, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, Bot, Sparkles, Download, Upload, BookOpen } from 'lucide-react';
+import { Plus, Save, ArrowLeft, Box, TreePine, Building2, Lightbulb, Trash2, RotateCw, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, Bot, Sparkles, Download, Upload } from 'lucide-react';
 import { useStore } from '@/store/gameStore';
 import { GameScene } from '@/components/game/Scene3D';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
 import { getLocalModelUrl, saveLocalModel } from '@/lib/localAssets';
-import { generateMapObjects, REAL_ASSETS } from '@/lib/map-generation';
+import { getCampaignModelUrl, uploadCampaignModel } from '@/lib/supabaseAssets';
+import { generateMapObjects, PROCEDURAL_ASSETS, REAL_ASSETS } from '@/lib/map-generation';
 import { supabaseMaps } from '@/lib/supabaseMaps';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SceneObject, SceneObjectKind } from '@/types';
@@ -111,6 +112,7 @@ export default function MapEditor() {
   const { mapId } = useParams();
   const { setToast, quality } = useStore();
   const [activeTool, setActiveTool] = useState<SceneObjectKind>('wall');
+  const [proceduralVariant, setProceduralVariant] = useState('table');
   const [objects, setObjects] = useState<SceneObject[]>([]);
   const [mapName, setMapName] = useState('Meu cenário');
   const [template, setTemplate] = useState<SceneTemplate>('none');
@@ -170,6 +172,14 @@ export default function MapEditor() {
           const url = await getLocalModelUrl(object.assetId.slice('local:'.length));
           if (url) modelUrlsRef.current.push(url);
           return { ...object, assetUrl: url || undefined };
+        }
+        if (object.assetId?.startsWith('storage:')) {
+          try {
+            const url = await getCampaignModelUrl(object.assetId.slice('storage:'.length));
+            return { ...object, assetUrl: url };
+          } catch {
+            return { ...object, assetUrl: undefined };
+          }
         }
         return object;
       }));
@@ -236,6 +246,25 @@ export default function MapEditor() {
     setToast({ message: `${TOOLS.find((tool) => tool.id === activeTool)?.label} adicionado ao mapa`, type: 'success' });
   };
 
+  const addProceduralAsset = () => {
+    const asset = PROCEDURAL_ASSETS.find((item) => item.variant === proceduralVariant);
+    if (!asset) return;
+    const column = objects.length % 5;
+    const row = Math.floor(objects.length / 5);
+    const object: SceneObject = {
+      id: createLocalId(),
+      kind: asset.kind,
+      variant: asset.variant,
+      material: asset.kind === 'vegetation' ? 'leaves' : asset.kind === 'light' ? 'metal' : 'wood',
+      position: { x: (column - 2) * 2.2, y: 0, z: 2 + row * 2.2 },
+      rotationY: 0,
+      scale: { x: 1, y: 1, z: 1 },
+    };
+    setObjects((current) => [...current, object]);
+    setPreventClosing(true);
+    setToast({ message: `${asset.name} adicionado ao mapa.`, type: 'success' });
+  };
+
   const addAsset = (assetId: string) => {
     const column = objects.length % 4;
     const row = Math.floor(objects.length / 4);
@@ -273,13 +302,26 @@ export default function MapEditor() {
       if (!isGlb || version !== 2) throw new Error('O arquivo não parece ser um GLB 2.0 válido.');
 
       const id = createLocalId();
+      // Mantém uma cópia de emergência para edição offline e envia a versão
+      // permanente para o bucket privado da conta.
       await saveLocalModel(id, file);
       const url = URL.createObjectURL(file);
       modelUrlsRef.current.push(url);
+      let assetId = `local:${id}`;
+      let savedToCloud = false;
+      if (isSupabaseConfigured) {
+        try {
+          const path = await uploadCampaignModel(id, file);
+          assetId = `storage:${path}`;
+          savedToCloud = true;
+        } catch {
+          // O objeto continua utilizável localmente e o mapa indicará o modo local.
+        }
+      }
       const object: SceneObject = {
         id: createLocalId(),
         kind: 'asset',
-        assetId: `local:${id}`,
+        assetId,
         assetName: file.name.replace(/\.glb$/i, ''),
         assetUrl: url,
         position: { x: 0, y: 0, z: 2 },
@@ -288,7 +330,7 @@ export default function MapEditor() {
       };
       setObjects((current) => [...current, object]);
       setPreventClosing(true);
-      setToast({ message: `${file.name} importado. Ele fica guardado neste navegador.`, type: 'success' });
+      setToast({ message: savedToCloud ? `${file.name} importado e salvo no armazenamento privado da sua conta.` : `${file.name} importado apenas neste navegador; o envio à nuvem falhou.`, type: savedToCloud ? 'success' : 'error' });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';
       setToast({ message: `Não consegui importar o modelo: ${message}`, type: 'error' });
@@ -309,7 +351,7 @@ export default function MapEditor() {
       setToast({ message: `A IA montou um rascunho com ${imported.length} peças. Revise e ajuste antes de salvar.`, type: 'success' });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';
-      setToast({ message: `Não consegui gerar o mapa: ${message}. Verifique o Ollama e o proxy local.`, type: 'error' });
+      setToast({ message: `Não consegui gerar o mapa: ${message}. As nuvens gratuitas e a contingência foram tentadas; revise sua conexão e a configuração da IA.`, type: 'error' });
     } finally {
       setGenerating(false);
     }
@@ -490,7 +532,7 @@ export default function MapEditor() {
                       onChange={(event) => setMapName(event.target.value)}
                       className="w-52 bg-transparent text-lg font-serif font-bold text-slate-100 outline-none focus:border-b focus:border-accent-500"
                     />
-                    <p className="text-xs text-slate-500 uppercase tracking-wider">Editor local · salvos neste navegador</p>
+                    <p className="text-xs text-slate-500 uppercase tracking-wider">Editor 3D · salvo na sua conta</p>
                   </div>
                 </div>
               </>
@@ -507,19 +549,12 @@ export default function MapEditor() {
                     onChange={(event) => setMapName(event.target.value)}
                     className="w-52 bg-transparent text-lg font-serif font-bold text-slate-100 outline-none focus:border-b focus:border-accent-500"
                   />
-                  <p className="text-xs text-slate-500 uppercase tracking-wider">Editor local · salvos neste navegador</p>
+                  <p className="text-xs text-slate-500 uppercase tracking-wider">Editor 3D · salvo na sua conta</p>
                 </div>
               </div>
             )}
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => navigate('/guia-ollama')}
-              className="glass-btn text-xs"
-              title="Guia de como usar a IA com Ollama"
-            >
-              <BookOpen size={15} className="mr-1" /> Guia Ollama
-            </button>
             <div className="flex items-center gap-1 border-l border-[#1f232a]/40 pl-2">
               <label className="glass-btn text-xs cursor-pointer" title="Importar mapa salvo (.json)">
                 <Download size={15} />
@@ -589,6 +624,16 @@ export default function MapEditor() {
           </section>
 
           <section className="mt-5 border-t border-[#1f232a] pt-4">
+            <div className="mb-2"><h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Peças procedurais</h3><p className="mt-1 text-[11px] text-slate-500">{PROCEDURAL_ASSETS.length} peças usadas pela IA e editáveis.</p></div>
+            <div className="flex gap-2">
+              <select value={proceduralVariant} onChange={(event) => setProceduralVariant(event.target.value)} className="input-field min-w-0 flex-1 px-2 py-2 text-xs" aria-label="Peça procedural">
+                {PROCEDURAL_ASSETS.map((asset) => <option key={`${asset.kind}-${asset.variant}`} value={asset.variant}>{asset.group} · {asset.name}</option>)}
+              </select>
+              <button onClick={addProceduralAsset} className="glass-btn-primary px-3" aria-label="Adicionar peça procedural"><Plus size={15} /></button>
+            </div>
+          </section>
+
+          <section className="mt-5 border-t border-[#1f232a] pt-4">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Biblioteca 3D real</h3>
               <span className="rounded border border-emerald-900/50 px-1.5 py-0.5 text-[9px] text-emerald-300">CC0</span>
@@ -605,7 +650,7 @@ export default function MapEditor() {
               <input type="file" accept=".glb,model/gltf-binary" className="sr-only" onChange={handleModelImport} />
               <Plus size={14} /> Importar modelo próprio (.glb)
             </label>
-            <p className="mt-1 text-[10px] leading-4 text-slate-600">Máximo 30 MB. O arquivo fica neste navegador e pode ser reaberto neste mapa.</p>
+            <p className="mt-1 text-[10px] leading-4 text-slate-600">Máximo 30 MB. O arquivo é enviado ao armazenamento privado da sua conta, com cópia local de emergência.</p>
           </section>
 
           <section className="mt-5 border-t border-[#1f232a] pt-4">
@@ -613,7 +658,7 @@ export default function MapEditor() {
               <Sparkles size={15} className="text-accent-300" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Gerar layout com IA</h3>
             </div>
-            <p className="mb-2 text-[11px] leading-4 text-slate-500">O Ollama monta um rascunho com as peças e modelos existentes. Ele <b>não cria malhas 3D novas</b> (é uma IA de texto). Para modelos 3D próprios, importe arquivos .glb abaixo.</p>
+            <p className="mb-2 text-[11px] leading-4 text-slate-500">A IA projeta salas, paredes, aberturas e dezenas de peças procedurais. Se todas as nuvens estiverem indisponíveis, a contingência no navegador assume. Modelos GLB próprios podem ser importados abaixo.</p>
             <textarea value={aiPrompt} onChange={(event) => setAiPrompt(event.target.value)} rows={3} className="input-field text-xs" placeholder="Ex.: salão de mansão abandonada, poltronas ao redor de uma mesa, armário antigo na parede..." />
             <button onClick={generateLayout} disabled={generating || !aiPrompt.trim()} className="glass-btn-primary mt-2 w-full text-xs disabled:cursor-not-allowed disabled:opacity-50">
               <Bot size={15} /> {generating ? 'IA montando layout...' : 'Gerar rascunho'}
@@ -625,12 +670,12 @@ export default function MapEditor() {
               <Plus size={15} className="text-emerald-400" />
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Modelos 3D próprios (.glb)</h3>
             </div>
-            <p className="mb-2 text-[11px] leading-4 text-slate-500">Para trazer coisas 3D novas ao seu mapa, crie ou baixe modelos .glb (ex: no Blender, Sketchfab, Poly Haven) e importe aqui. Eles ficam salvos neste navegador.</p>
+            <p className="mb-2 text-[11px] leading-4 text-slate-500">Para trazer modelos 3D próprios, crie ou baixe arquivos .glb (Blender, Sketchfab ou Poly Haven) e importe aqui. Eles ficam no armazenamento privado da sua conta.</p>
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-emerald-500/35 bg-emerald-500/5 px-3 py-2.5 text-xs text-emerald-200 hover:bg-emerald-500/10">
               <input type="file" accept=".glb,model/gltf-binary" className="sr-only" onChange={handleModelImport} />
               <Plus size={14} className="text-emerald-400" /> Importar modelo 3D (.glb)
             </label>
-            <p className="mt-1 text-[10px] leading-4 text-slate-600">Máximo 30 MB. Arquivo fica neste navegador e pode ser reaberto neste mapa.</p>
+            <p className="mt-1 text-[10px] leading-4 text-slate-600">Máximo 30 MB. O upload fica vinculado ao seu usuário e pode ser aberto em outros dispositivos.</p>
           </section>
 
           <div className="mt-5 border-t border-[#1f232a] pt-4">
@@ -645,7 +690,7 @@ export default function MapEditor() {
                 {objects.map((object, index) => {
                   const label = object.kind === 'asset'
                     ? object.assetName || REAL_ASSETS.find((asset) => asset.id === object.assetId)?.name || 'Modelo GLB'
-                    : TOOLS.find((tool) => tool.id === object.kind)?.label || object.kind;
+                    : object.assetName || object.variant || TOOLS.find((tool) => tool.id === object.kind)?.label || object.kind;
                   const scale = object.scale || { x: 1, y: 1, z: 1 };
                   const isSelected = selectedObjectId === object.id;
                   return (

@@ -1,0 +1,4 @@
+project_id = "forja-de-mapas"
+
+[functions.ai-router]
+verify_jwt = true
