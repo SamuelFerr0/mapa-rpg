@@ -29,11 +29,7 @@ Thumbs.db
 
 # Temporary
 *.zip
-!public/forja-mestre-offline.zip
 *.tar.gz
-
-# Pacote offline gerado
-offline/forja-mestre-offline/app/
 
 # TypeScript
 *.tsbuildinfo

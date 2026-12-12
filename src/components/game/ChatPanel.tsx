@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { MessageCircle, Send } from 'lucide-react';
 import { useRoomRealtime } from '@/hooks/useRoomRealtime';
 import { getSupabase } from '@/lib/supabase';
-import OllamaChatButton from './OllamaChatButton';
+import AIChatButton from './AIChatButton';
 
 interface ChatPanelProps {
   roomId: string;
@@ -135,7 +135,7 @@ export default function ChatPanel({ roomId, isMaster }: ChatPanelProps) {
 
       {isMaster && (
         <div className="mt-3">
-          <OllamaChatButton
+          <AIChatButton
             isMaster={isMaster}
             lastMessages={messages.map((m) => `${m.user_name}: ${m.content}`).slice(-10)}
             onNarration={handleIaNarration}

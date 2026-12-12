@@ -21,6 +21,10 @@ export interface SupabaseMapObject {
   kind: SceneObject['kind'];
   asset_id?: string | null;
   asset_name?: string | null;
+  variant?: string | null;
+  material?: string | null;
+  color?: string | null;
+  dimensions?: { x: number; y: number; z: number } | null;
   position_x: number;
   position_y: number;
   position_z: number;
@@ -46,6 +50,10 @@ function toSceneObject(obj: SupabaseMapObject): SceneObject {
     kind: obj.kind as SceneObject['kind'],
     assetId: obj.asset_id || undefined,
     assetName: obj.asset_name || undefined,
+    variant: obj.variant || undefined,
+    material: obj.material || undefined,
+    color: obj.color || undefined,
+    dimensions: obj.dimensions || undefined,
     position: { x: obj.position_x, y: obj.position_y, z: obj.position_z },
     rotationY: obj.rotation_y,
     scale: { x: obj.scale_x, y: obj.scale_y, z: obj.scale_z },
@@ -59,6 +67,10 @@ function toSupabaseObject(mapId: string, obj: SceneObject): Omit<SupabaseMapObje
     kind: obj.kind,
     asset_id: obj.assetId || null,
     asset_name: obj.assetName || null,
+    variant: obj.variant || null,
+    material: obj.material || null,
+    color: obj.color || null,
+    dimensions: obj.dimensions || null,
     position_x: obj.position.x,
     position_y: obj.position.y,
     position_z: obj.position.z,
@@ -181,9 +193,15 @@ export const supabaseMaps = {
       if (deleteError) throw deleteError;
 
       if (objects.length > 0) {
-        const { error: objError } = await supabase
-          .from('map_objects')
-          .insert(objects.map((object) => toSupabaseObject(savedMap.id, object)));
+        const rows = objects.map((object) => toSupabaseObject(savedMap.id, object));
+        let { error: objError } = await supabase.from('map_objects').insert(rows);
+
+        // Compatibilidade enquanto a migração de estilos não foi executada.
+        if (objError && (objError.code === 'PGRST204' || /variant|material|color|dimensions/.test(objError.message))) {
+          const legacyRows = rows.map(({ variant, material, color, dimensions, ...legacy }) => legacy);
+          const retry = await supabase.from('map_objects').insert(legacyRows);
+          objError = retry.error;
+        }
         if (objError) throw objError;
       }
     }

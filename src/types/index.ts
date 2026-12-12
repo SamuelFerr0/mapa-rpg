@@ -39,6 +39,10 @@ export interface SceneObject {
   kind: SceneObjectKind;
   assetId?: string;
   assetName?: string;
+  variant?: string;
+  material?: string;
+  color?: string;
+  dimensions?: { x: number; y: number; z: number };
   /** Runtime-only object URL. The GLB blob itself is persisted in IndexedDB. */
   assetUrl?: string;
   scale?: { x: number; y: number; z: number };

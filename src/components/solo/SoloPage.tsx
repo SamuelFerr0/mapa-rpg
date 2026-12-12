@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
@@ -9,7 +9,6 @@ import {
   ChevronUp,
   Cloud,
   Dice6,
-  Download,
   ExternalLink,
   Heart,
   Loader2,
@@ -24,22 +23,30 @@ import {
   X,
 } from 'lucide-react';
 import { GameScene } from '@/components/game/Scene3D';
-import { rollDice } from '@/lib/dice';
+import DiceTray3D from '@/components/game/DiceTray3D';
+import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
+import { rollDice, rollExpression, type RollResult } from '@/lib/dice';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
-import { generateMapObjects } from '@/lib/map-generation';
-import { ollamaClient } from '@/lib/ollama-client';
+import { buildProceduralFallback, generateMapScene } from '@/lib/map-generation';
+import { aiClient, BROWSER_MODELS, supportsBrowserAI } from '@/lib/ai-client';
+import type { AIProvider, AIRoute } from '@/lib/ai-client';
+import { findSemanticMessages, indexCampaignMessage } from '@/lib/campaign-memory';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { supabaseMaps } from '@/lib/supabaseMaps';
+import { supabaseSoloCampaignStore } from '@/lib/supabaseSolo';
+import type { SoloCampaignListItem } from '@/lib/supabaseSolo';
 import {
+  buildChapterSummaryPrompt,
   buildMasterPrompt,
   createSoloCampaign,
   createSoloMessage,
-  loadSoloCampaign,
+  getChapterToSummarize,
   parseMasterTurn,
-  saveSoloCampaign,
+  SOLO_CHAPTER_PROMPT,
   SOLO_MASTER_PROMPT,
 } from '@/lib/solo-engine';
-import type { SoloCampaign, SoloCharacter, SoloMap, SoloRollRequest } from '@/lib/solo-engine';
+import { soloCampaignStore } from '@/lib/solo-storage';
+import type { SoloCampaign, SoloCharacter, SoloDiceType, SoloMap, SoloRollRequest } from '@/lib/solo-engine';
 import type { Character } from '@/types';
 
 function errorMessage(error: unknown) {
@@ -57,38 +64,116 @@ const DEFAULT_ROLL: SoloRollRequest = {
   reason: 'Teste livre do jogador',
 };
 
+const FREE_DICE_TYPES: SoloDiceType[] = [
+  'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8', 'd9', 'd10', 'd12', 'd14', 'd16', 'd20', 'd24', 'd30', 'd50', 'd100', 'fate',
+];
+
 export default function SoloPage() {
-  const [campaign, setCampaign] = useState<SoloCampaign>(() => loadSoloCampaign());
+  const [searchParams] = useSearchParams();
+  const requestedCampaignId = searchParams.get('campaign') || undefined;
+  const { user, signOut } = useSupabaseAuth();
+  const userId = user?.id;
+  const [campaign, setCampaign] = useState<SoloCampaign>(() => soloCampaignStore.load());
   const campaignRef = useRef(campaign);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [generatingMap, setGeneratingMap] = useState(false);
-  const [model, setModel] = useState(() => ollamaClient.getConfig().model);
-  const [ollamaOnline, setOllamaOnline] = useState<boolean | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
+  const [provider, setProvider] = useState<AIProvider>(() => aiClient.getProvider());
+  const [model, setModel] = useState(() => aiClient.getBrowserModel());
+  const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
+  const [lastRoute, setLastRoute] = useState<AIRoute | null>(null);
+  const [aiProgress, setAiProgress] = useState<{ progress: number; text: string } | null>(null);
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [storageWarning, setStorageWarning] = useState(false);
+  const [campaignCloudStatus, setCampaignCloudStatus] = useState<'idle' | 'loading' | 'saving' | 'saved' | 'error'>('idle');
+  const [cloudReady, setCloudReady] = useState(false);
+  const [campaignList, setCampaignList] = useState<SoloCampaignListItem[]>([]);
+  const [freeRoll, setFreeRoll] = useState<SoloRollRequest>({ ...DEFAULT_ROLL });
+  const [formula, setFormula] = useState('2d6 + 1d4 + 3');
+  const [diceRolling, setDiceRolling] = useState(false);
+  const [diceResult, setDiceResult] = useState<RollResult | null>(null);
+  const [activeDice, setActiveDice] = useState({ diceType: 'd20', quantity: 1 });
   const scrollRef = useRef<HTMLDivElement>(null);
-  const isWorking = busy || generatingMap;
+  const isWorking = busy || generatingMap || diceRolling || campaignCloudStatus === 'loading';
 
   const commit = useCallback((update: (current: SoloCampaign) => SoloCampaign) => {
-    const next = { ...update(campaignRef.current), updatedAt: new Date().toISOString() };
+    const current = campaignRef.current;
+    const next = {
+      ...update(current),
+      revision: current.revision + 1,
+      updatedAt: new Date().toISOString(),
+    };
     campaignRef.current = next;
     setCampaign(next);
   }, []);
 
   useEffect(() => {
     campaignRef.current = campaign;
-    if (!saveSoloCampaign(campaign)) setStorageWarning(true);
+    if (!soloCampaignStore.save(campaign)) setStorageWarning(true);
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [campaign]);
 
   useEffect(() => {
-    ollamaClient.setConfig({ model });
+    aiClient.setBrowserModel(model);
   }, [model]);
 
   useEffect(() => {
-    void ollamaClient.testConnection().then(setOllamaOnline);
+    void aiClient.testConnection().then(setAiAvailable);
+  }, [provider]);
+
+  useEffect(() => {
+    aiClient.setProgressHandler((report) => setAiProgress(report));
+    return () => aiClient.setProgressHandler(null);
   }, []);
+
+  useEffect(() => {
+    setCloudReady(false);
+    if (!userId) {
+      setCampaignCloudStatus('idle');
+      return;
+    }
+
+    let cancelled = false;
+    setCampaignCloudStatus('loading');
+    void Promise.all([
+      supabaseSoloCampaignStore.load(userId, requestedCampaignId),
+      supabaseSoloCampaignStore.list(userId),
+    ]).then(async ([cloudCampaign, list]) => {
+      if (cancelled) return;
+      setCampaignList(list);
+      if (cloudCampaign) {
+        commit(() => cloudCampaign);
+        setCampaignCloudStatus('saved');
+      } else {
+        // Migra a campanha local existente no primeiro login, sem descartá-la.
+        const result = await supabaseSoloCampaignStore.save(campaignRef.current, userId);
+        if (result.ok) setCampaignList([{ id: campaignRef.current.id, title: campaignRef.current.title, updatedAt: campaignRef.current.updatedAt }]);
+        setCampaignCloudStatus(result.ok ? 'saved' : 'error');
+      }
+      if (!cancelled) setCloudReady(true);
+    }).catch(() => {
+      if (!cancelled) {
+        setCampaignCloudStatus('error');
+        setCloudReady(true);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, commit, requestedCampaignId]);
+
+  useEffect(() => {
+    if (!userId || !cloudReady) return;
+    setCampaignCloudStatus('saving');
+    const timeout = window.setTimeout(() => {
+      void supabaseSoloCampaignStore.save(campaign, userId).then((result) => {
+        setCampaignCloudStatus(result.ok ? 'saved' : 'error');
+      });
+    }, 750);
+    return () => window.clearTimeout(timeout);
+  }, [campaign, userId, cloudReady]);
 
   const persistGeneratedMap = useCallback(async (map: SoloMap) => {
     try {
@@ -128,12 +213,22 @@ export default function SoloPage() {
   const generateMap = useCallback(async (description: string, name: string) => {
     setGeneratingMap(true);
     try {
-      const objects = await generateMapObjects(description);
+      let scene: ReturnType<typeof buildProceduralFallback>;
+      let usedFallback = false;
+      try {
+        scene = await generateMapScene(description);
+      } catch {
+        // Uma falha de provedor ou de JSON nunca deixa a exploração sem cenário.
+        scene = buildProceduralFallback(description);
+        usedFallback = true;
+      }
+      setLastRoute(aiClient.getLastRoute());
       const map: SoloMap = {
         id: createLocalId(),
         name: name.trim() || 'Cena da campanha',
         description: description.trim(),
-        objects,
+        objects: scene.objects,
+        environment: scene.environment,
         updatedAt: new Date().toISOString(),
       };
       commit((current) => ({
@@ -142,7 +237,7 @@ export default function SoloPage() {
         playerPosition: { x: 0, y: 0, z: 3 },
         messages: [
           ...current.messages,
-          createSoloMessage('system', `🗺️ Mapa criado: ${map.name} (${objects.length} objetos). Você pode movimentar o personagem ou abrir o mapa no editor.`),
+          createSoloMessage('system', `🗺️ Mapa criado: ${map.name} (${scene.objects.length} objetos). ${usedFallback ? 'Contingência procedural usada; a história não foi interrompida.' : 'Cenário projetado pela IA e pronto para editar.'}`),
         ],
       }));
       void persistGeneratedMap(map);
@@ -152,7 +247,7 @@ export default function SoloPage() {
         ...current,
         messages: [
           ...current.messages,
-          createSoloMessage('system', `Não consegui gerar o mapa desta cena: ${errorMessage(error)}. A história continua disponível e você pode tentar gerar novamente.`),
+          createSoloMessage('system', `Não consegui montar o mapa desta cena: ${errorMessage(error)}. A história continua disponível e você pode tentar novamente.`),
         ],
       }));
       return null;
@@ -161,16 +256,66 @@ export default function SoloPage() {
     }
   }, [commit, persistGeneratedMap]);
 
+  const changeProvider = (next: AIProvider) => {
+    setProvider(next);
+    aiClient.setProvider(next);
+    setLastRoute(null);
+    setAiAvailable(null);
+    setAiProgress(null);
+  };
+
+  const maybeCreateChapter = useCallback(async () => {
+    if (summarizing) return;
+    const current = campaignRef.current;
+    const pending = getChapterToSummarize(current);
+    if (!pending) return;
+    setSummarizing(true);
+    try {
+      const summary = await aiClient.narrate(
+        buildChapterSummaryPrompt(pending.messages),
+        undefined,
+        SOLO_CHAPTER_PROMPT,
+        false,
+        'summary'
+      );
+      if (!summary.trim()) return;
+      commit((latest) => {
+        if (latest.chapters.some((chapter) => chapter.endSequence === pending.endSequence)) return latest;
+        return {
+          ...latest,
+          chapters: [
+            ...latest.chapters,
+            {
+              id: createLocalId(),
+              title: `Capítulo ${latest.chapters.length + 1}`,
+              summary: summary.trim().slice(0, 6000),
+              startSequence: pending.startSequence,
+              endSequence: pending.endSequence,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        };
+      });
+    } catch {
+      // O resumo será tentado em um turno futuro; a narrativa nunca é bloqueada.
+    } finally {
+      setSummarizing(false);
+    }
+  }, [commit, summarizing]);
+
   const runMasterTurn = useCallback(async (action: string, base: SoloCampaign) => {
     setBusy(true);
     try {
-      const response = await ollamaClient.narrate(
-        buildMasterPrompt(base, action),
+      const semanticMessages = await findSemanticMessages(base, action);
+      const response = await aiClient.narrate(
+        buildMasterPrompt(base, action, semanticMessages),
         undefined,
         SOLO_MASTER_PROMPT,
-        true
+        true,
+        'master'
       );
       const turn = parseMasterTurn(response);
+      const masterMessage = createSoloMessage('master', turn.narrative);
 
       commit((current) => {
         const removed = new Set(turn.character.inventoryRemove.map((item) => item.toLocaleLowerCase()));
@@ -182,16 +327,26 @@ export default function SoloPage() {
           current.character.maxHealth,
           Math.max(0, Math.round(turn.character.health ?? current.character.health))
         );
+        const memories = [...current.memories];
+        turn.memories.forEach((memory) => {
+          const existingIndex = memories.findIndex((item) => item.kind === memory.kind && item.key === memory.key);
+          const next = { ...memory, id: existingIndex >= 0 ? memories[existingIndex].id : createLocalId(), updatedAt: new Date().toISOString() };
+          if (existingIndex >= 0) memories[existingIndex] = { ...next, pinned: next.pinned || memories[existingIndex].pinned };
+          else memories.push(next);
+        });
 
         return {
           ...current,
           summary: turn.summary || current.summary,
+          memories,
           character: { ...current.character, health, inventory },
           pendingRoll: turn.roll,
           playerPosition: turn.playerPosition || current.playerPosition,
-          messages: [...current.messages, createSoloMessage('master', turn.narrative)],
+          messages: [...current.messages, masterMessage],
         };
       });
+      setLastRoute(aiClient.getLastRoute());
+      if (userId) void indexCampaignMessage(campaignRef.current, masterMessage, userId);
 
       if (turn.map.action === 'create') {
         if (turn.map.description) {
@@ -206,6 +361,7 @@ export default function SoloPage() {
           }));
         }
       }
+      void maybeCreateChapter();
     } catch (error) {
       commit((current) => ({
         ...current,
@@ -213,43 +369,108 @@ export default function SoloPage() {
           ...current.messages,
           createSoloMessage(
             'system',
-            `Erro ao conversar com o Ollama: ${errorMessage(error)}. Verifique se o Ollama e o proxy local estão rodando e tente novamente.`
+            `A narrativa não pôde ser concluída: ${errorMessage(error)}. Sua ação e a campanha estão salvas; você pode tentar continuar.`
           ),
         ],
       }));
     } finally {
       setBusy(false);
     }
-  }, [commit, generateMap]);
+  }, [commit, generateMap, maybeCreateChapter, userId]);
 
   const sendMessage = useCallback(async () => {
     const action = input.trim();
     if (!action || isWorking) return;
     const base = campaignRef.current;
+    const userMessage = createSoloMessage('user', action);
     commit((current) => ({
       ...current,
-      messages: [...current.messages, createSoloMessage('user', action)],
+      messages: [...current.messages, userMessage],
     }));
     setInput('');
+    if (userId) void indexCampaignMessage(campaignRef.current, userMessage, userId);
     await runMasterTurn(action, base);
-  }, [input, isWorking, commit, runMasterTurn]);
+  }, [input, isWorking, commit, runMasterTurn, userId]);
 
-  const handleRoll = useCallback(async () => {
+  const rollWith = useCallback(async (request: SoloRollRequest) => {
     if (isWorking) return;
-    const request = campaignRef.current.pendingRoll || DEFAULT_ROLL;
+    setActiveDice({ diceType: request.diceType, quantity: request.quantity });
+    setDiceResult(null);
+    setDiceRolling(true);
     const result = rollDice(request.diceType, {
       quantity: request.quantity,
       modifier: request.modifier,
     });
+    await new Promise((resolve) => window.setTimeout(resolve, 1100));
+    setDiceRolling(false);
+    setDiceResult(result);
+
     const action = `Rolagem para “${request.reason}”: ${result.formula}; dados [${result.rolls.join(', ')}]; total ${result.total}. Continue a narrativa aplicando esse resultado.`;
     const base = { ...campaignRef.current, pendingRoll: null };
+    const rollMessage = createSoloMessage('user', `🎲 ${action}`);
     commit((current) => ({
       ...current,
       pendingRoll: null,
-      messages: [...current.messages, createSoloMessage('user', `🎲 ${action}`)],
+      rolls: [
+        ...current.rolls,
+        {
+          id: createLocalId(),
+          request,
+          formula: result.formula,
+          rolls: result.rolls,
+          total: result.total,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      messages: [...current.messages, rollMessage],
     }));
+    if (userId) void indexCampaignMessage(campaignRef.current, rollMessage, userId);
     await runMasterTurn(action, base);
-  }, [isWorking, commit, runMasterTurn]);
+  }, [isWorking, commit, runMasterTurn, userId]);
+
+  const rollFormula = useCallback(async () => {
+    if (isWorking || !formula.trim()) return;
+    try {
+      const expression = rollExpression(formula);
+      const rolls = expression.terms.flatMap((term) => term.result?.rolls || []);
+      const combined: RollResult = {
+        formula: expression.formula,
+        diceType: 'mixed',
+        quantity: rolls.length,
+        modifier: 0,
+        rolls,
+        total: expression.total,
+        expression,
+      };
+      setActiveDice({ diceType: 'mixed', quantity: rolls.length });
+      setDiceResult(null);
+      setDiceRolling(true);
+      await new Promise((resolve) => window.setTimeout(resolve, 1100));
+      setDiceRolling(false);
+      setDiceResult(combined);
+
+      const action = `Rolagem de fórmula “${expression.formula}”: dados [${rolls.join(', ')}]; total ${expression.total}. Continue a narrativa aplicando esse resultado.`;
+      const request: SoloRollRequest = { diceType: 'mixed', quantity: rolls.length, modifier: 0, reason: `Fórmula ${expression.formula}` };
+      const base = campaignRef.current;
+      const rollMessage = createSoloMessage('user', `🎲 ${action}`);
+      commit((current) => ({
+        ...current,
+        rolls: [...current.rolls, {
+          id: createLocalId(), request, formula: expression.formula, rolls, total: expression.total,
+          createdAt: new Date().toISOString(),
+        }],
+        messages: [...current.messages, rollMessage],
+      }));
+      if (userId) void indexCampaignMessage(campaignRef.current, rollMessage, userId);
+      await runMasterTurn(action, base);
+    } catch (error) {
+      setDiceRolling(false);
+      commit((current) => ({
+        ...current,
+        messages: [...current.messages, createSoloMessage('system', `Fórmula inválida: ${errorMessage(error)}`)],
+      }));
+    }
+  }, [commit, formula, isWorking, runMasterTurn, userId]);
 
   const generateCurrentScene = useCallback(async () => {
     if (isWorking) return;
@@ -263,10 +484,28 @@ export default function SoloPage() {
 
   const startNewCampaign = () => {
     if (isWorking) return;
-    if (!window.confirm('Começar uma nova campanha? A campanha atual será substituída; os mapas já salvos continuarão disponíveis no editor.')) return;
-    commit(() => createSoloCampaign());
+    if (!window.confirm('Começar uma nova campanha? A atual continuará salva na sua conta e poderá ser aberta pelo seletor de campanhas.')) return;
+    const next = createSoloCampaign(`Campanha ${campaignList.length + 1}`);
+    commit(() => next);
+    setCampaignList((current) => [{ id: next.id, title: next.title, updatedAt: next.updatedAt }, ...current]);
     setInput('');
     setCloudStatus('idle');
+  };
+
+  const selectCampaign = async (campaignId: string) => {
+    if (!userId || campaignId === campaignRef.current.id || isWorking) return;
+    setCloudReady(false);
+    setCampaignCloudStatus('loading');
+    try {
+      const selected = await supabaseSoloCampaignStore.load(userId, campaignId);
+      if (!selected) throw new Error('Campanha não encontrada.');
+      commit(() => selected);
+      setCampaignCloudStatus('saved');
+    } catch {
+      setCampaignCloudStatus('error');
+    } finally {
+      setCloudReady(true);
+    }
   };
 
   const updateCharacter = (patch: Partial<SoloCharacter>) => {
@@ -280,9 +519,9 @@ export default function SoloPage() {
     commit((current) => ({
       ...current,
       playerPosition: {
-        x: Math.min(10, Math.max(-10, current.playerPosition.x + x)),
+        x: Math.min(50, Math.max(-50, current.playerPosition.x + x)),
         y: current.playerPosition.y,
-        z: Math.min(10, Math.max(-10, current.playerPosition.z + z)),
+        z: Math.min(50, Math.max(-50, current.playerPosition.z + z)),
       },
     }));
   };
@@ -319,25 +558,44 @@ export default function SoloPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`text-xs ${ollamaOnline ? 'text-emerald-400' : ollamaOnline === false ? 'text-red-400' : 'text-slate-500'}`}>
-            {ollamaOnline ? '● Ollama conectado' : ollamaOnline === false ? '● Ollama offline' : '● Verificando Ollama'}
+          <span title={aiClient.getLastCloudError() || 'Troca automática sem alterar a campanha'} className={`text-xs ${aiAvailable === false ? 'text-red-400' : lastRoute?.connection === 'browser' ? 'text-amber-300' : 'text-emerald-400'}`}>
+            {aiProgress && aiProgress.progress < 1
+              ? `Baixando contingência ${Math.round(aiProgress.progress * 100)}%`
+              : lastRoute
+                ? lastRoute.connection === 'cloud' ? `● ${lastRoute.provider}` : '● IA no navegador'
+                : aiAvailable === false ? '● IA indisponível' : provider === 'browser' ? '● Contingência manual' : '● IA automática'}
           </span>
-          <select value={model} onChange={(event) => setModel(event.target.value)} className="input-field w-32 px-3 py-2 text-sm" aria-label="Modelo do Ollama">
-            <option value="forja-mestre">Forja Mestre (recomendado)</option>
-            <option value="qwen2.5:7b">Qwen 2.5 · 7B</option>
-            <option value="qwen2.5:3b">Qwen 2.5 · 3B (leve)</option>
-            <option value="qwen2.5:14b">Qwen 2.5 · 14B (avançado)</option>
-            <option value="llama3.1">Llama 3.1</option>
-            <option value="mistral">Mistral</option>
-            <option value="phi3">Phi 3</option>
+          <select value={provider} onChange={(event) => changeProvider(event.target.value as AIProvider)} className="input-field w-48 px-3 py-2 text-sm" aria-label="Modo de execução da IA">
+            <option value="auto">Nuvens grátis + contingência</option>
+            <option value="browser" disabled={!supportsBrowserAI()}>Somente IA no navegador</option>
           </select>
-          <a href="/forja-mestre-offline.zip" download className="glass-btn px-3 text-xs" title="Baixar aplicativo e IA para jogar offline"><Download size={15} /><span className="hidden sm:inline">Offline</span></a>
-          <Link to="/guia-ollama" className="glass-btn px-3 text-xs" title="Guia do Ollama"><BookOpen size={15} /></Link>
+          <select value={model} onChange={(event) => setModel(event.target.value)} className="input-field w-52 px-3 py-2 text-sm" aria-label="Modelo da contingência no navegador" title="Modelo usado quando as nuvens gratuitas não respondem">
+            {BROWSER_MODELS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
           <button onClick={startNewCampaign} disabled={isWorking} className="glass-btn text-xs disabled:opacity-50"><RotateCw size={15} /> Nova campanha</button>
         </div>
       </header>
 
       <main className="mx-auto grid max-w-[1800px] gap-4 p-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(390px,0.65fr)]">
+        <section className="glass-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3 xl:col-span-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+            <select value={campaign.id} onChange={(event) => void selectCampaign(event.target.value)} className="input-field min-w-52 max-w-full px-3 py-2 text-sm" aria-label="Campanha salva na conta" disabled={campaignCloudStatus === 'loading'}>
+              {!campaignList.some((item) => item.id === campaign.id) && <option value={campaign.id}>{campaign.title}</option>}
+              {campaignList.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+            </select>
+            <div className="text-xs text-slate-400">
+              <span className="font-semibold text-slate-200">{user?.email}</span>
+              <span className={`ml-2 ${campaignCloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`}>
+                {campaignCloudStatus === 'loading' ? 'Carregando...' : campaignCloudStatus === 'saving' ? 'Sincronizando...' : campaignCloudStatus === 'error' ? 'Falha na sincronização; cache local ativo' : 'Tudo salvo na conta'}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] text-slate-500">
+            <span><BookOpen size={12} className="mr-1 inline" /> {campaign.messages.length} eventos · {campaign.chapters.length} capítulos · {campaign.memories.length} fatos{summarizing ? ' · resumindo memória...' : ''}</span>
+            <button onClick={() => void signOut()} className="glass-btn px-3 py-1 text-xs">Sair</button>
+          </div>
+        </section>
+
         {storageWarning && (
           <div className="rounded-lg border border-amber-900/50 bg-amber-950/20 px-4 py-3 text-sm text-amber-200 xl:col-span-2">
             O armazenamento do navegador está cheio ou bloqueado. A campanha continua em memória, mas pode se perder ao fechar esta página. Exporte os mapas pelo editor ou libere espaço do navegador.
@@ -350,6 +608,7 @@ export default function SoloPage() {
                 key={campaign.map.id}
                 characters={[playerCharacter]}
                 objects={campaign.map.objects}
+                environment={campaign.map.environment}
                 quality="medium"
                 embedded
               />
@@ -485,7 +744,7 @@ export default function SoloPage() {
             {campaign.pendingRoll && (
               <div className="mb-3 rounded-lg border border-accent-500/30 bg-accent-500/10 p-3">
                 <p className="text-xs text-accent-200">O mestre pediu um teste: <b>{campaign.pendingRoll.reason}</b></p>
-                <button onClick={handleRoll} disabled={isWorking} className="glass-btn-primary mt-2 w-full text-xs disabled:opacity-50">
+                <button onClick={() => void rollWith(campaign.pendingRoll!)} disabled={isWorking} className="glass-btn-primary mt-2 w-full text-xs disabled:opacity-50">
                   <Dice6 size={15} /> Rolar {campaign.pendingRoll.quantity}{campaign.pendingRoll.diceType}{campaign.pendingRoll.modifier ? ` ${campaign.pendingRoll.modifier > 0 ? '+' : ''}${campaign.pendingRoll.modifier}` : ''}
                 </button>
               </div>
@@ -511,13 +770,36 @@ export default function SoloPage() {
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               {!campaign.pendingRoll && (
-                <button onClick={handleRoll} disabled={isWorking} className="glass-btn px-2 py-1 text-[11px] disabled:opacity-50"><Dice6 size={12} /> Rolar d20 livre</button>
+                <div className="flex flex-wrap items-center gap-1">
+                  <select value={freeRoll.diceType} onChange={(event) => setFreeRoll((current) => ({ ...current, diceType: event.target.value as SoloDiceType }))} className="input-field w-20 px-2 py-1 text-[11px]" aria-label="Tipo de dado livre">
+                    {FREE_DICE_TYPES.map((type) => <option key={type} value={type}>{type.toUpperCase()}</option>)}
+                  </select>
+                  <input type="number" min={1} max={24} value={freeRoll.quantity} onChange={(event) => setFreeRoll((current) => ({ ...current, quantity: Math.min(24, Math.max(1, Number(event.target.value) || 1)) }))} className="input-field w-12 px-1 py-1 text-center text-[11px]" aria-label="Quantidade de dados" title="Quantidade" />
+                  <input type="number" min={-20} max={20} value={freeRoll.modifier} onChange={(event) => setFreeRoll((current) => ({ ...current, modifier: Math.min(20, Math.max(-20, Number(event.target.value) || 0)) }))} className="input-field w-14 px-1 py-1 text-center text-[11px]" aria-label="Modificador do dado" title="Modificador" />
+                  <button onClick={() => void rollWith(freeRoll)} disabled={isWorking} className="glass-btn px-2 py-1 text-[11px] disabled:opacity-50"><Dice6 size={12} /> Rolar {freeRoll.quantity}{freeRoll.diceType}</button>
+                </div>
               )}
-              <span className="text-[10px] text-slate-600">Enter envia · Shift + Enter quebra linha</span>
+              {!campaign.pendingRoll && (
+                <div className="flex min-w-0 items-center gap-1">
+                  <input value={formula} onChange={(event) => setFormula(event.target.value)} className="input-field w-36 px-2 py-1 font-mono text-[11px]" aria-label="Fórmula de dados" placeholder="2d6+1d4+3" />
+                  <button onClick={() => void rollFormula()} disabled={isWorking || !formula.trim()} className="glass-btn px-2 py-1 text-[11px] disabled:opacity-50">Fórmula</button>
+                </div>
+              )}
+              <span className="hidden text-[10px] text-slate-600 2xl:inline">Enter envia · Shift + Enter quebra linha</span>
             </div>
           </footer>
         </section>
       </main>
+
+      {(diceRolling || diceResult) && (
+        <DiceTray3D
+          rolling={diceRolling}
+          result={diceResult}
+          diceType={activeDice.diceType}
+          quantity={activeDice.quantity}
+          onClose={() => setDiceResult(null)}
+        />
+      )}
     </div>
   );
 }

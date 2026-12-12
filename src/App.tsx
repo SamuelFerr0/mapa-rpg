@@ -1,34 +1,42 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import HomePage from '@/components/home/HomePage';
-import MapEditor from '@/components/editor/MapEditor';
-import SoloPage from '@/components/solo/SoloPage';
-import WorkspacePage from '@/components/workspace/WorkspacePage';
-import OllamaGuidePage from '@/components/game/OllamaGuidePage';
+import AuthGate from '@/components/auth/AuthGate';
 import Layout from '@/components/layout/Layout';
 
-function App() {
+const MapEditor = lazy(() => import('@/components/editor/MapEditor'));
+const SoloPage = lazy(() => import('@/components/solo/SoloPage'));
+const WorkspacePage = lazy(() => import('@/components/workspace/WorkspacePage'));
+
+function PageLoading() {
+  return <div className="flex min-h-screen items-center justify-center bg-[#0b0c10] text-sm text-slate-400"><Loader2 className="mr-2 animate-spin text-accent-400" size={18} /> Carregando área...</div>;
+}
+
+export default function App() {
   return (
     <BrowserRouter>
-      <Layout>
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/editor" element={<MapEditor />} />
-          <Route path="/editor/:mapId" element={<MapEditor />} />
-          <Route path="/solo" element={<SoloPage />} />
-          <Route path="/guia-ollama" element={<OllamaGuidePage />} />
-          <Route path="/campaigns" element={<WorkspacePage />} />
-          <Route path="/campaigns/history" element={<WorkspacePage />} />
-          <Route path="/maps" element={<WorkspacePage />} />
-          <Route path="/characters" element={<WorkspacePage />} />
-          <Route path="/library" element={<WorkspacePage />} />
-          <Route path="/settings" element={<WorkspacePage />} />
-          <Route path="/room/new" element={<WorkspacePage />} />
-          <Route path="/room/:code" element={<WorkspacePage />} />
-          <Route path="*" element={<WorkspacePage />} />
-        </Routes>
-      </Layout>
+      <AuthGate>
+        <Layout>
+          <Suspense fallback={<PageLoading />}>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/editor" element={<MapEditor />} />
+              <Route path="/editor/:mapId" element={<MapEditor />} />
+              <Route path="/solo" element={<SoloPage />} />
+              <Route path="/campaigns" element={<WorkspacePage />} />
+              <Route path="/campaigns/history" element={<WorkspacePage />} />
+              <Route path="/maps" element={<WorkspacePage />} />
+              <Route path="/characters" element={<WorkspacePage />} />
+              <Route path="/library" element={<WorkspacePage />} />
+              <Route path="/settings" element={<WorkspacePage />} />
+              <Route path="/room/new" element={<WorkspacePage />} />
+              <Route path="/room/:code" element={<WorkspacePage />} />
+              <Route path="*" element={<WorkspacePage />} />
+            </Routes>
+          </Suspense>
+        </Layout>
+      </AuthGate>
     </BrowserRouter>
   );
 }
-
-export default App;

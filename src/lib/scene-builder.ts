@@ -1,0 +1,596 @@
+import type { SceneObject, SceneObjectKind } from '@/types';
+
+export interface SceneEnvironment {
+  backgroundColor: string;
+  fogColor: string;
+  ambientColor: string;
+  timeOfDay?: string;
+  weather?: string;
+}
+
+export interface BuiltMapScene {
+  objects: SceneObject[];
+  environment: SceneEnvironment;
+}
+
+export const MAX_SCENE_OBJECTS = 160;
+
+export const ALLOWED_MATERIALS = [
+  'wood', 'stone', 'brick', 'metal', 'fabric', 'marble', 'dirt', 'tile',
+  'grass', 'leaves', 'water', 'glass', 'leather', 'rope', 'sand', 'plaster', 'hay',
+] as const;
+
+export const ALLOWED_VARIANTS = [
+  'table', 'chair', 'bed', 'bookshelf', 'chest', 'barrel', 'altar', 'statue', 'crate', 'pillar',
+  'sofa', 'desk', 'bench', 'rug', 'cabinet', 'shelf', 'stairs', 'fence', 'fountain', 'well',
+  'gravestone', 'ruin', 'market_stall', 'anvil', 'cauldron', 'tent', 'sign', 'debris',
+  'tree', 'bush', 'rock', 'dead_tree', 'flower', 'mushroom',
+  'candle', 'lamp', 'campfire', 'torch', 'lantern', 'door', 'window', 'terrain',
+] as const;
+
+const ALLOWED_KINDS = new Set<SceneObjectKind>([
+  'wall', 'door', 'window', 'floor', 'ceiling', 'furniture', 'light', 'vegetation', 'npc', 'asset',
+  'wall_module', 'door_module', 'window_module', 'floor_module', 'ceiling_module',
+]);
+const MATERIALS = new Set<string>(ALLOWED_MATERIALS);
+const VARIANTS = new Set<string>(ALLOWED_VARIANTS);
+const WORLD_LIMIT = 11;
+const MAX_ROOMS = 12;
+const SAFE_SPAWN_RADIUS = 0.9;
+const DEFAULT_ENVIRONMENT: SceneEnvironment = {
+  backgroundColor: '#20262b',
+  fogColor: '#20262b',
+  ambientColor: '#c5d0d8',
+  timeOfDay: 'day',
+  weather: 'clear',
+};
+
+type RecordValue = Record<string, unknown>;
+type Side = 'north' | 'south' | 'east' | 'west';
+
+interface RoomOpening {
+  side: Side;
+  offset: number;
+  width: number;
+  type: 'opening' | 'door' | 'window';
+}
+
+interface NormalizedRoom {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  height: number;
+  floorMaterial?: string;
+  wallMaterial?: string;
+  floorColor?: string;
+  wallColor?: string;
+  openings: RoomOpening[];
+}
+
+function isRecord(value: unknown): value is RecordValue {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function numberOr(value: unknown, fallback: number, min: number, max: number) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function text(value: unknown, maxLength: number) {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, maxLength) : undefined;
+}
+
+function token(value: unknown) {
+  return text(value, 40)?.toLocaleLowerCase().replace(/[\s-]+/g, '_');
+}
+
+function validColor(value: unknown) {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
+}
+
+function validMaterial(value: unknown) {
+  const material = token(value);
+  return material && MATERIALS.has(material) ? material : undefined;
+}
+
+function validVariant(value: unknown) {
+  const variant = token(value);
+  return variant && VARIANTS.has(variant) ? variant : undefined;
+}
+
+function normalizeEnvironment(value: unknown, fallback = DEFAULT_ENVIRONMENT): SceneEnvironment {
+  const environment = isRecord(value) ? value : {};
+  return {
+    backgroundColor: validColor(environment.backgroundColor) || fallback.backgroundColor,
+    fogColor: validColor(environment.fogColor) || fallback.fogColor,
+    ambientColor: validColor(environment.ambientColor) || fallback.ambientColor,
+    ...(text(environment.timeOfDay, 24) ? { timeOfDay: token(environment.timeOfDay) } : fallback.timeOfDay ? { timeOfDay: fallback.timeOfDay } : {}),
+    ...(text(environment.weather, 24) ? { weather: token(environment.weather) } : fallback.weather ? { weather: fallback.weather } : {}),
+  };
+}
+
+function extractJson(response: string): RecordValue {
+  const firstBrace = response.indexOf('{');
+  const lastBrace = response.lastIndexOf('}');
+  if (firstBrace < 0 || lastBrace < firstBrace) {
+    throw new Error('A resposta da IA não veio em JSON. Esperado um objeto com "rooms" e/ou "objects".');
+  }
+  try {
+    const parsed: unknown = JSON.parse(response.slice(firstBrace, lastBrace + 1));
+    if (!isRecord(parsed)) throw new Error('O JSON da IA deve ter um objeto na raiz.');
+    return parsed;
+  } catch (error) {
+    if (error instanceof Error && error.message === 'O JSON da IA deve ter um objeto na raiz.') throw error;
+    throw new Error('A IA retornou JSON malformado; não foi possível montar o mapa. Tente gerar novamente.');
+  }
+}
+
+function normalizeObject(raw: unknown, createId: () => string, knownAssetIds: ReadonlySet<string>): SceneObject | null {
+  if (!isRecord(raw)) return null;
+  const kind = raw.kind;
+  if (typeof kind !== 'string' || !ALLOWED_KINDS.has(kind as SceneObjectKind)) return null;
+
+  const requestedAssetId = text(raw.assetId, 100);
+  if (requestedAssetId && !knownAssetIds.has(requestedAssetId)) {
+    throw new Error(`A IA usou o asset desconhecido "${requestedAssetId}". Use somente IDs da biblioteca informada.`);
+  }
+  if (kind === 'asset' && !requestedAssetId) return null;
+
+  const position = isRecord(raw.position) ? raw.position : {};
+  const dimensions = isRecord(raw.dimensions) ? raw.dimensions : null;
+  const requestedScale = isRecord(raw.scale) ? raw.scale : {};
+  const variant = validVariant(raw.variant);
+  const material = validMaterial(raw.material);
+  const color = validColor(raw.color);
+  const assetName = text(raw.assetName, 80);
+
+  return {
+    id: createId(),
+    kind: kind as SceneObjectKind,
+    ...(requestedAssetId ? { assetId: requestedAssetId } : {}),
+    ...(assetName ? { assetName } : {}),
+    ...(variant ? { variant } : {}),
+    ...(material ? { material } : {}),
+    ...(color ? { color } : {}),
+    ...(dimensions ? {
+      dimensions: {
+        x: numberOr(dimensions.x, 1, 0.1, 20),
+        y: numberOr(dimensions.y, 1, 0.1, 8),
+        z: numberOr(dimensions.z, 1, 0.1, 20),
+      },
+    } : {}),
+    position: {
+      x: numberOr(position.x, 0, -WORLD_LIMIT, WORLD_LIMIT),
+      y: numberOr(position.y, 0, 0, 4),
+      z: numberOr(position.z, 0, -WORLD_LIMIT, WORLD_LIMIT),
+    },
+    rotationY: numberOr(raw.rotationY, 0, -Math.PI * 4, Math.PI * 4),
+    scale: {
+      x: numberOr(requestedScale.x, 1, 0.5, 3),
+      y: numberOr(requestedScale.y, 1, 0.5, 3),
+      z: numberOr(requestedScale.z, 1, 0.5, 3),
+    },
+  };
+}
+
+function normalizeSide(value: unknown): Side | null {
+  const side = token(value);
+  if (side === 'north' || side === 'norte' || side === 'n') return 'north';
+  if (side === 'south' || side === 'sul' || side === 's') return 'south';
+  if (side === 'east' || side === 'leste' || side === 'e') return 'east';
+  if (side === 'west' || side === 'oeste' || side === 'w' || side === 'o') return 'west';
+  return null;
+}
+
+function normalizeRoom(raw: unknown): NormalizedRoom | null {
+  if (!isRecord(raw)) return null;
+  const position = isRecord(raw.position) ? raw.position : {};
+  const dimensions = isRecord(raw.dimensions) ? raw.dimensions : {};
+  const size = isRecord(raw.size) ? raw.size : {};
+  const width = numberOr(raw.width ?? dimensions.x ?? size.x, 10, 4, 20);
+  const depth = numberOr(raw.depth ?? dimensions.z ?? size.z, 10, 4, 20);
+  const height = numberOr(raw.height ?? raw.wallHeight ?? dimensions.y, 3, 2.2, 4);
+  const centerX = numberOr(raw.x ?? position.x, 0, -WORLD_LIMIT, WORLD_LIMIT);
+  const centerZ = numberOr(raw.z ?? position.z, 0, -WORLD_LIMIT, WORLD_LIMIT);
+  const requestedOpenings = [
+    ...(Array.isArray(raw.openings) ? raw.openings : []),
+    ...(Array.isArray(raw.doors) ? raw.doors.map((door) => isRecord(door) ? { ...door, type: 'door' } : door) : []),
+  ].slice(0, 20);
+
+  const openings = requestedOpenings.flatMap((value): RoomOpening[] => {
+    if (!isRecord(value)) return [];
+    const side = normalizeSide(value.side);
+    if (!side) return [];
+    const sideLength = side === 'north' || side === 'south' ? width : depth;
+    const widthLimit = Math.max(0.8, sideLength - 0.6);
+    const openingWidth = numberOr(value.width, 1.4, 0.8, Math.min(4, widthLimit));
+    const offsetLimit = Math.max(0, sideLength / 2 - openingWidth / 2 - 0.25);
+    const requestedType = token(value.type ?? value.kind);
+    const type: RoomOpening['type'] = value.door === true || requestedType === 'door' || requestedType === 'porta'
+      ? 'door'
+      : requestedType === 'window' || requestedType === 'janela' ? 'window' : 'opening';
+    return [{
+      side,
+      offset: numberOr(value.offset ?? value.at, 0, -offsetLimit, offsetLimit),
+      width: openingWidth,
+      type,
+    }];
+  });
+
+  return {
+    x: clamp(centerX, -WORLD_LIMIT + width / 2, WORLD_LIMIT - width / 2),
+    z: clamp(centerZ, -WORLD_LIMIT + depth / 2, WORLD_LIMIT - depth / 2),
+    width,
+    depth,
+    height,
+    floorMaterial: validMaterial(raw.floorMaterial),
+    wallMaterial: validMaterial(raw.wallMaterial),
+    floorColor: validColor(raw.floorColor),
+    wallColor: validColor(raw.wallColor),
+    openings,
+  };
+}
+
+function buildRoom(room: NormalizedRoom, createId: () => string): SceneObject[] {
+  const thickness = 0.22;
+  const objects: SceneObject[] = [{
+    id: createId(),
+    kind: 'floor',
+    variant: 'terrain',
+    ...(room.floorMaterial ? { material: room.floorMaterial } : { material: 'wood' }),
+    ...(room.floorColor ? { color: room.floorColor } : {}),
+    dimensions: { x: room.width, y: 0.1, z: room.depth },
+    position: { x: room.x, y: 0, z: room.z },
+    rotationY: 0,
+    scale: { x: 1, y: 1, z: 1 },
+  }];
+
+  const sideData = (side: Side) => {
+    const horizontal = side === 'north' || side === 'south';
+    const length = horizontal ? room.width : room.depth;
+    return {
+      horizontal,
+      length,
+      fixedX: side === 'west' ? room.x - room.width / 2 : side === 'east' ? room.x + room.width / 2 : room.x,
+      fixedZ: side === 'north' ? room.z - room.depth / 2 : side === 'south' ? room.z + room.depth / 2 : room.z,
+    };
+  };
+
+  const addWall = (side: Side, offset: number, length: number, baseY = 0, height = room.height) => {
+    if (length < 0.12 || height < 0.1) return;
+    const data = sideData(side);
+    objects.push({
+      id: createId(),
+      kind: 'wall',
+      ...(room.wallMaterial ? { material: room.wallMaterial } : { material: 'stone' }),
+      ...(room.wallColor ? { color: room.wallColor } : {}),
+      dimensions: { x: length, y: height, z: thickness },
+      position: {
+        x: data.horizontal ? room.x + offset : data.fixedX,
+        y: baseY,
+        z: data.horizontal ? data.fixedZ : room.z + offset,
+      },
+      rotationY: data.horizontal ? 0 : Math.PI / 2,
+      scale: { x: 1, y: 1, z: 1 },
+    });
+  };
+
+  (['north', 'south', 'east', 'west'] as Side[]).forEach((side) => {
+    const data = sideData(side);
+    const openings = room.openings
+      .filter((opening) => opening.side === side)
+      .sort((a, b) => a.offset - b.offset)
+      .slice(0, 6);
+    let cursor = -data.length / 2;
+
+    openings.forEach((opening) => {
+      const start = opening.offset - opening.width / 2;
+      const end = opening.offset + opening.width / 2;
+      if (start > cursor) addWall(side, (cursor + start) / 2, start - cursor);
+      if (end <= cursor) return;
+      cursor = Math.max(cursor, end);
+
+      const data = sideData(side);
+      const position = {
+        x: data.horizontal ? room.x + opening.offset : data.fixedX,
+        y: 0,
+        z: data.horizontal ? data.fixedZ : room.z + opening.offset,
+      };
+      if (opening.type === 'door') {
+        objects.push({
+          id: createId(),
+          kind: 'door',
+          variant: 'door',
+          material: 'wood',
+          dimensions: { x: opening.width, y: Math.min(2.2, room.height - 0.1), z: thickness * 0.75 },
+          position,
+          rotationY: data.horizontal ? 0 : Math.PI / 2,
+          scale: { x: 1, y: 1, z: 1 },
+        });
+      } else if (opening.type === 'window') {
+        const sillHeight = Math.min(0.9, room.height * 0.3);
+        const headerBase = Math.min(2.1, room.height - 0.2);
+        addWall(side, opening.offset, opening.width, 0, sillHeight);
+        addWall(side, opening.offset, opening.width, headerBase, room.height - headerBase);
+        objects.push({
+          id: createId(),
+          kind: 'window',
+          variant: 'window',
+          material: 'glass',
+          dimensions: { x: opening.width, y: Math.max(0.5, headerBase - sillHeight), z: 0.12 },
+          position,
+          rotationY: data.horizontal ? 0 : Math.PI / 2,
+          scale: { x: 1, y: 1, z: 1 },
+        });
+      }
+    });
+    if (cursor < data.length / 2) addWall(side, (cursor + data.length / 2) / 2, data.length / 2 - cursor);
+  });
+
+  return objects;
+}
+
+function footprint(object: SceneObject) {
+  if (object.dimensions) return { x: object.dimensions.x, z: object.dimensions.z };
+  if (object.kind === 'wall' || object.kind === 'wall_module') return { x: 3, z: 0.24 };
+  if (object.kind === 'door' || object.kind === 'door_module') return { x: 1.2, z: 0.2 };
+  if (object.kind === 'window' || object.kind === 'window_module') return { x: 1.5, z: 0.2 };
+  return { x: 1.4, z: 1.4 };
+}
+
+function blocksSpawn(object: SceneObject) {
+  if (['floor', 'floor_module', 'ceiling', 'ceiling_module'].includes(object.kind) || object.variant === 'rug') return false;
+  if (object.position.y > 2.5 && object.kind !== 'wall') return false;
+  const size = footprint(object);
+  const halfX = size.x * (object.scale?.x ?? 1) / 2;
+  const halfZ = size.z * (object.scale?.z ?? 1) / 2;
+  const dx = object.position.x;
+  const dz = object.position.z - 3;
+  const cosine = Math.cos(object.rotationY);
+  const sine = Math.sin(object.rotationY);
+  const localX = cosine * dx - sine * dz;
+  const localZ = sine * dx + cosine * dz;
+  const closestX = clamp(localX, -halfX, halfX);
+  const closestZ = clamp(localZ, -halfZ, halfZ);
+  const distanceX = localX - closestX;
+  const distanceZ = localZ - closestZ;
+  return distanceX * distanceX + distanceZ * distanceZ < SAFE_SPAWN_RADIUS * SAFE_SPAWN_RADIUS;
+}
+
+function finishScene(objects: SceneObject[], environment: SceneEnvironment): BuiltMapScene {
+  const safeObjects = objects.filter((object) => !blocksSpawn(object)).slice(0, MAX_SCENE_OBJECTS);
+  if (!safeObjects.length) {
+    throw new Error('A IA não retornou salas ou objetos válidos para construir um mapa jogável.');
+  }
+  return { objects: safeObjects, environment };
+}
+
+export function buildGeneratedScene(
+  response: string,
+  knownAssetIds: ReadonlySet<string>,
+  createId: () => string,
+): BuiltMapScene {
+  const parsed = extractJson(response);
+  if (parsed.rooms !== undefined && !Array.isArray(parsed.rooms)) {
+    throw new Error('O campo "rooms" da IA deve ser uma lista de salas retangulares.');
+  }
+  if (parsed.objects !== undefined && !Array.isArray(parsed.objects)) {
+    throw new Error('O campo "objects" da IA deve ser uma lista de objetos 3D.');
+  }
+  if (!Array.isArray(parsed.rooms) && !Array.isArray(parsed.objects)) {
+    throw new Error('A IA não retornou "rooms" nem "objects"; não há geometria para construir o mapa.');
+  }
+
+  const objects: SceneObject[] = [];
+  if (Array.isArray(parsed.rooms)) {
+    parsed.rooms.slice(0, MAX_ROOMS).forEach((raw) => {
+      const room = normalizeRoom(raw);
+      if (room) objects.push(...buildRoom(room, createId));
+    });
+  }
+  if (Array.isArray(parsed.objects)) {
+    parsed.objects.slice(0, MAX_SCENE_OBJECTS).forEach((raw) => {
+      const object = normalizeObject(raw, createId, knownAssetIds);
+      if (object) objects.push(object);
+    });
+  }
+
+  return finishScene(objects, normalizeEnvironment(parsed.environment));
+}
+
+function hashSeed(value: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0 || 1;
+}
+
+function seededRandom(seed: number) {
+  let value = seed >>> 0;
+  return () => {
+    value += 0x6D2B79F5;
+    let result = value;
+    result = Math.imul(result ^ result >>> 15, result | 1);
+    result ^= result + Math.imul(result ^ result >>> 7, result | 61);
+    return ((result ^ result >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+type FallbackOptions = {
+  y?: number;
+  rotationY?: number;
+  material?: string;
+  color?: string;
+  dimensions?: { x: number; y: number; z: number };
+  scale?: { x: number; y: number; z: number };
+  assetName?: string;
+};
+
+type FallbackTheme = 'interior' | 'forest' | 'ruin' | 'dungeon';
+
+function fallbackTheme(description: string): FallbackTheme {
+  if (/floresta|forest|bosque|selva|jungle|acampamento|camp\b/.test(description)) return 'forest';
+  if (/ruina|ruin|abandonad|templo antigo|ancient/.test(description)) return 'ruin';
+  if (/masmorra|dungeon|cripta|catacumba|caverna|cave|prisao|calabouco/.test(description)) return 'dungeon';
+  return 'interior';
+}
+
+function fallbackEnvironment(theme: FallbackTheme, description: string): SceneEnvironment {
+  const night = /noite|noturn|night|lua cheia|escur/.test(description);
+  const weather = /chuva|rain|tempestade|storm/.test(description) ? 'rain'
+    : /neve|snow/.test(description) ? 'snow'
+      : /nevoa|neblina|fog/.test(description) ? 'fog' : 'clear';
+  const timeOfDay = night ? 'night' : /por do sol|entardecer|sunset|dusk/.test(description) ? 'dusk' : 'day';
+  if (theme === 'forest') {
+    return {
+      backgroundColor: night ? '#101b24' : '#91b8c2',
+      fogColor: night ? '#17242a' : '#a6bdb2',
+      ambientColor: night ? '#73829d' : '#d4e4d1',
+      timeOfDay,
+      weather,
+    };
+  }
+  if (theme === 'ruin') {
+    return {
+      backgroundColor: night ? '#171923' : '#9c9b91',
+      fogColor: night ? '#20222b' : '#aaa89c',
+      ambientColor: night ? '#777c99' : '#d4cbb9',
+      timeOfDay,
+      weather,
+    };
+  }
+  return {
+    backgroundColor: theme === 'dungeon' ? '#101216' : '#24262a',
+    fogColor: theme === 'dungeon' ? '#15171b' : '#303034',
+    ambientColor: theme === 'dungeon' ? '#7d8494' : '#c6bba9',
+    timeOfDay: night || theme === 'dungeon' ? 'night' : timeOfDay,
+    weather,
+  };
+}
+
+export function buildProceduralFallback(description: string): BuiltMapScene {
+  const normalizedDescription = description.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const theme = fallbackTheme(normalizedDescription);
+  const seed = hashSeed(normalizedDescription || `mapa-${theme}`);
+  const random = seededRandom(seed);
+  let sequence = 0;
+  const nextId = () => `procedural-${seed.toString(36)}-${(sequence++).toString(36)}`;
+  const objects: SceneObject[] = [];
+  const add = (kind: SceneObjectKind, variant: string, x: number, z: number, options: FallbackOptions = {}) => {
+    objects.push({
+      id: nextId(),
+      kind,
+      variant,
+      ...(options.assetName ? { assetName: options.assetName } : {}),
+      ...(options.material ? { material: options.material } : {}),
+      ...(options.color ? { color: options.color } : {}),
+      ...(options.dimensions ? { dimensions: options.dimensions } : {}),
+      position: { x, y: options.y ?? 0, z },
+      rotationY: options.rotationY ?? 0,
+      scale: options.scale ?? { x: 1, y: 1, z: 1 },
+    });
+  };
+
+  if (theme === 'forest') {
+    add('floor', 'terrain', 0, 0, { material: 'grass', color: '#425c38', dimensions: { x: 20, y: 0.12, z: 20 } });
+    for (let index = -2; index <= 2; index += 1) {
+      const coordinate = index * 3.8;
+      const jitter = () => (random() - 0.5) * 0.7;
+      add('vegetation', index % 3 === 0 ? 'dead_tree' : 'tree', coordinate + jitter(), -9 + jitter(), { material: 'wood', scale: { x: 0.9, y: 0.9 + random() * 0.25, z: 0.9 } });
+      add('vegetation', 'tree', coordinate + jitter(), 9 + jitter(), { material: 'wood', scale: { x: 0.9, y: 0.9 + random() * 0.25, z: 0.9 } });
+      if (index !== 0) {
+        add('vegetation', 'tree', -9 + jitter(), coordinate + jitter(), { material: 'wood' });
+        add('vegetation', 'tree', 9 + jitter(), coordinate + jitter(), { material: 'wood' });
+      }
+    }
+    add('light', 'campfire', 0, -0.8, { material: 'stone', color: '#ffad55' });
+    add('furniture', 'tent', -4.2, -3.5, { material: 'fabric', color: '#80664a', rotationY: 0.35 });
+    add('furniture', 'tent', 4.1, -4.1, { material: 'fabric', color: '#5f6d55', rotationY: -0.5 });
+    add('furniture', 'bench', -2.1, 0.2, { material: 'wood', rotationY: Math.PI / 2 });
+    add('furniture', 'bench', 2.2, -0.1, { material: 'wood', rotationY: -Math.PI / 2 });
+    add('furniture', 'crate', 4.5, -1.8, { material: 'wood' });
+    add('furniture', 'sign', -3.8, 4.8, { material: 'wood', rotationY: 0.2 });
+    add('furniture', 'fence', -4.5, 7.3, { material: 'wood' });
+    add('furniture', 'fence', 4.5, 7.3, { material: 'wood' });
+    [[-5, 2], [5.7, 2.8], [-6.2, -5.8], [6.4, -6]].forEach(([x, z], index) => {
+      add('vegetation', index % 2 ? 'rock' : 'bush', x, z, { material: index % 2 ? 'stone' : 'leaves', color: index % 2 ? '#666860' : '#355037' });
+    });
+    [[-2.8, 3.8], [3.5, 3.4], [-5.5, 0], [5.6, -0.2], [1.8, -5.8]].forEach(([x, z], index) => {
+      add('vegetation', index % 2 ? 'mushroom' : 'flower', x, z, { material: 'leaves', color: index % 2 ? '#b78b63' : '#b56575', scale: { x: 0.8, y: 0.8, z: 0.8 } });
+    });
+  } else {
+    const dungeon = theme === 'dungeon';
+    const ruin = theme === 'ruin';
+    const room = normalizeRoom({
+      x: 0,
+      z: 0,
+      width: dungeon ? 16 : ruin ? 18 : 14,
+      depth: dungeon ? 16 : ruin ? 18 : 14,
+      height: dungeon ? 3.5 : ruin ? 2.7 : 3,
+      floorMaterial: dungeon || ruin ? 'stone' : 'wood',
+      wallMaterial: dungeon ? 'brick' : 'stone',
+      floorColor: dungeon ? '#484a48' : ruin ? '#77766c' : '#74583e',
+      wallColor: dungeon ? '#4d4b49' : ruin ? '#747269' : '#8a7964',
+      openings: ruin
+        ? [{ side: 'north', width: 4 }, { side: 'south', width: 4 }, { side: 'east', width: 3 }, { side: 'west', width: 3 }]
+        : [{ side: 'south', width: 1.6, type: dungeon ? 'opening' : 'door' }],
+    });
+    if (room) objects.push(...buildRoom(room, nextId));
+
+    if (dungeon) {
+      [[-4, -3], [4, -3], [-4, 3.8], [4, 3.8]].forEach(([x, z]) => add('furniture', 'pillar', x, z, { material: 'stone', color: '#64635e' }));
+      add('furniture', 'altar', 0, -5.3, { material: 'marble', color: '#77736c' });
+      add('furniture', 'statue', -5.8, -5.5, { material: 'stone' });
+      add('furniture', 'chest', 5.5, -5.2, { material: 'wood', rotationY: -0.25 });
+      add('furniture', 'cauldron', 5.5, 0.2, { material: 'metal', color: '#343b3c' });
+      add('furniture', 'gravestone', -5.8, 0.2, { material: 'stone' });
+      add('furniture', 'debris', -1.8, -2.8, { material: 'stone' });
+      add('furniture', 'debris', 2.2, 1.1, { material: 'stone' });
+      [[-6.4, -1.8], [6.4, -1.8], [-2.5, -6.3], [2.5, -6.3]].forEach(([x, z]) => add('light', 'torch', x, z, { material: 'wood', color: '#ff9d4d' }));
+    } else if (ruin) {
+      [[-5, -4], [5, -4], [-5, 4], [5, 4]].forEach(([x, z], index) => add('furniture', index === 2 ? 'ruin' : 'pillar', x, z, { material: 'stone', color: '#77756b', scale: index === 1 ? { x: 1, y: 0.65, z: 1 } : { x: 1, y: 1, z: 1 } }));
+      add('furniture', 'fountain', 0, -1.7, { material: 'stone', color: '#7a7a71' });
+      add('furniture', 'ruin', -6.5, 0, { material: 'brick' });
+      add('furniture', 'gravestone', 6.3, 1.2, { material: 'stone', rotationY: -0.2 });
+      add('furniture', 'debris', -2.5, -4.8, { material: 'stone' });
+      add('furniture', 'debris', 3.5, 2.1, { material: 'brick' });
+      add('vegetation', 'dead_tree', -6.8, 6.1, { material: 'wood' });
+      add('vegetation', 'bush', 6.5, -6.1, { material: 'leaves', color: '#46513b' });
+      add('vegetation', 'flower', -3.5, 3.7, { material: 'leaves', color: '#9b795e' });
+      add('light', 'lamp', 2.7, -5.8, { material: 'metal', color: '#ffc177' });
+    } else {
+      add('furniture', 'rug', 0, 1.3, { material: 'fabric', color: '#6d3438', dimensions: { x: 3.4, y: 0.04, z: 2.8 } });
+      add('furniture', 'table', 0, -1.3, { material: 'wood', color: '#69492f' });
+      add('furniture', 'chair', -1.55, -1.3, { material: 'wood', rotationY: Math.PI / 2 });
+      add('furniture', 'chair', 1.55, -1.3, { material: 'wood', rotationY: -Math.PI / 2 });
+      add('furniture', 'chair', 0, -2.65, { material: 'wood' });
+      add('furniture', 'sofa', -4.5, 2.7, { material: 'fabric', color: '#66505a', rotationY: Math.PI / 2 });
+      add('furniture', 'cabinet', 5.3, -4.8, { material: 'wood' });
+      add('furniture', 'bookshelf', -5.5, -4.7, { material: 'wood' });
+      add('furniture', 'barrel', 5.4, 4.8, { material: 'wood' });
+      add('furniture', 'crate', 4.2, 5.2, { material: 'wood', rotationY: 0.2 });
+      [[-4.8, -1], [4.8, -1], [-3, 5.2], [3, 5.2]].forEach(([x, z]) => add('light', 'lamp', x, z, { material: 'metal', color: '#ffbd72' }));
+      if (/biblioteca|library|estudo|study/.test(normalizedDescription)) {
+        add('furniture', 'shelf', 0, -5.8, { material: 'wood' });
+        add('furniture', 'desk', 3.7, -3.5, { material: 'wood' });
+      }
+      if (/ferraria|forge|forja|oficina|blacksmith/.test(normalizedDescription)) {
+        add('furniture', 'anvil', -3.8, -3.5, { material: 'metal' });
+        add('furniture', 'cauldron', -4.8, -2, { material: 'metal' });
+      }
+      if (/mercado|market|bazar|feira/.test(normalizedDescription)) {
+        add('furniture', 'market_stall', 3.8, 1.8, { material: 'wood', color: '#865443' });
+      }
+    }
+  }
+
+  return finishScene(objects, fallbackEnvironment(theme, normalizedDescription));
+}
