@@ -83,6 +83,8 @@ supabase functions deploy ai-router
 
 A função confere o JWT do usuário e só então chama os provedores. As chaves de IA nunca são enviadas ao React.
 
+Ela aceita tanto a variável atual `SUPABASE_PUBLISHABLE_KEYS` (dicionário JSON injetado pelo Supabase, usando `default`) quanto a antiga `SUPABASE_ANON_KEY`. Os avisos `DEPRECATED` na tela não exigem desativar as chaves antigas durante a transição. Não use `SUPABASE_SERVICE_ROLE_KEY` ou `SUPABASE_SECRET_KEYS` nesta integração.
+
 ## 5. Cadastrar as chaves gratuitas
 
 Em **Edge Functions → Secrets**, adicione as chaves dos provedores que quiser usar. Você pode começar com uma, mas **duas ou mais aumentam a continuidade**.

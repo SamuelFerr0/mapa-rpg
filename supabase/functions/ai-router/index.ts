@@ -175,6 +175,22 @@ async function fetchJson(url: string, init: RequestInit, timeoutMs = PROVIDER_TI
   }
 }
 
+function supabasePublishableKey(): string | null {
+  const serialized = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")?.trim();
+  if (serialized) {
+    try {
+      const keys: unknown = JSON.parse(serialized);
+      const dictionary = asRecord(keys);
+      if (typeof dictionary?.default === "string" && dictionary.default) return dictionary.default;
+      const first = Object.values(dictionary || {}).find((value): value is string => typeof value === "string" && Boolean(value));
+      if (first) return first;
+    } catch {
+      // Um valor legado ou fora do formato JSON não impede o fallback abaixo.
+    }
+  }
+  return Deno.env.get("SUPABASE_ANON_KEY")?.trim() || null;
+}
+
 async function authenticate(request: Request): Promise<void> {
   const authorization = request.headers.get("Authorization")?.trim();
   if (!authorization || !/^Bearer\s+\S+$/i.test(authorization)) {
@@ -182,7 +198,7 @@ async function authenticate(request: Request): Promise<void> {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")?.trim().replace(/\/+$/, "");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")?.trim();
+  const anonKey = supabasePublishableKey();
   if (!supabaseUrl || !anonKey) {
     throw new AuthError(503, "Supabase authentication is not configured for this function.");
   }
