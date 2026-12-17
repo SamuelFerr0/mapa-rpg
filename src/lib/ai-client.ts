@@ -43,7 +43,29 @@ function initialBrowserModel() {
   return DEFAULT_BROWSER_MODEL;
 }
 
-function errorMessage(error: unknown) {
+async function errorMessage(error: unknown): Promise<string> {
+  if (error && typeof error === 'object' && 'context' in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        const payload = await context.clone().json() as {
+          error?: string;
+          message?: string;
+          attempts?: Array<{ provider?: string; status?: number; error?: string }>;
+        };
+        const details = [
+          typeof payload.error === 'string' ? payload.error : payload.message,
+          ...(payload.attempts || []).map((attempt) => {
+            const reason = attempt.status ? `HTTP ${attempt.status}` : attempt.error || 'falha';
+            return `${attempt.provider || 'provedor'} (${reason})`;
+          }),
+        ].filter(Boolean);
+        if (details.length) return `HTTP ${context.status}: ${details.join(' · ')}`;
+      } catch {
+        return `HTTP ${context.status}: a função de IA não respondeu corretamente.`;
+      }
+    }
+  }
   if (error instanceof Error) return error.message;
   return 'Falha desconhecida na IA em nuvem.';
 }
@@ -111,8 +133,9 @@ export class AIClient {
 
   private async getBrowserEngine(): Promise<MLCEngine> {
     if (!supportsBrowserAI()) {
+      const cloudReason = this.lastCloudError ? ` Motivo da nuvem: ${this.lastCloudError}` : '';
       throw new Error(
-        'A nuvem não respondeu e este dispositivo não oferece WebGPU para a contingência. ' +
+        `A nuvem não respondeu e este dispositivo não oferece WebGPU para a contingência.${cloudReason} ` +
         'Sua ação ficou registrada. Use Chrome ou Edge atualizado com aceleração de hardware para jogar sem depender das cotas.'
       );
     }
@@ -180,7 +203,7 @@ export class AIClient {
       } catch (error) {
         // A falha é mantida para diagnóstico, mas a campanha tenta continuar
         // imediatamente no navegador em vez de interromper o turno.
-        this.lastCloudError = errorMessage(error);
+        this.lastCloudError = await errorMessage(error);
       }
     }
 

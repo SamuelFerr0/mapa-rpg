@@ -1,4 +1,4 @@
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Billboard, RoundedBox, Text } from '@react-three/drei';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -187,19 +187,100 @@ function createD10Geometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-function D10Geometry() {
-  const geometry = useMemo(createD10Geometry, []);
-  return <primitive attach="geometry" object={geometry} />;
+const dieGeometryCache = new Map<string, THREE.BufferGeometry>();
+
+function getDieGeometry(type: string, virtual = false) {
+  const key = `${type}|${virtual}`;
+  const cached = dieGeometryCache.get(key);
+  if (cached) return cached;
+  let geometry: THREE.BufferGeometry;
+  if (type === 'd2') geometry = new THREE.CylinderGeometry(0.5, 0.5, 0.14, 32);
+  else if (type === 'd4') geometry = new THREE.TetrahedronGeometry(0.57);
+  else if (type === 'd6' || type === 'fate') geometry = new THREE.BoxGeometry(0.78, 0.78, 0.78);
+  else if (type === 'd8') geometry = new THREE.OctahedronGeometry(0.55);
+  else if (type === 'd10') geometry = createD10Geometry();
+  else if (type === 'd12') geometry = new THREE.DodecahedronGeometry(0.54);
+  else if (type === 'd20') geometry = new THREE.IcosahedronGeometry(0.55);
+  else geometry = new THREE.IcosahedronGeometry(0.54, virtual ? 1 : 0);
+  dieGeometryCache.set(key, geometry);
+  return geometry;
 }
 
 function DieGeometry({ type, virtual }: { type: string; virtual: boolean }) {
-  if (type === 'd2') return <cylinderGeometry args={[0.5, 0.5, 0.14, 32]} />;
-  if (type === 'd4') return <tetrahedronGeometry args={[0.57]} />;
-  if (type === 'd8') return <octahedronGeometry args={[0.55]} />;
-  if (type === 'd10') return <D10Geometry />;
-  if (type === 'd12') return <dodecahedronGeometry args={[0.54]} />;
-  if (type === 'd20') return <icosahedronGeometry args={[0.55]} />;
-  return <icosahedronGeometry args={[0.54, virtual ? 1 : 0]} />;
+  const geometry = useMemo(() => getDieGeometry(type, virtual), [type, virtual]);
+  return <primitive attach="geometry" object={geometry} />;
+}
+
+type FaceLabel = { center: THREE.Vector3; normal: THREE.Vector3; value: string };
+
+function faceLabels(type: string, virtual: boolean): FaceLabel[] {
+  if (type === 'd2') return [];
+  const source = getDieGeometry(type, virtual);
+  const geometry = source.index ? source.toNonIndexed() : source.clone();
+  const positions = geometry.getAttribute('position');
+  const groups = new Map<string, { center: THREE.Vector3; normal: THREE.Vector3; triangles: number }>();
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  for (let index = 0; index < positions.count; index += 3) {
+    a.fromBufferAttribute(positions, index);
+    b.fromBufferAttribute(positions, index + 1);
+    c.fromBufferAttribute(positions, index + 2);
+    const normal = ab.subVectors(b, a).cross(ac.subVectors(c, a)).normalize();
+    const center = a.clone().add(b).add(c).multiplyScalar(1 / 3);
+    const key = `${normal.x.toFixed(2)}|${normal.y.toFixed(2)}|${normal.z.toFixed(2)}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.center.add(center);
+      existing.triangles += 1;
+    } else {
+      groups.set(key, { center, normal: normal.clone(), triangles: 1 });
+    }
+  }
+  geometry.dispose();
+  const faces = [...groups.values()].sort((first, second) => first.normal.y - second.normal.y || first.normal.x - second.normal.x || first.normal.z - second.normal.z);
+  const faceCount = Math.max(1, safeFaces(type));
+  return faces.map((face, index) => ({
+    center: face.center.clone().divideScalar(face.triangles).addScaledVector(face.normal, 0.012),
+    normal: face.normal,
+    value: type === 'fate' ? (index % 3 === 0 ? '+' : index % 3 === 1 ? '−' : '') : String((index % faceCount) + 1),
+  }));
+}
+
+function FaceNumbers({ type, virtual, accent }: { type: string; virtual: boolean; accent: string }) {
+  const labels = useMemo(() => faceLabels(type, virtual), [type, virtual]);
+  if (type === 'd2') {
+    return (
+      <>
+        <Text position={[0, 0.076, 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.22} color={accent} anchorX="center" anchorY="middle" outlineWidth={0.008} outlineColor="#111318">1</Text>
+        <Text position={[0, -0.076, 0]} rotation={[Math.PI / 2, 0, 0]} fontSize={0.22} color={accent} anchorX="center" anchorY="middle" outlineWidth={0.008} outlineColor="#111318">2</Text>
+      </>
+    );
+  }
+  return (
+    <group>
+      {labels.map((label, index) => {
+        const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), label.normal);
+        return (
+          <Text
+            key={`${label.value}-${index}`}
+            position={label.center}
+            quaternion={rotation}
+            fontSize={type === 'd20' ? 0.105 : 0.13}
+            color={accent}
+            anchorX="center"
+            anchorY="middle"
+            outlineWidth={0.006}
+            outlineColor="#111318"
+          >
+            {label.value}
+          </Text>
+        );
+      })}
+    </group>
+  );
 }
 
 function restHeight(type: string, scale: number): number {
@@ -260,19 +341,21 @@ function AnimatedDie({
     if (rolling) {
       if (rollingSince.current === null) rollingSince.current = clock.elapsedTime;
       const elapsed = Math.max(0, clock.elapsedTime - rollingSince.current - index * 0.035);
-      const launch = Math.exp(-elapsed * 2.2);
-      const bounce = Math.abs(Math.sin(elapsed * (5.8 + index % 3) + phase));
-      const bounceHeight = 0.5 + (index % 4) * 0.09;
+      const progress = Math.min(1, elapsed / 1.2);
+      const travel = 1 - Math.pow(1 - progress, 3);
+      const startX = index % 2 === 0 ? -3.9 : 3.9;
+      const startZ = -2.35 + (index % 4) * 0.42;
+      const wallDeflection = Math.sin(progress * Math.PI * 2.4) * 0.65 * (1 - progress);
+      const nextX = THREE.MathUtils.clamp(startX + (x - startX) * travel + wallDeflection, -4.05, 4.05);
+      const nextZ = THREE.MathUtils.clamp(startZ + (z - startZ) * travel, -2.35, 2.35);
+      const bounce = Math.abs(Math.sin(progress * Math.PI * 3.4)) * (1 - progress) * (1.25 + (index % 3) * 0.12);
+      const spin = 1 - progress * 0.68;
 
-      group.position.set(
-        x + Math.sin(elapsed * 2.7 + phase) * 0.12 + Math.cos(phase) * launch * 0.25,
-        baseHeight + bounce * bounceHeight + launch * 0.65,
-        z + Math.cos(elapsed * 3.1 + phase) * 0.1 + Math.sin(phase) * launch * 0.2,
-      );
+      group.position.set(nextX, baseHeight + bounce, nextZ);
       dieBody.rotation.set(
-        phase + elapsed * (6.2 + index % 4),
-        phase * 0.7 + elapsed * (8.1 + index % 3),
-        elapsed * (4.4 + index % 5),
+        phase + elapsed * (7.4 + index % 4) * spin,
+        phase * 0.7 + elapsed * (9.2 + index % 3) * spin,
+        elapsed * (5.2 + index % 5) * spin,
       );
     } else {
       rollingSince.current = null;
@@ -287,12 +370,14 @@ function AnimatedDie({
 
   const rounded = die.type === 'd6' || die.type === 'fate';
   const material = (
-    <meshStandardMaterial
+    <meshPhysicalMaterial
       color={die.color}
-      roughness={die.virtual ? 0.36 : 0.25}
-      metalness={die.type === 'd2' ? 0.55 : 0.18}
+      roughness={die.virtual ? 0.36 : 0.22}
+      metalness={die.type === 'd2' ? 0.55 : 0.16}
+      clearcoat={0.42}
+      clearcoatRoughness={0.2}
       emissive={die.color}
-      emissiveIntensity={die.virtual ? 0.2 : 0.035}
+      emissiveIntensity={die.virtual ? 0.2 : 0.025}
       flatShading={!rounded}
       side={THREE.DoubleSide}
     />
@@ -317,6 +402,7 @@ function AnimatedDie({
             <meshBasicMaterial color={die.accent} wireframe transparent opacity={0.34} />
           </mesh>
         )}
+        {index < 6 && <FaceNumbers type={die.type} virtual={die.virtual} accent={die.accent} />}
       </group>
 
       {showValue && (
@@ -377,6 +463,18 @@ function WoodenTable() {
   );
 }
 
+function CameraMotion({ rolling, reducedMotion }: { rolling: boolean; reducedMotion: boolean }) {
+  const { camera } = useThree();
+  useFrame(({ clock }) => {
+    if (!rolling || reducedMotion) return;
+    const time = clock.elapsedTime;
+    camera.position.x = 3 + Math.sin(time * 2.1) * 0.045;
+    camera.position.y = 7 + Math.sin(time * 1.7) * 0.025;
+    camera.lookAt(0, 0.1, 0);
+  });
+  return null;
+}
+
 function DiceTable({
   dice,
   rolling,
@@ -429,6 +527,7 @@ function DiceTable({
         shadow-camera-bottom={-5}
       />
       <pointLight position={[-4, 3, 1]} intensity={1.1} color="#8b5cf6" />
+      <CameraMotion rolling={rolling} reducedMotion={reducedMotion} />
       <WoodenTable />
       {dice.map((die, index) => (
         <AnimatedDie

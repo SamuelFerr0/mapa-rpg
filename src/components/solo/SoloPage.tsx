@@ -51,8 +51,15 @@ import type { Character } from '@/types';
 
 function errorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
-  if (error && typeof error === 'object' && 'message' in error) {
-    return String((error as { message?: unknown }).message || 'Erro desconhecido');
+  if (error && typeof error === 'object') {
+    const item = error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
+    const parts = [
+      item.message ? String(item.message) : 'Erro desconhecido',
+      item.code ? `código ${String(item.code)}` : '',
+      item.details ? String(item.details) : '',
+      item.hint ? String(item.hint) : '',
+    ].filter(Boolean);
+    return parts.join(' · ');
   }
   return 'Erro desconhecido';
 }
@@ -83,6 +90,8 @@ export default function SoloPage() {
   const [model, setModel] = useState(() => aiClient.getBrowserModel());
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
   const [lastRoute, setLastRoute] = useState<AIRoute | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+  const [persistenceError, setPersistenceError] = useState<string | null>(null);
   const [aiProgress, setAiProgress] = useState<{ progress: number; text: string } | null>(null);
   const [cloudStatus, setCloudStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [storageWarning, setStorageWarning] = useState(false);
@@ -145,16 +154,19 @@ export default function SoloPage() {
       if (cloudCampaign) {
         commit(() => cloudCampaign);
         setCampaignCloudStatus('saved');
+        setPersistenceError(null);
       } else {
         // Migra a campanha local existente no primeiro login, sem descartá-la.
         const result = await supabaseSoloCampaignStore.save(campaignRef.current, userId);
         if (result.ok) setCampaignList([{ id: campaignRef.current.id, title: campaignRef.current.title, updatedAt: campaignRef.current.updatedAt }]);
         setCampaignCloudStatus(result.ok ? 'saved' : 'error');
+        setPersistenceError(result.ok ? null : result.error || 'Falha ao migrar a campanha local para a conta.');
       }
       if (!cancelled) setCloudReady(true);
-    }).catch(() => {
+    }).catch((error) => {
       if (!cancelled) {
         setCampaignCloudStatus('error');
+        setPersistenceError(errorMessage(error));
         setCloudReady(true);
       }
     });
@@ -170,6 +182,10 @@ export default function SoloPage() {
     const timeout = window.setTimeout(() => {
       void supabaseSoloCampaignStore.save(campaign, userId).then((result) => {
         setCampaignCloudStatus(result.ok ? 'saved' : 'error');
+        setPersistenceError(result.ok ? null : result.error || 'Falha ao salvar a campanha.');
+      }).catch((error) => {
+        setCampaignCloudStatus('error');
+        setPersistenceError(errorMessage(error));
       });
     }, 750);
     return () => window.clearTimeout(timeout);
@@ -205,8 +221,10 @@ export default function SoloPage() {
         objects: map.objects,
       });
       setCloudStatus('saved');
-    } catch {
+      setPersistenceError(null);
+    } catch (error) {
       setCloudStatus('error');
+      setPersistenceError(`Falha ao salvar o mapa: ${errorMessage(error)}`);
     }
   }, []);
 
@@ -223,6 +241,7 @@ export default function SoloPage() {
         usedFallback = true;
       }
       setLastRoute(aiClient.getLastRoute());
+      setCloudError(aiClient.getLastCloudError());
       const map: SoloMap = {
         id: createLocalId(),
         name: name.trim() || 'Cena da campanha',
@@ -260,6 +279,7 @@ export default function SoloPage() {
     setProvider(next);
     aiClient.setProvider(next);
     setLastRoute(null);
+    setCloudError(null);
     setAiAvailable(null);
     setAiProgress(null);
   };
@@ -346,6 +366,7 @@ export default function SoloPage() {
         };
       });
       setLastRoute(aiClient.getLastRoute());
+      setCloudError(aiClient.getLastCloudError());
       if (userId) void indexCampaignMessage(campaignRef.current, masterMessage, userId);
 
       if (turn.map.action === 'create') {
@@ -501,8 +522,10 @@ export default function SoloPage() {
       if (!selected) throw new Error('Campanha não encontrada.');
       commit(() => selected);
       setCampaignCloudStatus('saved');
-    } catch {
+      setPersistenceError(null);
+    } catch (error) {
       setCampaignCloudStatus('error');
+      setPersistenceError(errorMessage(error));
     } finally {
       setCloudReady(true);
     }
@@ -558,7 +581,7 @@ export default function SoloPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span title={aiClient.getLastCloudError() || 'Troca automática sem alterar a campanha'} className={`text-xs ${aiAvailable === false ? 'text-red-400' : lastRoute?.connection === 'browser' ? 'text-amber-300' : 'text-emerald-400'}`}>
+          <span title={cloudError || 'Troca automática sem alterar a campanha'} className={`text-xs ${aiAvailable === false ? 'text-red-400' : lastRoute?.connection === 'browser' ? 'text-amber-300' : 'text-emerald-400'}`}>
             {aiProgress && aiProgress.progress < 1
               ? `Baixando contingência ${Math.round(aiProgress.progress * 100)}%`
               : lastRoute
@@ -595,6 +618,22 @@ export default function SoloPage() {
             <button onClick={() => void signOut()} className="glass-btn px-3 py-1 text-xs">Sair</button>
           </div>
         </section>
+
+        {persistenceError && (
+          <details className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-xs text-red-100 xl:col-span-2">
+            <summary className="cursor-pointer font-semibold">Erro ao salvar ou carregar dados — clique para abrir</summary>
+            <p className="mt-2 break-words leading-5 text-red-200">{persistenceError}</p>
+            <p className="mt-2 leading-5 text-red-300/80">Se o erro mencionar RLS, owner_id ou row-level security, confirme se o mapa antigo pertence ao mesmo usuário do Magic Link. Não desative a segurança para contornar o problema.</p>
+          </details>
+        )}
+
+        {cloudError && (
+          <details className="rounded-lg border border-amber-900/50 bg-amber-950/20 px-4 py-3 text-xs text-amber-100 xl:col-span-2">
+            <summary className="cursor-pointer font-semibold">Diagnóstico da nuvem de IA — clique para abrir</summary>
+            <p className="mt-2 break-words leading-5 text-amber-200">{cloudError}</p>
+            <p className="mt-2 leading-5 text-amber-300/80">A contingência no navegador foi tentada. Para identificar o provedor que falhou, confira Edge Functions → ai-router → Logs no Supabase. Este diagnóstico não contém sua chave nem o conteúdo da campanha.</p>
+          </details>
+        )}
 
         {storageWarning && (
           <div className="rounded-lg border border-amber-900/50 bg-amber-950/20 px-4 py-3 text-sm text-amber-200 xl:col-span-2">

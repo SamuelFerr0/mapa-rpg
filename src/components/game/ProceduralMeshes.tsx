@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { useEffect, useMemo } from 'react';
-import { RoundedBox } from '@react-three/drei';
+import { useMemo } from 'react';
 import type { SceneObject } from '@/types';
 
 const MATERIAL_COLORS: Record<string, string> = {
@@ -22,6 +21,11 @@ const MATERIAL_COLORS: Record<string, string> = {
   plaster: '#aaa394',
   hay: '#9c8848',
 };
+
+// O catálogo de cores/materiais é finito. Compartilhar essas instâncias evita
+// recriar centenas de texturas para pernas, ripas e partes de um mesmo móvel.
+const materialCache = new Map<string, THREE.MeshStandardMaterial>();
+const MAX_CACHED_MATERIALS = 256;
 
 function seededRandom(seed: number) {
   let value = seed % 2147483647;
@@ -125,35 +129,52 @@ function makeTexture(material: string, color: string) {
   return texture;
 }
 
+function sharedMaterial(materialName: string, color: string, roughness?: number) {
+  const translucent = materialName === 'glass' || materialName === 'water';
+  const finalRoughness = roughness ?? (materialName === 'metal' ? 0.42 : materialName === 'glass' ? 0.12 : materialName === 'water' ? 0.22 : 0.86);
+  const key = `${materialName}|${color}|${finalRoughness}`;
+  const cached = materialCache.get(key);
+  if (cached) return cached;
+
+  if (materialCache.size >= MAX_CACHED_MATERIALS) {
+    const oldestKey = materialCache.keys().next().value as string | undefined;
+    const oldest = oldestKey ? materialCache.get(oldestKey) : undefined;
+    if (oldest) {
+      oldest.map?.dispose();
+      oldest.dispose();
+      materialCache.delete(oldestKey!);
+    }
+  }
+
+  const material = new THREE.MeshStandardMaterial({
+    map: makeTexture(materialName, color),
+    roughness: finalRoughness,
+    metalness: materialName === 'metal' ? 0.55 : materialName === 'water' ? 0.12 : 0.03,
+    transparent: translucent,
+    opacity: materialName === 'glass' ? 0.55 : materialName === 'water' ? 0.82 : 1,
+  });
+  materialCache.set(key, material);
+  return material;
+}
+
 function ObjectMaterial({ object, roughness }: { object: SceneObject; roughness?: number }) {
   const materialName = object.material || (object.variant === 'brick' ? 'brick' : 'wood');
   const color = object.color || MATERIAL_COLORS[materialName] || '#6b5b4e';
-  const texture = useMemo(() => makeTexture(materialName, color), [materialName, color]);
-  useEffect(() => () => texture.dispose(), [texture]);
-  const translucent = materialName === 'glass' || materialName === 'water';
-  const defaultRoughness = materialName === 'metal' ? 0.42 : materialName === 'glass' ? 0.12 : materialName === 'water' ? 0.22 : 0.86;
-  return (
-    <meshStandardMaterial
-      map={texture}
-      roughness={roughness ?? defaultRoughness}
-      metalness={materialName === 'metal' ? 0.55 : materialName === 'water' ? 0.12 : 0.03}
-      transparent={translucent}
-      opacity={materialName === 'glass' ? 0.55 : materialName === 'water' ? 0.82 : 1}
-    />
-  );
+  const material = useMemo(() => sharedMaterial(materialName, color, roughness), [materialName, color, roughness]);
+  return <primitive attach="material" object={material} />;
 }
 
-function Box({ args, position = [0, 0, 0], object, radius = 0.025 }: {
+function Box({ args, position = [0, 0, 0], object }: {
   args: [number, number, number];
   position?: [number, number, number];
   object: SceneObject;
   radius?: number;
 }) {
-  const safeRadius = Math.max(0.001, Math.min(radius, ...args.map((value) => value / 2.1)));
   return (
-    <RoundedBox args={args} position={position} radius={safeRadius} smoothness={2} bevelSegments={2} castShadow receiveShadow>
+    <mesh position={position} castShadow receiveShadow>
+      <boxGeometry args={args} />
       <ObjectMaterial object={object} />
-    </RoundedBox>
+    </mesh>
   );
 }
 
@@ -659,7 +680,7 @@ export function ProceduralFloor({ object }: { object: SceneObject }) {
   );
 }
 
-function Campfire({ object, color }: { object: SceneObject; color: string }) {
+function Campfire({ object, color, enabled = true }: { object: SceneObject; color: string; enabled?: boolean }) {
   const stone = { ...object, material: 'stone', color: '#625e55' };
   const wood = { ...object, material: 'wood', color: '#4e3020' };
   return (
@@ -673,12 +694,12 @@ function Campfire({ object, color }: { object: SceneObject; color: string }) {
       ))}
       <mesh position={[0, 0.62, 0]}><coneGeometry args={[0.3, 0.85, 10]} /><meshBasicMaterial color={color} transparent opacity={0.85} /></mesh>
       <mesh position={[0, 0.52, 0]}><coneGeometry args={[0.17, 0.58, 9]} /><meshBasicMaterial color="#ffe083" /></mesh>
-      <pointLight position={[0, 0.85, 0]} color={color} intensity={24} distance={9} />
+      {enabled && <pointLight position={[0, 0.85, 0]} color={color} intensity={24} distance={9} />}
     </group>
   );
 }
 
-function Torch({ object, color }: { object: SceneObject; color: string }) {
+function Torch({ object, color, enabled = true }: { object: SceneObject; color: string; enabled?: boolean }) {
   const wood = { ...object, material: 'wood', color: '#4f3525' };
   return (
     <group>
@@ -686,12 +707,12 @@ function Torch({ object, color }: { object: SceneObject; color: string }) {
       <mesh position={[0, 1.25, 0]} castShadow><cylinderGeometry args={[0.12, 0.07, 0.28, 9]} /><ObjectMaterial object={{ ...object, material: 'fabric', color: '#493529' }} /></mesh>
       <mesh position={[0, 1.52, 0]}><coneGeometry args={[0.14, 0.48, 9]} /><meshBasicMaterial color={color} /></mesh>
       <mesh position={[0, 1.43, 0]}><sphereGeometry args={[0.09, 9, 8]} /><meshBasicMaterial color="#ffe29a" /></mesh>
-      <pointLight position={[0, 1.55, 0]} color={color} intensity={18} distance={8} />
+      {enabled && <pointLight position={[0, 1.55, 0]} color={color} intensity={18} distance={8} />}
     </group>
   );
 }
 
-function Lantern({ object, color }: { object: SceneObject; color: string }) {
+function Lantern({ object, color, enabled = true }: { object: SceneObject; color: string; enabled?: boolean }) {
   const metal = { ...object, material: 'metal', color: '#41474a' };
   return (
     <group>
@@ -700,23 +721,23 @@ function Lantern({ object, color }: { object: SceneObject; color: string }) {
       <mesh position={[0, 1.58, 0]}><boxGeometry args={[0.28, 0.4, 0.28]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.7} transparent opacity={0.85} /></mesh>
       {[-0.17, 0.17].flatMap((x) => [-0.17, 0.17].map((z) => <Box key={`${x}-${z}`} object={metal} args={[0.035, 0.48, 0.035]} position={[x, 1.58, z]} radius={0.003} />))}
       <mesh position={[0, 1.88, 0]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[0.34, 0.25, 4]} /><ObjectMaterial object={metal} /></mesh>
-      <pointLight position={[0, 1.6, 0]} color={color} intensity={16} distance={10} />
+      {enabled && <pointLight position={[0, 1.6, 0]} color={color} intensity={16} distance={10} />}
     </group>
   );
 }
 
-export function ProceduralLight({ object }: { object: SceneObject }) {
+export function ProceduralLight({ object, enabled = true }: { object: SceneObject; enabled?: boolean }) {
   const color = object.color || '#ffbd72';
   if (object.variant === 'candle') {
     return (
       <group position={[0, 0.2, 0]}>
         <mesh castShadow><cylinderGeometry args={[0.06, 0.07, 0.35, 10]} /><meshStandardMaterial color="#d8c9a5" /></mesh>
         <mesh position={[0, 0.24, 0]}><sphereGeometry args={[0.06, 10, 10]} /><meshBasicMaterial color={color} /></mesh>
-        <pointLight position={[0, 0.25, 0]} color={color} intensity={5} distance={5} />
+        {enabled && <pointLight position={[0, 0.25, 0]} color={color} intensity={5} distance={5} />}
       </group>
     );
   }
-  if (object.variant === 'campfire') return <Campfire object={object} color={color} />;
-  if (object.variant === 'torch') return <Torch object={object} color={color} />;
-  return <Lantern object={object} color={color} />;
+  if (object.variant === 'campfire') return <Campfire object={object} color={color} enabled={enabled} />;
+  if (object.variant === 'torch') return <Torch object={object} color={color} enabled={enabled} />;
+  return <Lantern object={object} color={color} enabled={enabled} />;
 }

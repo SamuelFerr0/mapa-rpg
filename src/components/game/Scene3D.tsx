@@ -5,6 +5,7 @@ import { ProceduralFloor, ProceduralFurniture, ProceduralLight, ProceduralVegeta
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Character, SceneObject } from '@/types';
 import type { SceneEnvironment } from '@/lib/scene-builder';
+import CharacterAvatar from './CharacterAvatar';
 
 const ASSETS = '/assets/polyhaven';
 const MATERIALS = `${ASSETS}/textures`;
@@ -230,28 +231,7 @@ function WeatherParticles({ weather }: { weather?: string }) {
 }
 
 function CharacterMesh({ char }: { char: Character }) {
-  const ref = useRef<THREE.Group>(null);
-
-  useFrame(({ clock }) => {
-    if (ref.current) ref.current.position.y = Math.sin(clock.elapsedTime * 2) * 0.025;
-  });
-
-  return (
-    <group ref={ref} position={[char.position.x, 0, char.position.z]} rotation={[0, char.rotation.y || 0, 0]}>
-      <mesh position={[0, 0.03, 0]}>
-        <circleGeometry args={[0.4, 24]} />
-        <meshBasicMaterial color="#08090a" transparent opacity={0.3} />
-      </mesh>
-      <mesh position={[0, 0.9, 0]} castShadow>
-        <capsuleGeometry args={[0.25, 0.75, 8, 16]} />
-        <meshStandardMaterial color={char.is_npc ? '#53434a' : '#354554'} roughness={0.88} />
-      </mesh>
-      <mesh position={[0, 1.55, 0]} castShadow>
-        <sphereGeometry args={[0.25, 20, 20]} />
-        <meshStandardMaterial color="#bc9a80" roughness={0.82} />
-      </mesh>
-    </group>
-  );
+  return <CharacterAvatar character={char} />;
 }
 
 function SceneObjectMesh({
@@ -259,11 +239,13 @@ function SceneObjectMesh({
   isSelected = false,
   onClick,
   registerMesh,
+  lightEnabled = true,
 }: {
   object: SceneObject;
   isSelected?: boolean;
   onClick?: (id: string | null) => void;
   registerMesh?: (id: string, mesh: THREE.Object3D) => void;
+  lightEnabled?: boolean;
 }) {
   const { x, y, z } = object.position;
   const rotation: [number, number, number] = [0, object.rotationY, 0];
@@ -348,7 +330,7 @@ function SceneObjectMesh({
       piece = <ProceduralFurniture object={object} />;
       break;
     case 'light':
-      piece = <ProceduralLight object={object} />;
+      piece = <ProceduralLight object={object} enabled={lightEnabled} />;
       break;
     case 'vegetation':
       piece = <ProceduralVegetation object={object} />;
@@ -430,7 +412,12 @@ export function GameScene({
   environment?: SceneEnvironment;
 }) {
   const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
-  const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.5) : Math.min(pixelRatio, 2);
+  const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.25) : Math.min(pixelRatio, 1.75);
+  const enabledLightIds = useMemo(() => new Set(
+    objects.filter((object) => object.kind === 'light')
+      .slice(0, quality === 'low' ? 2 : quality === 'medium' ? 6 : 10)
+      .map((object) => object.id)
+  ), [objects, quality]);
   const controlsRef = useRef<any>(null);
   const selectedMeshRef = useRef<THREE.Object3D | null>(null);
   const [selectedMesh, setSelectedMesh] = useState<THREE.Object3D | null>(null);
@@ -470,7 +457,8 @@ export function GameScene({
       shadows={quality !== 'low'}
       dpr={dpr}
       camera={{ position: [0, 7, 11], fov: 50 }}
-      gl={{ antialias: quality !== 'low', alpha: true }}
+      gl={{ antialias: quality !== 'low', alpha: true, powerPreference: 'high-performance' }}
+      performance={{ min: 0.5 }}
       style={{ position: embedded ? 'absolute' : 'fixed', inset: 0, background: environment?.backgroundColor || '#20272b' }}
     >
       <color attach="background" args={[environment?.backgroundColor || '#20272b']} />
@@ -482,7 +470,7 @@ export function GameScene({
         color={environment?.timeOfDay === 'night' ? '#8296c5' : '#afc5d5'}
         position={[-7, 11, 12]}
         castShadow
-        shadow-mapSize={2048}
+        shadow-mapSize={quality === 'high' ? 2048 : 1024}
         shadow-bias={-0.00015}
       />
       <pointLight intensity={0.65} color="#748eaa" position={[8, 7, 7]} />
@@ -510,6 +498,7 @@ export function GameScene({
             isSelected={selectedObjectId === object.id}
             onClick={onObjectSelect}
             registerMesh={registerMesh}
+            lightEnabled={enabledLightIds.has(object.id)}
           />
         ))}
         {characters.map((character) => <CharacterMesh key={character.id} char={character} />)}

@@ -56,7 +56,7 @@ https://SEU-DOMINIO-NA-VERCEL.app/solo
 http://localhost:5173/solo
 ```
 
-Se tiver domínio próprio ou preview separado, cadastre essas URLs também. Para uso pessoal, o e-mail padrão do Supabase é suficiente. Se a mensagem não chegar, verifique spam e os limites do provedor de e-mail; um SMTP próprio pode ser configurado depois, sem mudar o aplicativo.
+Se tiver domínio próprio ou preview separado, cadastre essas URLs também. Para uso pessoal, o e-mail padrão do Supabase é suficiente para os primeiros testes, mas possui cota pequena. Se aparecer `email rate limit exceeded`, configure um SMTP gratuito seguindo [docs/SMTP.md](SMTP.md); não é necessário alterar o aplicativo.
 
 ## 4. Publicar a função das IAs
 
