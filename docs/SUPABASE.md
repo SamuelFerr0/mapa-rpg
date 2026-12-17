@@ -26,7 +26,9 @@ Copie e execute **todo** este arquivo do repositório:
 supabase/migrations/20261211000000_rpg_cloud.sql
 ```
 
-A migração é repetível e cria:
+A migração é repetível e cria os recursos ausentes sem apagar dados. Projetos antigos com `maps.owner_id` como `text` também são suportados pelas comparações de RLS com `::text`; não é necessário criar outro projeto nem converter os IDs antigos.
+
+Ela inclui:
 
 - `maps` e `map_objects`;
 - `solo_campaigns`, `solo_messages`, `solo_memories`, `solo_chapters` e `solo_rolls`;

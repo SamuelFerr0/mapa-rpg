@@ -192,6 +192,8 @@ end
 $migration$;
 
 -- Acesso apenas a usuários autenticados; a RLS continua sendo a fronteira.
+-- As comparações com ::text aceitam tanto instalações novas (uuid) quanto
+-- projetos legados em que maps.owner_id já existia como text, sem conversão.
 grant select, insert, update, delete on public.maps to authenticated;
 grant select, insert, update, delete on public.map_objects to authenticated;
 grant select, insert, update, delete on public.solo_campaigns to authenticated;
@@ -213,14 +215,14 @@ alter table public.workspace_characters enable row level security;
 drop policy if exists workspace_characters_owner_all on public.workspace_characters;
 create policy workspace_characters_owner_all on public.workspace_characters
   for all to authenticated
-  using (owner_id = auth.uid())
-  with check (owner_id = auth.uid());
+  using (owner_id::text = auth.uid()::text)
+  with check (owner_id::text = auth.uid()::text);
 
 drop policy if exists maps_owner_all on public.maps;
 create policy maps_owner_all on public.maps
   for all to authenticated
-  using (owner_id = auth.uid())
-  with check (owner_id = auth.uid());
+  using (owner_id::text = auth.uid()::text)
+  with check (owner_id::text = auth.uid()::text);
 
 drop policy if exists maps_public_select on public.maps;
 create policy maps_public_select on public.maps
@@ -234,40 +236,40 @@ create policy map_objects_owner_all on public.map_objects
     exists (
       select 1 from public.maps m
       where m.id = map_objects.map_id
-        and m.owner_id = auth.uid()
+        and m.owner_id::text = auth.uid()::text
     )
   )
   with check (
     exists (
       select 1 from public.maps m
       where m.id = map_objects.map_id
-        and m.owner_id = auth.uid()
+        and m.owner_id::text = auth.uid()::text
     )
   );
 
 drop policy if exists solo_campaigns_owner_all on public.solo_campaigns;
 create policy solo_campaigns_owner_all on public.solo_campaigns
   for all to authenticated
-  using (owner_id = auth.uid())
-  with check (owner_id = auth.uid());
+  using (owner_id::text = auth.uid()::text)
+  with check (owner_id::text = auth.uid()::text);
 
 drop policy if exists solo_messages_owner_all on public.solo_messages;
 create policy solo_messages_owner_all on public.solo_messages
   for all to authenticated
   using (
-    owner_id = auth.uid()
+    owner_id::text = auth.uid()::text
     and exists (
       select 1 from public.solo_campaigns c
       where c.id = solo_messages.campaign_id
-        and c.owner_id = auth.uid()
+        and c.owner_id::text = auth.uid()::text
     )
   )
   with check (
-    owner_id = auth.uid()
+    owner_id::text = auth.uid()::text
     and exists (
       select 1 from public.solo_campaigns c
       where c.id = solo_messages.campaign_id
-        and c.owner_id = auth.uid()
+        and c.owner_id::text = auth.uid()::text
     )
   );
 
@@ -275,19 +277,19 @@ drop policy if exists solo_memories_owner_all on public.solo_memories;
 create policy solo_memories_owner_all on public.solo_memories
   for all to authenticated
   using (
-    owner_id = auth.uid()
+    owner_id::text = auth.uid()::text
     and exists (
       select 1 from public.solo_campaigns c
       where c.id = solo_memories.campaign_id
-        and c.owner_id = auth.uid()
+        and c.owner_id::text = auth.uid()::text
     )
   )
   with check (
-    owner_id = auth.uid()
+    owner_id::text = auth.uid()::text
     and exists (
       select 1 from public.solo_campaigns c
       where c.id = solo_memories.campaign_id
-        and c.owner_id = auth.uid()
+        and c.owner_id::text = auth.uid()::text
     )
   );
 
@@ -295,19 +297,19 @@ drop policy if exists solo_rolls_owner_all on public.solo_rolls;
 create policy solo_rolls_owner_all on public.solo_rolls
   for all to authenticated
   using (
-    owner_id = auth.uid()
+    owner_id::text = auth.uid()::text
     and exists (
       select 1 from public.solo_campaigns c
       where c.id = solo_rolls.campaign_id
-        and c.owner_id = auth.uid()
+        and c.owner_id::text = auth.uid()::text
     )
   )
   with check (
-    owner_id = auth.uid()
+    owner_id::text = auth.uid()::text
     and exists (
       select 1 from public.solo_campaigns c
       where c.id = solo_rolls.campaign_id
-        and c.owner_id = auth.uid()
+        and c.owner_id::text = auth.uid()::text
     )
   );
 
@@ -315,19 +317,19 @@ drop policy if exists solo_chapters_owner_all on public.solo_chapters;
 create policy solo_chapters_owner_all on public.solo_chapters
   for all to authenticated
   using (
-    owner_id = auth.uid()
+    owner_id::text = auth.uid()::text
     and exists (
       select 1 from public.solo_campaigns c
       where c.id = solo_chapters.campaign_id
-        and c.owner_id = auth.uid()
+        and c.owner_id::text = auth.uid()::text
     )
   )
   with check (
-    owner_id = auth.uid()
+    owner_id::text = auth.uid()::text
     and exists (
       select 1 from public.solo_campaigns c
       where c.id = solo_chapters.campaign_id
-        and c.owner_id = auth.uid()
+        and c.owner_id::text = auth.uid()::text
     )
   );
 
@@ -360,8 +362,8 @@ as $function$
   from public.solo_messages sm
   join public.solo_campaigns sc on sc.id = sm.campaign_id
   where sm.campaign_id = p_campaign_id
-    and sm.owner_id = auth.uid()
-    and sc.owner_id = auth.uid()
+    and sm.owner_id::text = auth.uid()::text
+    and sc.owner_id::text = auth.uid()::text
     and sm.embedding is not null
     and query_embedding is not null
   order by sm.embedding <=> query_embedding
