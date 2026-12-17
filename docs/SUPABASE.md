@@ -177,6 +177,10 @@ Execute a migração consolidada inteira. Os SQLs antigos foram removidos do flu
 
 Não desative a RLS. Confirme que o registro tem `owner_id` igual ao usuário autenticado e que as policies da migração foram criadas.
 
+### `must be owner of table objects`
+
+É um erro de propriedade da tabela interna `storage.objects`. A migração atual não executa `ALTER TABLE` nela, pois o RLS já é gerenciado pelo Supabase. Use a versão mais recente do arquivo e execute-a novamente; comandos já aplicados são idempotentes.
+
 ### Upload GLB negado
 
 Verifique se o bucket `campaign-assets` existe, continua privado e se as policies de `storage.objects` foram criadas. O caminho sempre começa com o UUID do usuário.

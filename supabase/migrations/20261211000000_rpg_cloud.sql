@@ -379,7 +379,8 @@ insert into storage.buckets (id, name, public)
 values ('campaign-assets', 'campaign-assets', false)
 on conflict (id) do update set public = excluded.public;
 
-alter table storage.objects enable row level security;
+-- O Supabase já gerencia o RLS de storage.objects. Não execute ALTER TABLE
+-- nessa tabela interna: ela pertence ao papel administrativo do Storage.
 
 drop policy if exists campaign_assets_owner_select on storage.objects;
 create policy campaign_assets_owner_select on storage.objects
