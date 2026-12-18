@@ -33,6 +33,11 @@ import {
 import { GameScene } from '@/components/game/Scene3D';
 import DiceTray3D from '@/components/game/DiceTray3D';
 import { renderOriginalPortraitDataUrl } from '@/components/game/standeeArt';
+import {
+  createMedievalFantasyRules,
+  createSurvivalHorrorRules,
+  getDynamicSheetFields,
+} from '@/lib/campaign-rules';
 import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
 import { rollExpression, type RollResult } from '@/lib/dice';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
@@ -174,6 +179,7 @@ export default function SoloPage() {
   const cameraBasisRef = useRef<CameraGroundBasis>(DEFAULT_CAMERA_GROUND_BASIS);
   const [selectedNpcId, setSelectedNpcId] = useState<string | null>(null);
   const [sheetTab, setSheetTab] = useState<'stats' | 'skills' | 'gear' | 'history' | 'visual'>('stats');
+  const [sheetGenreOverride, setSheetGenreOverride] = useState<'auto' | 'medieval_fantasy' | 'survival_horror'>('auto');
   const [showSheet, setShowSheet] = useState(false);
   const [progressionError, setProgressionError] = useState<string | null>(null);
   const [newItem, setNewItem] = useState('');
@@ -1401,6 +1407,14 @@ export default function SoloPage() {
   const maxEnergy = campaign.character.maxEnergy ?? 10;
   const sanity = campaign.character.sanity ?? 12;
   const maxSanity = campaign.character.maxSanity ?? 12;
+  const sheetFields = useMemo(() => {
+    const inferredSurvival = /resident|survival|biohazard|zumbi|investig|ordem|scifi|cientif/i.test(
+      `${campaign.title} ${campaign.character.description || ''}`,
+    );
+    const isSurvival = sheetGenreOverride === 'survival_horror'
+      || (sheetGenreOverride === 'auto' && inferredSurvival);
+    return getDynamicSheetFields(isSurvival ? createSurvivalHorrorRules() : createMedievalFantasyRules());
+  }, [sheetGenreOverride, campaign.title, campaign.character.description]);
   const armorClass = campaign.character.armorClass ?? 12;
   const level = normalizedChar.level ?? 1;
   const nextLevelXp = xpRequiredForNextLevel(level, progression.config);
@@ -1742,16 +1756,20 @@ export default function SoloPage() {
                   <div className="h-1.5 flex-1 overflow-hidden bg-red-950"><div className="h-full bg-red-500" style={{ width: `${(campaign.character.health / Math.max(1, campaign.character.maxHealth)) * 100}%` }} /></div>
                   <span>{campaign.character.health}/{campaign.character.maxHealth}</span>
                 </div>
-                <div className="flex items-center gap-1">
-                  <Zap size={10} className="shrink-0 text-amber-400" />
-                  <div className="h-1.5 flex-1 overflow-hidden bg-amber-950"><div className="h-full bg-amber-400" style={{ width: `${(energy / Math.max(1, maxEnergy)) * 100}%` }} /></div>
-                  <span>{energy}/{maxEnergy}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Brain size={10} className="shrink-0 text-sky-400" />
-                  <div className="h-1.5 flex-1 overflow-hidden bg-sky-950"><div className="h-full bg-sky-400" style={{ width: `${(sanity / Math.max(1, maxSanity)) * 100}%` }} /></div>
-                  <span>{sanity}/{maxSanity}</span>
-                </div>
+                {sheetFields.showEnergy && (
+                  <div className="flex items-center gap-1">
+                    <Zap size={10} className="shrink-0 text-amber-400" />
+                    <div className="h-1.5 flex-1 overflow-hidden bg-amber-950"><div className="h-full bg-amber-400" style={{ width: `${(energy / Math.max(1, maxEnergy)) * 100}%` }} /></div>
+                    <span>{energy}/{maxEnergy}</span>
+                  </div>
+                )}
+                {sheetFields.showSanity && (
+                  <div className="flex items-center gap-1">
+                    <Brain size={10} className="shrink-0 text-sky-400" />
+                    <div className="h-1.5 flex-1 overflow-hidden bg-sky-950"><div className="h-full bg-sky-400" style={{ width: `${(sanity / Math.max(1, maxSanity)) * 100}%` }} /></div>
+                    <span>{sanity}/{maxSanity}</span>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1802,6 +1820,16 @@ export default function SoloPage() {
                   <button type="button" onClick={() => setSheetTab('gear')} className={`px-2.5 py-1 text-xs font-medium ${sheetTab === 'gear' ? 'border border-accent-300/60 bg-accent-500/20 text-accent-200' : 'text-[#b09884] hover:text-white'}`}>Inventário ({campaign.character.inventory.length})</button>
                   <button type="button" onClick={() => setSheetTab('history')} className={`px-2.5 py-1 text-xs font-medium ${sheetTab === 'history' ? 'border border-accent-300/60 bg-accent-500/20 text-accent-200' : 'text-[#b09884] hover:text-white'}`}>Histórico ({progression.history.length})</button>
                   <button type="button" onClick={() => setSheetTab('visual')} className={`px-2.5 py-1 text-xs font-medium ${sheetTab === 'visual' ? 'border border-accent-300/60 bg-accent-500/20 text-accent-200' : 'text-[#b09884] hover:text-white'}`}>Visual & Token</button>
+                  <select
+                    value={sheetGenreOverride}
+                    onChange={(e) => setSheetGenreOverride(e.target.value as 'auto' | 'medieval_fantasy' | 'survival_horror')}
+                    aria-label="Gênero da ficha"
+                    className="ml-auto border border-[#4d2916]/80 bg-[#0d0605]/90 px-2 py-1 text-[11px] text-[#d6c2ae]"
+                  >
+                    <option value="auto">Ficha: Auto</option>
+                    <option value="medieval_fantasy">Fantasia (Mana)</option>
+                    <option value="survival_horror">Survival (SAN)</option>
+                  </select>
                   <button type="button" onClick={() => setShowSheet(false)} className="ml-1 text-[#a3856d] hover:text-white" aria-label="Fechar ficha"><X size={15} /></button>
                 </div>
               </div>
@@ -1868,20 +1896,24 @@ export default function SoloPage() {
                       <button onClick={() => updateCharacter({ health: Math.min(campaign.character.maxHealth, campaign.character.health + 1) })} className="glass-btn p-1" aria-label="Aumentar vida"><Plus size={11} /></button>
                       <span className="w-12 text-right text-[11px]">{campaign.character.health}/{campaign.character.maxHealth} PV</span>
                     </div>
-                    <div className="flex items-center gap-1.5 border border-[#4d2916]/70 bg-[#0d0605]/80 px-2.5 py-1.5">
-                      <Zap size={12} className="shrink-0 text-amber-400" />
-                      <button onClick={() => updateCharacter({ energy: Math.max(0, energy - 1) })} className="glass-btn p-1" aria-label="Diminuir energia"><Minus size={11} /></button>
-                      <div className="h-2 flex-1 overflow-hidden bg-amber-950"><div className="h-full bg-amber-400" style={{ width: `${(energy / Math.max(1, maxEnergy)) * 100}%` }} /></div>
-                      <button onClick={() => updateCharacter({ energy: Math.min(maxEnergy, energy + 1) })} className="glass-btn p-1" aria-label="Aumentar energia"><Plus size={11} /></button>
-                      <span className="w-12 text-right text-[11px]">{energy}/{maxEnergy} PE</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 border border-[#4d2916]/70 bg-[#0d0605]/80 px-2.5 py-1.5">
-                      <Brain size={12} className="shrink-0 text-sky-400" />
-                      <button onClick={() => updateCharacter({ sanity: Math.max(0, sanity - 1) })} className="glass-btn p-1" aria-label="Diminuir sanidade"><Minus size={11} /></button>
-                      <div className="h-2 flex-1 overflow-hidden bg-sky-950"><div className="h-full bg-sky-400" style={{ width: `${(sanity / Math.max(1, maxSanity)) * 100}%` }} /></div>
-                      <button onClick={() => updateCharacter({ sanity: Math.min(maxSanity, sanity + 1) })} className="glass-btn p-1" aria-label="Aumentar sanidade"><Plus size={11} /></button>
-                      <span className="w-12 text-right text-[11px]">{sanity}/{maxSanity} SAN</span>
-                    </div>
+                    {sheetFields.showEnergy && (
+                      <div className="flex items-center gap-1.5 border border-[#4d2916]/70 bg-[#0d0605]/80 px-2.5 py-1.5">
+                        <Zap size={12} className="shrink-0 text-amber-400" />
+                        <button onClick={() => updateCharacter({ energy: Math.max(0, energy - 1) })} className="glass-btn p-1" aria-label="Diminuir energia"><Minus size={11} /></button>
+                        <div className="h-2 flex-1 overflow-hidden bg-amber-950"><div className="h-full bg-amber-400" style={{ width: `${(energy / Math.max(1, maxEnergy)) * 100}%` }} /></div>
+                        <button onClick={() => updateCharacter({ energy: Math.min(maxEnergy, energy + 1) })} className="glass-btn p-1" aria-label="Aumentar energia"><Plus size={11} /></button>
+                        <span className="w-12 text-right text-[11px]">{energy}/{maxEnergy} {sheetFields.energyLabel}</span>
+                      </div>
+                    )}
+                    {sheetFields.showSanity && (
+                      <div className="flex items-center gap-1.5 border border-[#4d2916]/70 bg-[#0d0605]/80 px-2.5 py-1.5">
+                        <Brain size={12} className="shrink-0 text-sky-400" />
+                        <button onClick={() => updateCharacter({ sanity: Math.max(0, sanity - 1) })} className="glass-btn p-1" aria-label="Diminuir sanidade"><Minus size={11} /></button>
+                        <div className="h-2 flex-1 overflow-hidden bg-sky-950"><div className="h-full bg-sky-400" style={{ width: `${(sanity / Math.max(1, maxSanity)) * 100}%` }} /></div>
+                        <button onClick={() => updateCharacter({ sanity: Math.min(maxSanity, sanity + 1) })} className="glass-btn p-1" aria-label="Aumentar sanidade"><Plus size={11} /></button>
+                        <span className="w-12 text-right text-[11px]">{sanity}/{maxSanity} SAN</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-5 gap-2">
