@@ -56,8 +56,9 @@ export function detectArchetype(character: Character): StandeeArchetype {
 function paletteFor(archetype: StandeeArchetype, seed: number): Palette {
   const hairPool = ['#231b19', '#38261d', '#1c212b', '#4d3728', '#5e4c3e', '#2d1c22'];
   const skinPool = ['#d6a98a', '#c39172', '#a87456', '#dfc0a7'];
-  const hair = hairPool[seed % hairPool.length];
-  const skin = skinPool[(seed >> 3) % skinPool.length];
+  const unsignedSeed = seed >>> 0;
+  const hair = hairPool[unsignedSeed % hairPool.length] ?? hairPool[0];
+  const skin = skinPool[(unsignedSeed >>> 3) % skinPool.length] ?? skinPool[0];
   const skinShadow = '#8b5e47';
 
   switch (archetype) {
