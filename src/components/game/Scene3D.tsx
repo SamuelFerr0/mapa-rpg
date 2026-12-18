@@ -313,16 +313,20 @@ function PbrWall({ object }: { object: SceneObject }) {
 function SceneObjectMesh({
   object,
   isSelected = false,
+  isSelectedNpc = false,
   onClick,
   onDoorClick,
+  onNpcClick,
   onFloorClick,
   registerMesh,
   lightEnabled = true,
 }: {
   object: SceneObject;
   isSelected?: boolean;
+  isSelectedNpc?: boolean;
   onClick?: (id: string | null) => void;
   onDoorClick?: (door: SceneObject) => void;
+  onNpcClick?: (npc: SceneObject) => void;
   onFloorClick?: (position: { x: number; z: number }) => void;
   registerMesh?: (id: string, mesh: THREE.Object3D) => void;
   lightEnabled?: boolean;
@@ -343,6 +347,11 @@ function SceneObjectMesh({
     if ((object.kind === 'door' || object.kind === 'door_module') && onDoorClick) {
       event.stopPropagation();
       onDoorClick(object);
+      return;
+    }
+    if (object.kind === 'npc' && onNpcClick) {
+      event.stopPropagation();
+      onNpcClick(object);
       return;
     }
     if ((object.kind === 'floor' || object.kind === 'floor_module') && onFloorClick) {
@@ -499,6 +508,12 @@ function SceneObjectMesh({
   return (
     <group ref={groupRef} position={[x, y, z]} rotation={rotation} scale={scale} onClick={handleClick}>
       {piece}
+      {isSelectedNpc && (
+        <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.52, 0.62, 28]} />
+          <meshBasicMaterial color="#f5c276" transparent opacity={0.9} />
+        </mesh>
+      )}
       {isSelected && (
         <mesh>
           <boxGeometry args={[3.2, 3.2, 0.24]} />
@@ -552,10 +567,12 @@ export function GameScene({
   quality = 'medium',
   template = 'none',
   selectedObjectId = null,
+  selectedNpcId = null,
   onObjectSelect,
   onObjectMove,
   onFloorClick,
   onDoorClick,
+  onNpcClick,
   embedded = false,
   environment,
 }: {
@@ -564,10 +581,12 @@ export function GameScene({
   quality?: 'low' | 'medium' | 'high';
   template?: SceneTemplate;
   selectedObjectId?: string | null;
+  selectedNpcId?: string | null;
   onObjectSelect?: (id: string | null) => void;
   onObjectMove?: (id: string, position: { x: number; y: number; z: number }) => void;
   onFloorClick?: (position: { x: number; z: number }) => void;
   onDoorClick?: (door: SceneObject) => void;
+  onNpcClick?: (npc: SceneObject) => void;
   embedded?: boolean;
   environment?: SceneEnvironment;
 }) {
@@ -710,8 +729,10 @@ export function GameScene({
             key={object.id}
             object={object}
             isSelected={selectedObjectId === object.id}
+            isSelectedNpc={selectedNpcId === object.id}
             onClick={onObjectSelect}
             onDoorClick={onDoorClick}
+            onNpcClick={onNpcClick}
             onFloorClick={onFloorClick}
             registerMesh={registerMesh}
             lightEnabled={enabledLightIds.has(object.id)}

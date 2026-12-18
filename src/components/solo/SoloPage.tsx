@@ -116,6 +116,7 @@ export default function SoloPage() {
   const [diceResult, setDiceResult] = useState<RollResult | null>(null);
   const [activeDice, setActiveDice] = useState({ diceType: 'd20', quantity: 1 });
   const [playerRotation, setPlayerRotation] = useState(0);
+  const [selectedNpcId, setSelectedNpcId] = useState<string | null>(null);
   const [sheetTab, setSheetTab] = useState<'stats' | 'skills' | 'gear'>('stats');
   const [showSheet, setShowSheet] = useState(false);
   const [newItem, setNewItem] = useState('');
@@ -429,7 +430,7 @@ export default function SoloPage() {
     await runMasterTurn(action, base);
   }, [input, isWorking, commit, runMasterTurn, userId]);
 
-  const rollWith = useCallback(async (request: SoloRollRequest) => {
+  const rollWith = useCallback(async (request: SoloRollRequest, triggerAi = false) => {
     if (isWorking) return;
     setActiveDice({ diceType: request.diceType, quantity: request.quantity });
     setDiceResult(null);
@@ -442,12 +443,12 @@ export default function SoloPage() {
     setDiceRolling(false);
     setDiceResult(result);
 
-    const action = `Rolagem para “${request.reason}”: ${result.formula}; dados [${result.rolls.join(', ')}]; total ${result.total}. Continue a narrativa aplicando esse resultado.`;
-    const base = { ...campaignRef.current, pendingRoll: null };
-    const rollMessage = createSoloMessage('user', `🎲 ${action}`);
+    const action = `Rolagem para “${request.reason}”: ${result.formula}; dados [${result.rolls.join(', ')}]; total ${result.total}.`;
+    const base = { ...campaignRef.current, pendingRoll: triggerAi ? null : campaignRef.current.pendingRoll };
+    const rollMessage = createSoloMessage(triggerAi ? 'user' : 'system', `🎲 ${action}`);
     commit((current) => ({
       ...current,
-      pendingRoll: null,
+      pendingRoll: triggerAi ? null : current.pendingRoll,
       rolls: [
         ...current.rolls,
         {
@@ -461,8 +462,10 @@ export default function SoloPage() {
       ],
       messages: [...current.messages, rollMessage],
     }));
-    if (userId) void indexCampaignMessage(campaignRef.current, rollMessage, userId);
-    await runMasterTurn(action, base);
+    if (userId && triggerAi) void indexCampaignMessage(campaignRef.current, rollMessage, userId);
+    if (triggerAi) {
+      await runMasterTurn(`${action} Continue a narrativa aplicando esse resultado.`, base);
+    }
   }, [isWorking, commit, runMasterTurn, userId]);
 
   const rollFormula = useCallback(async () => {
@@ -486,10 +489,9 @@ export default function SoloPage() {
       setDiceRolling(false);
       setDiceResult(combined);
 
-      const action = `Rolagem de fórmula “${expression.formula}”: dados [${rolls.join(', ')}]; total ${expression.total}. Continue a narrativa aplicando esse resultado.`;
+      const action = `Rolagem de fórmula “${expression.formula}”: dados [${rolls.join(', ')}]; total ${expression.total}.`;
       const request: SoloRollRequest = { diceType: 'mixed', quantity: rolls.length, modifier: 0, reason: `Fórmula ${expression.formula}` };
-      const base = campaignRef.current;
-      const rollMessage = createSoloMessage('user', `🎲 ${action}`);
+      const rollMessage = createSoloMessage('system', `🎲 ${action}`);
       commit((current) => ({
         ...current,
         rolls: [...current.rolls, {
@@ -498,8 +500,6 @@ export default function SoloPage() {
         }],
         messages: [...current.messages, rollMessage],
       }));
-      if (userId) void indexCampaignMessage(campaignRef.current, rollMessage, userId);
-      await runMasterTurn(action, base);
     } catch (error) {
       setDiceRolling(false);
       commit((current) => ({
@@ -507,7 +507,7 @@ export default function SoloPage() {
         messages: [...current.messages, createSoloMessage('system', `Fórmula inválida: ${errorMessage(error)}`)],
       }));
     }
-  }, [commit, formula, isWorking, runMasterTurn, userId]);
+  }, [commit, formula, isWorking]);
 
   const generateCurrentScene = useCallback(async () => {
     if (isWorking) return;
@@ -560,6 +560,32 @@ export default function SoloPage() {
   };
 
   const movePlayer = useCallback((x: number, z: number) => {
+    const activeNpcId = selectedNpcId && campaignRef.current.map?.objects.some((item) => item.id === selectedNpcId)
+      ? selectedNpcId
+      : null;
+
+    if (activeNpcId) {
+      commit((current) => {
+        if (!current.map) return current;
+        return {
+          ...current,
+          map: {
+            ...current.map,
+            objects: current.map.objects.map((item) => item.id === activeNpcId ? {
+              ...item,
+              position: {
+                x: Math.min(30, Math.max(-30, item.position.x + x)),
+                y: item.position.y,
+                z: Math.min(30, Math.max(-30, item.position.z + z)),
+              },
+              rotationY: (x !== 0 || z !== 0) ? Math.atan2(x, z) : item.rotationY,
+            } : item),
+          },
+        };
+      });
+      return;
+    }
+
     if (x !== 0 || z !== 0) setPlayerRotation(Math.atan2(x, z));
     commit((current) => ({
       ...current,
@@ -569,24 +595,53 @@ export default function SoloPage() {
         z: Math.min(50, Math.max(-50, current.playerPosition.z + z)),
       },
     }));
-  }, [commit]);
+  }, [commit, selectedNpcId]);
 
   const movePlayerTo = useCallback((target: { x: number; z: number }) => {
+    const clampedX = Math.min(30, Math.max(-30, Number(target.x.toFixed(2))));
+    const clampedZ = Math.min(30, Math.max(-30, Number(target.z.toFixed(2))));
+    const activeNpcId = selectedNpcId && campaignRef.current.map?.objects.some((item) => item.id === selectedNpcId)
+      ? selectedNpcId
+      : null;
+
+    if (activeNpcId) {
+      commit((current) => {
+        if (!current.map) return current;
+        return {
+          ...current,
+          map: {
+            ...current.map,
+            objects: current.map.objects.map((item) => {
+              if (item.id !== activeNpcId) return item;
+              const dx = clampedX - item.position.x;
+              const dz = clampedZ - item.position.z;
+              return {
+                ...item,
+                position: { x: clampedX, y: item.position.y, z: clampedZ },
+                rotationY: (Math.abs(dx) > 0.05 || Math.abs(dz) > 0.05) ? Math.atan2(dx, dz) : item.rotationY,
+              };
+            }),
+          },
+        };
+      });
+      return;
+    }
+
     const currentPos = campaignRef.current.playerPosition;
-    const dx = target.x - currentPos.x;
-    const dz = target.z - currentPos.z;
+    const dx = clampedX - currentPos.x;
+    const dz = clampedZ - currentPos.z;
     if (Math.abs(dx) > 0.05 || Math.abs(dz) > 0.05) {
       setPlayerRotation(Math.atan2(dx, dz));
     }
     commit((current) => ({
       ...current,
       playerPosition: {
-        x: Math.min(30, Math.max(-30, Number(target.x.toFixed(2)))),
+        x: clampedX,
         y: current.playerPosition.y,
-        z: Math.min(30, Math.max(-30, Number(target.z.toFixed(2)))),
+        z: clampedZ,
       },
     }));
-  }, [commit]);
+  }, [commit, selectedNpcId]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -788,8 +843,10 @@ export default function SoloPage() {
               objects={campaign.map.objects}
               environment={campaign.map.environment}
               quality="medium"
+              selectedNpcId={selectedNpcId}
               onFloorClick={movePlayerTo}
               onDoorClick={(door) => void exploreDoor(door)}
+              onNpcClick={(npc) => setSelectedNpcId((prev) => prev === npc.id ? null : npc.id)}
               embedded
             />
           ) : (
@@ -837,6 +894,12 @@ export default function SoloPage() {
 
           {/* HUD compacto do personagem no canto inferior esquerdo */}
           <div className="pointer-events-auto absolute bottom-3 left-3 z-20 w-[min(360px,calc(100%-7.5rem))]">
+            {selectedNpcId && campaign.map?.objects.find((item) => item.id === selectedNpcId) && (
+              <div className="glass-panel mb-1.5 flex items-center justify-between px-2.5 py-1 text-[11px] text-accent-200">
+                <span>Movendo NPC: <b>{campaign.map.objects.find((item) => item.id === selectedNpcId)?.assetName || 'NPC'}</b></span>
+                <button type="button" onClick={() => setSelectedNpcId(null)} className="text-[#b09884] hover:text-white">Voltar ao meu</button>
+              </div>
+            )}
             <div className="glass-panel p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -1070,7 +1133,7 @@ export default function SoloPage() {
             {campaign.pendingRoll && (
               <div className="mb-2.5 border border-accent-300/50 bg-accent-500/15 p-2.5">
                 <p className="text-xs text-accent-200">Teste solicitado: <b>{campaign.pendingRoll.reason}</b></p>
-                <button onClick={() => void rollWith(campaign.pendingRoll!)} disabled={isWorking} className="glass-btn-primary mt-2 w-full text-xs disabled:opacity-50">
+                <button onClick={() => void rollWith(campaign.pendingRoll!, true)} disabled={isWorking} className="glass-btn-primary mt-2 w-full text-xs disabled:opacity-50">
                   <Dice6 size={14} /> Rolar {campaign.pendingRoll.quantity}{campaign.pendingRoll.diceType}{campaign.pendingRoll.modifier ? ` ${campaign.pendingRoll.modifier > 0 ? '+' : ''}${campaign.pendingRoll.modifier}` : ''}
                 </button>
               </div>

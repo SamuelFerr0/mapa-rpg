@@ -103,6 +103,7 @@ REGRAS DE FIDELIDADE (OBRIGATÓRIO):
 TAMANHO, ALINHAMENTO E GRUPOS:
 - Área jogável: x e z entre -30 e 30 (até 60m x 60m). Salas podem ter width/depth até 50.
 - SEMPRE use "position.y": 0 (todos os objetos têm origem no chão; velas colocadas sobre uma mesa, altar ou balcão são apoiadas automaticamente no tampo).
+- ORGANIZAÇÃO ESPACIAL: Encoste armários/estantes/bancadas/racks/arquivos nas paredes (deixando 1m livre de portas), centralize tapetes/mesas/fogueiras no meio com pelo menos 1.5m entre móveis, alinhe cadeiras ao redor de mesas e posicione luzes nos cantos ou sobre mesas. Nunca empilhe objetos no mesmo ponto.
 - Mantenha livre um raio de 1m ao redor de x=0,z=3 (onde o jogador nasce) e deixe corredores de circulação.
 - Para preencher áreas grandes sem gastar muitos objetos no JSON, você pode usar "count" (2 a 40) em qualquer item de objects:
   * Floresta/cemitério/vila: {"kind":"vegetation","variant":"tree","material":"wood","count":20,"area":{"x":0,"z":0,"width":36,"depth":36}}

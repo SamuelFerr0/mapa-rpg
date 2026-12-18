@@ -436,8 +436,56 @@ function groundObjects(objects: SceneObject[]) {
   return objects;
 }
 
+function propRadius(object: SceneObject): number {
+  if (object.variant === 'house') return 2.8;
+  if (object.variant === 'table' || object.variant === 'bed' || object.variant === 'sofa' || object.variant === 'counter' || object.variant === 'workbench' || object.variant === 'fireplace') return 1.15;
+  if (object.variant === 'chair' || object.variant === 'stool' || object.kind === 'light' || object.kind === 'npc') return 0.45;
+  const size = supportFootprint(object);
+  return Math.max(0.55, Math.min(2.6, Math.max(size.x, size.z) * (object.scale?.x ?? 1) * 0.42));
+}
+
+function deoverlapProps(objects: SceneObject[]): SceneObject[] {
+  const placed: Array<{ x: number; z: number; r: number }> = [];
+  for (const object of objects) {
+    if (['floor', 'floor_module', 'ceiling', 'ceiling_module', 'wall', 'wall_module', 'door', 'door_module', 'window', 'window_module'].includes(object.kind)) {
+      continue;
+    }
+    if (object.variant === 'rug' || (object.kind === 'light' && object.variant === 'candle' && object.position.y > 0)) {
+      continue;
+    }
+
+    const r = propRadius(object);
+    const overlaps = (x: number, z: number) => placed.some((other) => {
+      const minDist = r + other.r;
+      const dx = x - other.x;
+      const dz = z - other.z;
+      return dx * dx + dz * dz < minDist * minDist;
+    });
+
+    if (overlaps(object.position.x, object.position.z)) {
+      let resolved = false;
+      for (const dist of [1.1, 2.0, 3.0]) {
+        for (let step = 0; step < 10; step += 1) {
+          const angle = (step / 10) * Math.PI * 2;
+          const nx = clamp(object.position.x + Math.cos(angle) * dist, -WORLD_LIMIT + 1, WORLD_LIMIT - 1);
+          const nz = clamp(object.position.z + Math.sin(angle) * dist, -WORLD_LIMIT + 1, WORLD_LIMIT - 1);
+          if (!overlaps(nx, nz)) {
+            object.position.x = Number(nx.toFixed(2));
+            object.position.z = Number(nz.toFixed(2));
+            resolved = true;
+            break;
+          }
+        }
+        if (resolved) break;
+      }
+    }
+    placed.push({ x: object.position.x, z: object.position.z, r });
+  }
+  return objects;
+}
+
 function finishScene(objects: SceneObject[], environment: SceneEnvironment): BuiltMapScene {
-  const safeObjects = groundObjects(objects).filter((object) => !blocksSpawn(object)).slice(0, MAX_SCENE_OBJECTS);
+  const safeObjects = deoverlapProps(groundObjects(objects)).filter((object) => !blocksSpawn(object)).slice(0, MAX_SCENE_OBJECTS);
   if (!safeObjects.length) {
     throw new Error('A IA não retornou salas ou objetos válidos para construir um mapa jogável.');
   }
