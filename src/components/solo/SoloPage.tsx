@@ -312,6 +312,49 @@ export default function SoloPage() {
   }, []);
 
   const generateMap = useCallback(async (description: string, name: string, variation = 0) => {
+    const locKey = (name.trim() || 'cena').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const cacheStorageKey = `solo_location_maps_${campaignRef.current.id}`;
+    const readCache = (): Record<string, SoloMap> => {
+      try {
+        return JSON.parse(localStorage.getItem(cacheStorageKey) || '{}') as Record<string, SoloMap>;
+      } catch {
+        return {};
+      }
+    };
+    const writeCache = (cache: Record<string, SoloMap>) => {
+      try {
+        localStorage.setItem(cacheStorageKey, JSON.stringify(cache));
+      } catch {
+        // ignore quota errors
+      }
+    };
+
+    // Salva o mapa atual antes de trocar de local
+    const currentMap = campaignRef.current.map;
+    if (currentMap && currentMap.objects.length > 0) {
+      const currentKey = (currentMap.name || 'cena').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const cache = readCache();
+      cache[currentKey] = currentMap;
+      writeCache(cache);
+    }
+
+    // Se já visitou este local e não é um pedido explícito de variação, restaura o mapa salvo
+    if (variation === 0) {
+      const cachedMap = readCache()[locKey];
+      if (cachedMap && cachedMap.objects.length > 0) {
+        commit((current) => ({
+          ...current,
+          map: cachedMap,
+          playerPosition: { x: 0, y: 0, z: 3 },
+          messages: [
+            ...current.messages,
+            createSoloMessage('system', `🗺️ Mapa restaurado: ${cachedMap.name} (${cachedMap.objects.length} peças preservadas).`),
+          ],
+        }));
+        return cachedMap;
+      }
+    }
+
     setGeneratingMap(true);
     try {
       let scene: ReturnType<typeof buildProceduralFallback>;
@@ -328,6 +371,9 @@ export default function SoloPage() {
         environment: scene.environment,
         updatedAt: new Date().toISOString(),
       };
+      const cache = readCache();
+      cache[locKey] = map;
+      writeCache(cache);
       commit((current) => ({
         ...current,
         map,
