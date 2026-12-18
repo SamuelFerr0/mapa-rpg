@@ -7,6 +7,13 @@ export type StandeeArchetype =
   | 'combatente'
   | 'medico'
   | 'sobrevivente'
+  | 'guerreiro'
+  | 'paladino'
+  | 'ladino'
+  | 'arqueiro'
+  | 'mago'
+  | 'barbaro'
+  | 'engenheiro'
   | 'cultista_npc'
   | 'npc';
 
@@ -44,12 +51,23 @@ export function detectArchetype(character: Character): StandeeArchetype {
 
   if (character.is_npc) {
     if (/ocult|cult|brux|padre|ritual|sombra|espectro|monstro/.test(text)) return 'cultista_npc';
+    if (/paladin/.test(text)) return 'paladino';
+    if (/guerreir|guard/.test(text)) return 'guerreiro';
+    if (/arqueir/.test(text)) return 'arqueiro';
+    if (/mago/.test(text)) return 'mago';
     return 'npc';
   }
-  if (/ocult|mago|brux|ritual|arcano|esoter/.test(text)) return 'ocultista';
-  if (/combat|guerreir|soldad|guard|cavaleir|cacador/.test(text)) return 'combatente';
+  if (/paladin/.test(text)) return 'paladino';
+  if (/guerreir/.test(text)) return 'guerreiro';
+  if (/barbar/.test(text)) return 'barbaro';
+  if (/arqueir|cacador/.test(text)) return 'arqueiro';
+  if (/ladin/.test(text)) return 'ladino';
+  if (/mago|arcan/.test(text)) return 'mago';
+  if (/engenh|tecnic/.test(text)) return 'engenheiro';
+  if (/ocult|brux|ritual|esoter/.test(text)) return 'ocultista';
+  if (/combat|soldad/.test(text)) return 'combatente';
   if (/medic|curand|doutor|alquim|enferm/.test(text)) return 'medico';
-  if (/sobrev|vigia|explor|druida|ladin|arqueir/.test(text)) return 'sobrevivente';
+  if (/sobrev|vigia|explor|druida/.test(text)) return 'sobrevivente';
   return 'investigador';
 }
 
@@ -62,6 +80,104 @@ function paletteFor(archetype: StandeeArchetype, seed: number): Palette {
   const skinShadow = '#8b5e47';
 
   switch (archetype) {
+    case 'paladino':
+      return {
+        coat: '#b5aea0',
+        coatShadow: '#665f54',
+        inner: '#6e1c18',
+        trim: '#e0ad53',
+        skin,
+        skinShadow,
+        hair: '#dec895',
+        eye: '#ffd882',
+        rimLight: '#ffbe73',
+        propGlow: '#ffcf6b',
+        outline: '#120b09',
+      };
+    case 'guerreiro':
+      return {
+        coat: '#484e57',
+        coatShadow: '#23272e',
+        inner: '#541e1b',
+        trim: '#c9974c',
+        skin,
+        skinShadow,
+        hair,
+        eye: '#d6a468',
+        rimLight: '#e08d58',
+        propGlow: '#ff944d',
+        outline: '#0d0b0c',
+      };
+    case 'barbaro':
+      return {
+        coat: '#523424',
+        coatShadow: '#2b1a12',
+        inner: '#3a2b24',
+        trim: '#b8854b',
+        skin,
+        skinShadow,
+        hair: '#3d251b',
+        eye: '#e68c4c',
+        rimLight: '#e0824a',
+        propGlow: '#ff7a33',
+        outline: '#120a08',
+      };
+    case 'arqueiro':
+      return {
+        coat: '#284031',
+        coatShadow: '#15241b',
+        inner: '#473424',
+        trim: '#b58d52',
+        skin,
+        skinShadow,
+        hair: '#d4bd8c',
+        eye: '#8cd49b',
+        rimLight: '#8ab89c',
+        propGlow: '#ffae52',
+        outline: '#0b100d',
+      };
+    case 'ladino':
+      return {
+        coat: '#212229',
+        coatShadow: '#111217',
+        inner: '#452822',
+        trim: '#9e6c45',
+        skin,
+        skinShadow,
+        hair: '#1a1921',
+        eye: '#c48358',
+        rimLight: '#8894b3',
+        propGlow: '#e87f43',
+        outline: '#08080b',
+      };
+    case 'mago':
+      return {
+        coat: '#202042',
+        coatShadow: '#111026',
+        inner: '#382a59',
+        trim: '#d6a754',
+        skin,
+        skinShadow,
+        hair,
+        eye: '#7ec8ff',
+        rimLight: '#7ab3ff',
+        propGlow: '#63b8ff',
+        outline: '#090914',
+      };
+    case 'engenheiro':
+      return {
+        coat: '#423529',
+        coatShadow: '#241c15',
+        inner: '#242b33',
+        trim: '#d49644',
+        skin,
+        skinShadow,
+        hair,
+        eye: '#7ad4e6',
+        rimLight: '#78bdd1',
+        propGlow: '#5ce0ff',
+        outline: '#0f0c0a',
+      };
     case 'ocultista':
       return {
         coat: '#2a1f3d',
@@ -402,7 +518,12 @@ function drawCharacterLayer(
   ctx.fill();
   ctx.restore();
 
-  if (archetype === 'ocultista' || archetype === 'cultista_npc') {
+  const isArmored = archetype === 'paladino' || archetype === 'guerreiro' || archetype === 'combatente' || archetype === 'barbaro';
+  const isStaff = archetype === 'ocultista' || archetype === 'cultista_npc' || archetype === 'mago';
+  const isBlade = archetype === 'combatente' || archetype === 'guerreiro' || archetype === 'paladino' || archetype === 'barbaro' || archetype === 'ladino';
+  const isBow = archetype === 'arqueiro' || archetype === 'sobrevivente';
+
+  if (isStaff) {
     // Grimório aberto / símbolo arcano
     ctx.beginPath();
     ctx.moveTo(propX - 32, propY - 12);
@@ -421,15 +542,15 @@ function drawCharacterLayer(
     ctx.strokeStyle = palette.propGlow;
     ctx.lineWidth = 4;
     ctx.stroke();
-  } else if (archetype === 'combatente') {
-    // Lâmina/espada longa apoiada no ombro direito
+  } else if (isBlade) {
+    // Lâmina/espada longa ou machado apoiado no ombro direito
     ctx.beginPath();
     ctx.moveTo(cx + 104, h * 0.62);
     ctx.lineTo(cx + 152, h * 0.14);
     ctx.lineTo(cx + 168, h * 0.12);
     ctx.lineTo(cx + 124, h * 0.63);
     ctx.closePath();
-    ctx.fillStyle = '#8b95a3';
+    ctx.fillStyle = isArmored ? '#b4bcc7' : '#8b95a3';
     ctx.fill();
     stroke(5);
     ctx.beginPath();
@@ -437,6 +558,13 @@ function drawCharacterLayer(
     ctx.lineTo(cx + 132, h * 0.64);
     ctx.strokeStyle = palette.trim;
     ctx.lineWidth = 10;
+    ctx.stroke();
+  } else if (isBow) {
+    // Arco longo na mão esquerda
+    ctx.beginPath();
+    ctx.arc(propX + 12, propY - 15, 72, Math.PI * 0.65, Math.PI * 1.45);
+    ctx.strokeStyle = '#6b472b';
+    ctx.lineWidth = 8;
     ctx.stroke();
   } else {
     // Lanterna / frasco / tocha pendente na mão esquerda
@@ -696,7 +824,7 @@ function drawCharacterBackLayer(
   stroke(7);
 
   // Equipamento nas costas por arquétipo
-  if (archetype === 'combatente') {
+  if (archetype === 'combatente' || archetype === 'guerreiro' || archetype === 'paladino' || archetype === 'barbaro') {
     // Bainha / espada longa nas costas
     ctx.beginPath();
     ctx.moveTo(cx - 84, h * 0.14);
@@ -707,7 +835,23 @@ function drawCharacterBackLayer(
     ctx.fillStyle = '#3a2b22';
     ctx.fill();
     stroke(5);
-  } else if (archetype === 'ocultista' || archetype === 'cultista_npc') {
+    if (archetype === 'paladino' || archetype === 'guerreiro') {
+      ctx.beginPath();
+      ctx.arc(cx - 8, h * 0.48, 42, 0, Math.PI * 2);
+      ctx.fillStyle = palette.coatShadow;
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = palette.trim;
+      ctx.stroke();
+    }
+  } else if (archetype === 'arqueiro' || archetype === 'sobrevivente') {
+    // Aljava com flechas nas costas
+    ctx.beginPath();
+    ctx.roundRect(cx - 24, h * 0.34, 48, 96, 10);
+    ctx.fillStyle = '#4a3120';
+    ctx.fill();
+    stroke(5);
+  } else if (archetype === 'ocultista' || archetype === 'cultista_npc' || archetype === 'mago') {
     // Sigilo arcano brilhante nas costas do manto
     ctx.beginPath();
     ctx.arc(cx, h * 0.45, 28, 0, Math.PI * 2);
@@ -752,7 +896,7 @@ function drawCharacterBackLayer(
   ctx.fill();
   stroke(5);
 
-  const hooded = archetype === 'cultista_npc' || archetype === 'ocultista' || (archetype === 'npc' && seed % 2 === 0);
+  const hooded = archetype === 'cultista_npc' || archetype === 'ocultista' || archetype === 'ladino' || archetype === 'mago' || (archetype === 'npc' && seed % 2 === 0);
   if (hooded) {
     ctx.beginPath();
     ctx.moveTo(cx - 58, h * 0.28);

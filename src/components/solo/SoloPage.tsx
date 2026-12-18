@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  BookOpen,
   Brain,
   ChevronDown,
   ChevronLeft,
@@ -22,7 +21,6 @@ import {
   Settings,
   Shield,
   Sparkles,
-  Swords,
   UserRound,
   X,
   Zap,
@@ -103,7 +101,6 @@ export default function SoloPage() {
   const [summarizing, setSummarizing] = useState(false);
   const [provider, setProvider] = useState<AIProvider>(() => aiClient.getProvider());
   const [model, setModel] = useState(() => aiClient.getBrowserModel());
-  const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
   const [lastRoute, setLastRoute] = useState<AIRoute | null>(null);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [persistenceError, setPersistenceError] = useState<string | null>(null);
@@ -120,6 +117,7 @@ export default function SoloPage() {
   const [activeDice, setActiveDice] = useState({ diceType: 'd20', quantity: 1 });
   const [playerRotation, setPlayerRotation] = useState(0);
   const [sheetTab, setSheetTab] = useState<'stats' | 'skills' | 'gear'>('stats');
+  const [showSheet, setShowSheet] = useState(false);
   const [newItem, setNewItem] = useState('');
   const [showEngineMenu, setShowEngineMenu] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -145,10 +143,6 @@ export default function SoloPage() {
   useEffect(() => {
     aiClient.setBrowserModel(model);
   }, [model]);
-
-  useEffect(() => {
-    void aiClient.testConnection().then(setAiAvailable);
-  }, [provider]);
 
   useEffect(() => {
     aiClient.setProgressHandler((report) => setAiProgress(report));
@@ -299,7 +293,6 @@ export default function SoloPage() {
     aiClient.setProvider(next);
     setLastRoute(null);
     setCloudError(null);
-    setAiAvailable(null);
     setAiProgress(null);
   };
 
@@ -649,49 +642,57 @@ export default function SoloPage() {
   const skills = campaign.character.skills || {};
 
   return (
-    <div className="min-h-screen text-[#f3eadc]">
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[#5e321a]/65 bg-[#0d0605]/95 px-4 py-3 backdrop-blur md:px-6">
-        <div className="flex items-center gap-3">
-          <Link to="/" className="glass-btn px-3" aria-label="Voltar para o início"><ArrowLeft size={17} /></Link>
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-300/50 bg-gradient-to-b from-[#8f3310] to-[#4a1606] shadow-[0_0_12px_rgba(212,90,30,0.28)]">
-            <Swords className="h-5 w-5 text-accent-200" />
-          </div>
-          <div>
-            <h1 className="font-serif text-lg font-bold tracking-wide text-[#fbf0df]">CRÔNICA SOLO</h1>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[#b09884]">Forja de Mapas · Tabuleiro 3D & Ficha</p>
-          </div>
+    <div className="flex min-h-screen flex-col text-[#f3eadc] lg:h-screen lg:overflow-hidden">
+      <header className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-[#5e321a]/70 bg-[#0b0504]/95 px-4 py-2 backdrop-blur">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <Link to="/" className="glass-btn px-2.5 py-1.5" aria-label="Voltar para o início"><ArrowLeft size={16} /></Link>
+          <span className="font-serif text-sm font-bold tracking-[0.16em] text-[#f5e7d3] sm:text-base">FORJA DE MAPAS</span>
+          <select value={campaign.id} onChange={(event) => void selectCampaign(event.target.value)} className="input-field w-44 px-2.5 py-1.5 text-xs sm:w-52" aria-label="Campanha salva na conta" disabled={campaignCloudStatus === 'loading'}>
+            {!campaignList.some((item) => item.id === campaign.id) && <option value={campaign.id}>{campaign.title}</option>}
+            {campaignList.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select>
+          <span className={`text-[11px] ${campaignCloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`} title={user?.email || ''}>
+            {campaignCloudStatus === 'loading' ? 'Carregando...' : campaignCloudStatus === 'saving' ? 'Sincronizando...' : campaignCloudStatus === 'error' ? 'Cache local ativo' : 'Tudo salvo na conta'}
+          </span>
         </div>
 
         <div className="relative flex flex-wrap items-center gap-2">
-          <span
-            title={cloudError || (lastRoute?.failedAttempts?.length ? `Provedores anteriores falharam: ${lastRoute.failedAttempts.join(' · ')}` : 'Conexão ativa')}
-            className={`rounded-full border border-[#542c17]/70 bg-[#180c08] px-3 py-1 text-[11px] ${aiAvailable === false ? 'text-red-400' : lastRoute?.connection === 'browser' ? 'text-amber-300' : 'text-accent-200'}`}
+          <button
+            type="button"
+            onClick={() => setShowSheet((prev) => !prev)}
+            className={showSheet ? 'glass-btn-primary px-3 py-1.5 text-xs' : 'glass-btn px-3 py-1.5 text-xs'}
           >
-            {aiProgress && aiProgress.progress < 1
-              ? `Carregando local ${Math.round(aiProgress.progress * 100)}%`
-              : lastRoute
-                ? lastRoute.connection === 'cloud'
-                  ? `● ${lastRoute.provider}${lastRoute.failedAttempts?.length ? ` (antes: ${lastRoute.failedAttempts[0]})` : ''}`
-                  : '● Local (WebGPU)'
-                : aiAvailable === false ? '● Offline' : '● Conectado'}
-          </span>
+            <UserRound size={14} /> Ficha
+          </button>
           <button
             type="button"
             onClick={() => setShowEngineMenu((prev) => !prev)}
-            className="glass-btn px-3 py-2 text-xs"
+            className="glass-btn px-2.5 py-1.5 text-xs"
             aria-label="Configurar motor narrativo"
-            title="Motor narrativo e contingência"
+            title={cloudError || (lastRoute?.failedAttempts?.length ? `Fallback: ${lastRoute.failedAttempts.join(' · ')}` : 'Motor narrativo')}
           >
-            <Settings size={15} /> Motor
+            <Settings size={14} />
+            <span className="hidden sm:inline">
+              {aiProgress && aiProgress.progress < 1
+                ? `${Math.round(aiProgress.progress * 100)}%`
+                : lastRoute?.connection === 'cloud' ? lastRoute.provider : 'Motor'}
+            </span>
           </button>
-          <button onClick={startNewCampaign} disabled={isWorking} className="glass-btn text-xs disabled:opacity-50"><RotateCw size={15} /> Nova campanha</button>
+          <button onClick={startNewCampaign} disabled={isWorking} className="glass-btn px-2.5 py-1.5 text-xs disabled:opacity-50"><RotateCw size={14} /> Nova</button>
+          <button onClick={() => void signOut()} className="glass-btn px-2.5 py-1.5 text-xs">Sair</button>
 
           {showEngineMenu && (
-            <div className="glass-panel absolute right-0 top-12 z-40 w-72 space-y-3 p-4 shadow-2xl">
+            <div className="glass-panel absolute right-0 top-10 z-50 w-72 space-y-3 p-4">
               <div className="flex items-center justify-between">
-                <span className="font-serif text-xs font-semibold uppercase tracking-wider text-accent-200">Motor da Crônica</span>
+                <span className="font-serif text-xs font-semibold uppercase tracking-wider text-accent-200">Configuração</span>
                 <button type="button" onClick={() => setShowEngineMenu(false)} className="text-[#a3856d] hover:text-white"><X size={14} /></button>
               </div>
+              {lastRoute && (
+                <p className="text-[11px] text-[#c9b29d]">
+                  Ativo: <b className="text-accent-200">{lastRoute.provider}</b>
+                  {lastRoute.failedAttempts?.length ? ` (antes: ${lastRoute.failedAttempts[0]})` : ''}
+                </p>
+              )}
               <label className="block text-[11px] text-[#b09884]">
                 Modo de execução
                 <select value={provider} onChange={(event) => changeProvider(event.target.value as AIProvider)} className="input-field mt-1 px-3 py-2 text-xs" aria-label="Modo de execução da IA">
@@ -710,325 +711,284 @@ export default function SoloPage() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1800px] gap-4 p-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(390px,0.65fr)]">
-        <section className="glass-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3 xl:col-span-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-            <select value={campaign.id} onChange={(event) => void selectCampaign(event.target.value)} className="input-field min-w-52 max-w-full px-3 py-2 text-sm" aria-label="Campanha salva na conta" disabled={campaignCloudStatus === 'loading'}>
-              {!campaignList.some((item) => item.id === campaign.id) && <option value={campaign.id}>{campaign.title}</option>}
-              {campaignList.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-            </select>
-            <div className="text-xs text-[#b09884]">
-              <span className="font-semibold text-[#f5e7d3]">{user?.email}</span>
-              <span className={`ml-2 ${campaignCloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`}>
-                {campaignCloudStatus === 'loading' ? 'Carregando...' : campaignCloudStatus === 'saving' ? 'Sincronizando...' : campaignCloudStatus === 'error' ? 'Falha na sincronização; cache local ativo' : 'Tudo salvo na conta'}
+      <main className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
+        {/* Tabuleiro 3D em tela cheia */}
+        <section className="relative min-h-[540px] flex-1 overflow-hidden bg-[#090605] lg:h-full">
+          {campaign.map ? (
+            <GameScene
+              key={campaign.map.id}
+              characters={[playerCharacter]}
+              objects={campaign.map.objects}
+              environment={campaign.map.environment}
+              quality="medium"
+              embedded
+            />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center bg-[radial-gradient(circle_at_center,#2b1109_0,#0c0605_70%)] p-8 text-center">
+              <MapIcon className="mb-4 text-accent-300" size={42} />
+              <h2 className="font-serif text-xl font-semibold text-[#fbf0df]">O tabuleiro nasce com a crônica</h2>
+              <p className="mt-2 max-w-md text-sm leading-6 text-[#bfa894]">Descreva na crônica onde seu personagem está e o cenário 3D será erguido ao seu redor.</p>
+              <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary mt-5 text-xs disabled:opacity-50">
+                <Sparkles size={15} /> Gerar cenário atual
+              </button>
+            </div>
+          )}
+
+          {/* Placa de local e ações no topo do mapa */}
+          <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-3">
+            <div className="glass-panel px-3 py-2">
+              <p className="text-[10px] uppercase tracking-[0.18em] text-[#b09884]">Local atual</p>
+              <h2 className="font-serif text-base font-bold text-[#fbf0df]">{campaign.map?.name || 'Cena ainda não criada'}</h2>
+              {isSupabaseConfigured && cloudStatus !== 'idle' && (
+                <p className={`mt-0.5 flex items-center gap-1 text-[10px] ${cloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`}>
+                  <Cloud size={11} /> {cloudStatus === 'saving' ? 'Salvando mapa...' : cloudStatus === 'saved' ? 'Mapa salvo na nuvem' : 'Salvo localmente; nuvem indisponível'}
+                </p>
+              )}
+            </div>
+            <div className="pointer-events-auto flex gap-2">
+              <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary text-xs disabled:opacity-50">
+                {generatingMap ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                {generatingMap ? 'Forjando...' : campaign.map ? 'Recriar cena' : 'Gerar mapa'}
+              </button>
+              {campaign.map && (
+                <Link to={`/editor/${campaign.map.id}`} className="glass-btn px-2.5 text-xs" title="Abrir este mapa no editor">
+                  <ExternalLink size={14} />
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {generatingMap && (
+            <div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center">
+              <span className="glass-panel px-4 py-1.5 text-xs text-accent-200">
+                Construindo arquitetura, luzes e peças do cenário...
               </span>
             </div>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] text-[#a3856d]">
-            <span><BookOpen size={12} className="mr-1 inline" /> {campaign.messages.length} eventos · {campaign.chapters.length} capítulos · {campaign.memories.length} fatos{summarizing ? ' · resumindo memória...' : ''}</span>
-            <button onClick={() => void signOut()} className="glass-btn px-3 py-1 text-xs">Sair</button>
-          </div>
-        </section>
+          )}
 
-        {persistenceError && (
-          <details className="rounded-lg border border-red-900/60 bg-red-950/30 px-4 py-3 text-xs text-red-100 xl:col-span-2">
-            <summary className="cursor-pointer font-semibold">Erro ao salvar ou carregar dados — clique para abrir</summary>
-            <p className="mt-2 break-words leading-5 text-red-200">{persistenceError}</p>
-            <p className="mt-2 leading-5 text-red-300/80">Se o erro mencionar RLS, owner_id ou row-level security, confirme se o mapa antigo pertence ao mesmo usuário do Magic Link. Não desative a segurança para contornar o problema.</p>
-          </details>
-        )}
-
-        {cloudError && (
-          <details className="rounded-lg border border-amber-900/60 bg-amber-950/30 px-4 py-3 text-xs text-amber-100 xl:col-span-2">
-            <summary className="cursor-pointer font-semibold">Diagnóstico da nuvem — clique para abrir</summary>
-            <p className="mt-2 break-words leading-5 text-amber-200">{cloudError}</p>
-            <p className="mt-2 leading-5 text-amber-300/80">Confira Edge Functions → ai-router → Logs no Supabase para mais detalhes.</p>
-          </details>
-        )}
-
-        {storageWarning && (
-          <div className="rounded-lg border border-amber-900/50 bg-amber-950/25 px-4 py-3 text-sm text-amber-200 xl:col-span-2">
-            O armazenamento do navegador está cheio ou bloqueado. A campanha continua em memória, mas pode se perder ao fechar esta página. Exporte os mapas pelo editor ou libere espaço do navegador.
-          </div>
-        )}
-        <div className="space-y-4">
-          <section className="glass-panel relative h-[54vh] min-h-[410px] overflow-hidden">
-            {campaign.map ? (
-              <GameScene
-                key={campaign.map.id}
-                characters={[playerCharacter]}
-                objects={campaign.map.objects}
-                environment={campaign.map.environment}
-                quality="medium"
-                embedded
-              />
-            ) : (
-              <div className="flex h-full flex-col items-center justify-center bg-[radial-gradient(circle_at_center,#2b1109_0,#0c0605_70%)] p-8 text-center">
-                <MapIcon className="mb-4 text-accent-300" size={42} />
-                <h2 className="font-serif text-xl font-semibold text-[#fbf0df]">O tabuleiro nasce com a crônica</h2>
-                <p className="mt-2 max-w-md text-sm leading-6 text-[#bfa894]">Descreva na crônica onde seu personagem está e o cenário 3D será erguido ao seu redor.</p>
-                <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary mt-5 text-xs disabled:opacity-50">
-                  <Sparkles size={15} /> Gerar cenário atual
+          {/* HUD compacto do personagem no canto inferior esquerdo */}
+          <div className="pointer-events-auto absolute bottom-3 left-3 z-20 w-[min(360px,calc(100%-7.5rem))]">
+            <div className="glass-panel p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate font-serif text-sm font-bold text-[#fbf0df]">{campaign.character.name}</span>
+                    <span className="text-[10px] uppercase tracking-wider text-accent-300">· {campaign.character.archetype}</span>
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2 text-[10px] text-[#b09884]">
+                    <span>Nv. {level}</span>
+                    <span className="flex items-center gap-0.5"><Shield size={10} className="text-accent-300" /> CA {armorClass}</span>
+                    <span>FOR {campaign.character.attributes.forca} · AGI {campaign.character.attributes.agilidade} · INT {campaign.character.attributes.intelecto}</span>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setShowSheet((prev) => !prev)} className="glass-btn shrink-0 px-2.5 py-1 text-[11px]">
+                  {showSheet ? 'Fechar' : 'Ficha'}
                 </button>
               </div>
-            )}
-
-            <div className="pointer-events-none absolute left-4 right-4 top-4 z-20 flex items-start justify-between gap-3">
-              <div className="rounded-lg border border-[#61341b]/75 bg-[#0f0705]/90 px-3 py-2 backdrop-blur">
-                <p className="text-[10px] uppercase tracking-wider text-[#b09884]">Local atual</p>
-                <h2 className="font-serif text-lg font-semibold text-[#fbf0df]">{campaign.map?.name || 'Cena ainda não criada'}</h2>
-                {isSupabaseConfigured && cloudStatus !== 'idle' && (
-                  <p className={`mt-1 flex items-center gap-1 text-[10px] ${cloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`}>
-                    <Cloud size={11} /> {cloudStatus === 'saving' ? 'Salvando mapa...' : cloudStatus === 'saved' ? 'Mapa salvo na nuvem' : 'Salvo localmente; nuvem indisponível'}
-                  </p>
-                )}
-              </div>
-              <div className="pointer-events-auto flex gap-2">
-                <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary text-xs disabled:opacity-50">
-                  {generatingMap ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                  {generatingMap ? 'Forjando mapa...' : campaign.map ? 'Recriar cena' : 'Gerar mapa'}
-                </button>
-                {campaign.map && (
-                  <Link to={`/editor/${campaign.map.id}`} className="glass-btn px-3 text-xs" title="Abrir este mapa no editor">
-                    <ExternalLink size={15} />
-                  </Link>
-                )}
-              </div>
-            </div>
-
-            {generatingMap && (
-              <div className="absolute inset-x-0 bottom-5 z-20 flex justify-center">
-                <span className="rounded-full border border-accent-300/40 bg-[#120806]/95 px-4 py-2 text-xs text-accent-200 shadow-xl">
-                  Construindo arquitetura, luzes e peças do cenário...
-                </span>
-              </div>
-            )}
-          </section>
-
-          <section className="glass-panel p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#4d2916]/60 pb-3">
-              <div className="flex items-center gap-2">
-                <UserRound size={16} className="text-accent-300" />
-                <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[#f5e7d3]">Ficha do Personagem</h3>
-                <span className="rounded border border-[#61341b]/70 bg-[#1c0e09] px-2 py-0.5 text-[10px] font-semibold text-accent-200">Nv. {level}</span>
-                <span className="flex items-center gap-1 rounded border border-[#61341b]/70 bg-[#1c0e09] px-2 py-0.5 text-[10px] text-[#e6d5c1]" title="Classe de Armadura / Defesa"><Shield size={11} className="text-accent-300" /> CA {armorClass}</span>
-              </div>
-
-              <div className="flex flex-wrap gap-1">
-                <button type="button" onClick={() => setSheetTab('stats')} className={`rounded-md px-3 py-1 text-xs font-medium transition ${sheetTab === 'stats' ? 'bg-accent-500/25 text-accent-200 border border-accent-300/50' : 'text-[#b09884] hover:text-white'}`}>Atributos</button>
-                <button type="button" onClick={() => setSheetTab('skills')} className={`rounded-md px-3 py-1 text-xs font-medium transition ${sheetTab === 'skills' ? 'bg-accent-500/25 text-accent-200 border border-accent-300/50' : 'text-[#b09884] hover:text-white'}`}>Perícias</button>
-                <button type="button" onClick={() => setSheetTab('gear')} className={`rounded-md px-3 py-1 text-xs font-medium transition ${sheetTab === 'gear' ? 'bg-accent-500/25 text-accent-200 border border-accent-300/50' : 'text-[#b09884] hover:text-white'}`}>Inventário ({campaign.character.inventory.length})</button>
-              </div>
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
-              <div>
-                {sheetTab === 'stats' && (
-                  <div className="space-y-3">
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                      <input
-                        value={campaign.character.name}
-                        onChange={(event) => updateCharacter({ name: event.target.value })}
-                        className="input-field px-3 py-2 text-sm"
-                        aria-label="Nome do personagem"
-                        placeholder="Nome"
-                      />
-                      <div className="flex gap-1">
-                        <select
-                          value={campaign.character.archetype}
-                          onChange={(event) => updateCharacter({ archetype: event.target.value })}
-                          className="input-field flex-1 px-3 py-2 text-sm"
-                          aria-label="Classe do personagem"
-                        >
-                          {RPG_CLASSES.map((cls) => (
-                            <option key={cls.name} value={cls.name}>{cls.name} ({cls.category})</option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => applyClassKit(campaign.character.archetype)}
-                          className="glass-btn px-2.5 py-2 text-[11px]"
-                          title="Aplicar atributos, perícias e equipamento iniciais desta classe"
-                        >
-                          Kit
-                        </button>
-                      </div>
-                      <input
-                        value={campaign.character.origin || ''}
-                        onChange={(event) => updateCharacter({ origin: event.target.value })}
-                        className="input-field px-3 py-2 text-sm"
-                        aria-label="Origem do personagem"
-                        placeholder="Origem / Antecedente"
-                      />
-                      <select
-                        value={rpgSetting}
-                        onChange={(event) => updateCharacter({ rpgSetting: event.target.value as RpgSettingId })}
-                        className="input-field px-3 py-2 text-sm"
-                        aria-label="Cenário do RPG"
-                      >
-                        {RPG_SETTINGS.map((setting) => (
-                          <option key={setting.id} value={setting.id}>{setting.label}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* Barras de PV, PE e SAN */}
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      <div className="flex items-center gap-1.5 rounded-lg border border-[#4d2916]/60 bg-[#0d0605]/70 px-2.5 py-2">
-                        <Heart size={13} className="shrink-0 text-red-400" />
-                        <button onClick={() => updateCharacter({ health: Math.max(0, campaign.character.health - 1) })} className="glass-btn p-1" aria-label="Diminuir vida"><Minus size={11} /></button>
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-red-950">
-                          <div className="h-full bg-gradient-to-r from-red-700 to-red-500 transition-all" style={{ width: `${(campaign.character.health / Math.max(1, campaign.character.maxHealth)) * 100}%` }} />
-                        </div>
-                        <button onClick={() => updateCharacter({ health: Math.min(campaign.character.maxHealth, campaign.character.health + 1) })} className="glass-btn p-1" aria-label="Aumentar vida"><Plus size={11} /></button>
-                        <span className="w-14 text-right text-[11px] font-medium text-[#f5e7d3]">{campaign.character.health}/{campaign.character.maxHealth} PV</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 rounded-lg border border-[#4d2916]/60 bg-[#0d0605]/70 px-2.5 py-2">
-                        <Zap size={13} className="shrink-0 text-amber-400" />
-                        <button onClick={() => updateCharacter({ energy: Math.max(0, energy - 1) })} className="glass-btn p-1" aria-label="Diminuir energia"><Minus size={11} /></button>
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-amber-950">
-                          <div className="h-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all" style={{ width: `${(energy / Math.max(1, maxEnergy)) * 100}%` }} />
-                        </div>
-                        <button onClick={() => updateCharacter({ energy: Math.min(maxEnergy, energy + 1) })} className="glass-btn p-1" aria-label="Aumentar energia"><Plus size={11} /></button>
-                        <span className="w-14 text-right text-[11px] font-medium text-[#f5e7d3]">{energy}/{maxEnergy} PE</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 rounded-lg border border-[#4d2916]/60 bg-[#0d0605]/70 px-2.5 py-2">
-                        <Brain size={13} className="shrink-0 text-sky-400" />
-                        <button onClick={() => updateCharacter({ sanity: Math.max(0, sanity - 1) })} className="glass-btn p-1" aria-label="Diminuir sanidade"><Minus size={11} /></button>
-                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-sky-950">
-                          <div className="h-full bg-gradient-to-r from-sky-600 to-sky-400 transition-all" style={{ width: `${(sanity / Math.max(1, maxSanity)) * 100}%` }} />
-                        </div>
-                        <button onClick={() => updateCharacter({ sanity: Math.min(maxSanity, sanity + 1) })} className="glass-btn p-1" aria-label="Aumentar sanidade"><Plus size={11} /></button>
-                        <span className="w-14 text-right text-[11px] font-medium text-[#f5e7d3]">{sanity}/{maxSanity} SAN</span>
-                      </div>
-                    </div>
-
-                    {/* Atributos editáveis */}
-                    <div className="grid grid-cols-5 gap-2">
-                      {([
-                        ['forca', 'FOR'],
-                        ['agilidade', 'AGI'],
-                        ['intelecto', 'INT'],
-                        ['presenca', 'PRE'],
-                        ['vigor', 'VIG'],
-                      ] as [AttributeKey, string][]).map(([key, label]) => (
-                        <div key={key} className="rounded-lg border border-[#542c17]/70 bg-[#0d0605]/70 p-2 text-center">
-                          <span className="block text-[10px] font-bold tracking-wider text-[#b09884]">{label}</span>
-                          <div className="mt-1 flex items-center justify-center gap-1.5">
-                            <button type="button" onClick={() => adjustAttribute(key, -1)} className="text-[#8c6b53] hover:text-white" aria-label={`Diminuir ${label}`}><Minus size={11} /></button>
-                            <b className="text-base text-accent-200">{campaign.character.attributes[key]}</b>
-                            <button type="button" onClick={() => adjustAttribute(key, 1)} className="text-[#8c6b53] hover:text-white" aria-label={`Aumentar ${label}`}><Plus size={11} /></button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {sheetTab === 'skills' && (
-                  <div className="grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
-                    {RPG_SKILLS.map((skill) => {
-                      const bonus = skills[skill.id] ?? 0;
-                      const attrVal = campaign.character.attributes[skill.attribute] ?? 0;
-                      const totalMod = bonus + attrVal;
-                      return (
-                        <div key={skill.id} className="flex items-center justify-between gap-1 rounded-lg border border-[#4d2916]/70 bg-[#0d0605]/75 px-2.5 py-1.5 text-xs">
-                          <div className="min-w-0">
-                            <span className="block truncate font-medium text-[#f5e7d3]">{skill.label}</span>
-                            <button
-                              type="button"
-                              onClick={() => cycleSkillTraining(skill.id)}
-                              className="text-[10px] text-[#b09884] hover:text-accent-300"
-                              title="Clique para alterar o treinamento (+0 / +2 / +5 / +10)"
-                            >
-                              Treino +{bonus} · Total +{totalMod}
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={isWorking}
-                            onClick={() => void rollWith({ diceType: 'd20', quantity: 1, modifier: totalMod, reason: `Teste de ${skill.label}` })}
-                            className="glass-btn shrink-0 px-2 py-1 text-[10px]"
-                            title={`Rolar 1d20 + ${totalMod} (${skill.label})`}
-                          >
-                            <Dice6 size={11} /> +{totalMod}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {sheetTab === 'gear' && (
-                  <div className="space-y-2.5">
-                    <div className="flex gap-2">
-                      <input
-                        value={newItem}
-                        onChange={(event) => setNewItem(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault();
-                            addInventoryItem();
-                          }
-                        }}
-                        className="input-field flex-1 px-3 py-1.5 text-xs"
-                        placeholder="Adicionar item, arma, poção ou pista..."
-                        aria-label="Novo item do inventário"
-                      />
-                      <button type="button" onClick={addInventoryItem} className="glass-btn-primary px-3 py-1.5 text-xs">
-                        <Plus size={13} /> Adicionar
-                      </button>
-                    </div>
-                    <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
-                      {campaign.character.inventory.length ? campaign.character.inventory.map((item) => (
-                        <span key={item} className="flex items-center gap-1.5 rounded-full border border-[#5c321b]/80 bg-[#1a0d08] px-2.5 py-1 text-[11px] text-[#f3eadc]">
-                          <Package size={11} className="text-accent-300" />
-                          {item}
-                          <button onClick={() => updateCharacter({ inventory: campaign.character.inventory.filter((existing) => existing !== item) })} aria-label={`Remover ${item}`} className="text-[#8c6b53] hover:text-red-400"><X size={11} /></button>
-                        </span>
-                      )) : <span className="text-xs text-[#8c705b]">Inventário vazio.</span>}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col items-center justify-center border-t border-[#4d2916]/50 pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-                <span className="mb-2 text-[10px] uppercase tracking-wider text-[#b09884]">Mover no mapa</span>
-                <div className="grid grid-cols-3 gap-1">
-                  <span />
-                  <button onClick={() => movePlayer(0, -1)} className="glass-btn p-2" aria-label="Mover para frente"><ChevronUp size={15} /></button>
-                  <span />
-                  <button onClick={() => movePlayer(-1, 0)} className="glass-btn p-2" aria-label="Mover para esquerda"><ChevronLeft size={15} /></button>
-                  <button onClick={() => movePlayer(0, 1)} className="glass-btn p-2" aria-label="Mover para trás"><ChevronDown size={15} /></button>
-                  <button onClick={() => movePlayer(1, 0)} className="glass-btn p-2" aria-label="Mover para direita"><ChevronRight size={15} /></button>
+              <div className="mt-2 grid grid-cols-3 gap-1.5 text-[10px]">
+                <div className="flex items-center gap-1">
+                  <Heart size={10} className="shrink-0 text-red-400" />
+                  <div className="h-1.5 flex-1 overflow-hidden bg-red-950"><div className="h-full bg-red-500" style={{ width: `${(campaign.character.health / Math.max(1, campaign.character.maxHealth)) * 100}%` }} /></div>
+                  <span>{campaign.character.health}/{campaign.character.maxHealth}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Zap size={10} className="shrink-0 text-amber-400" />
+                  <div className="h-1.5 flex-1 overflow-hidden bg-amber-950"><div className="h-full bg-amber-400" style={{ width: `${(energy / Math.max(1, maxEnergy)) * 100}%` }} /></div>
+                  <span>{energy}/{maxEnergy}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Brain size={10} className="shrink-0 text-sky-400" />
+                  <div className="h-1.5 flex-1 overflow-hidden bg-sky-950"><div className="h-full bg-sky-400" style={{ width: `${(sanity / Math.max(1, maxSanity)) * 100}%` }} /></div>
+                  <span>{sanity}/{maxSanity}</span>
                 </div>
               </div>
             </div>
-          </section>
-        </div>
-
-        <section className="glass-panel flex h-[78vh] min-h-[620px] flex-col overflow-hidden">
-          <div className="border-b border-[#542c17]/65 px-4 py-3">
-            <h2 className="font-serif text-lg font-semibold tracking-wide text-[#fbf0df]">Crônica da Aventura</h2>
-            <p className="text-xs text-[#a3856d]">Ficha, perícias, inventário e cenário guiam cada turno.</p>
           </div>
 
-          <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4">
+          {/* Controles de movimento no canto inferior direito */}
+          <div className="pointer-events-auto absolute bottom-3 right-3 z-20 glass-panel p-1.5">
+            <div className="grid grid-cols-3 gap-0.5">
+              <span />
+              <button onClick={() => movePlayer(0, -1)} className="glass-btn p-1.5" aria-label="Mover para frente"><ChevronUp size={14} /></button>
+              <span />
+              <button onClick={() => movePlayer(-1, 0)} className="glass-btn p-1.5" aria-label="Mover para esquerda"><ChevronLeft size={14} /></button>
+              <button onClick={() => movePlayer(0, 1)} className="glass-btn p-1.5" aria-label="Mover para trás"><ChevronDown size={14} /></button>
+              <button onClick={() => movePlayer(1, 0)} className="glass-btn p-1.5" aria-label="Mover para direita"><ChevronRight size={14} /></button>
+            </div>
+          </div>
+
+          {/* Drawer / Painel completo da Ficha do Personagem */}
+          {showSheet && (
+            <section className="glass-panel absolute bottom-28 left-3 right-3 z-30 max-h-[65%] overflow-y-auto p-4 lg:right-auto lg:w-[680px]">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#542c17]/70 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <UserRound size={15} className="text-accent-300" />
+                  <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[#fbf0df]">Ficha do Personagem</h3>
+                  <span className="border border-[#61341b] bg-[#1c0e09] px-2 py-0.5 text-[10px] text-accent-200">Nv. {level}</span>
+                  <span className="border border-[#61341b] bg-[#1c0e09] px-2 py-0.5 text-[10px] text-[#e6d5c1]">CA {armorClass}</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => setSheetTab('stats')} className={`px-2.5 py-1 text-xs font-medium ${sheetTab === 'stats' ? 'border border-accent-300/60 bg-accent-500/20 text-accent-200' : 'text-[#b09884] hover:text-white'}`}>Atributos</button>
+                  <button type="button" onClick={() => setSheetTab('skills')} className={`px-2.5 py-1 text-xs font-medium ${sheetTab === 'skills' ? 'border border-accent-300/60 bg-accent-500/20 text-accent-200' : 'text-[#b09884] hover:text-white'}`}>Perícias</button>
+                  <button type="button" onClick={() => setSheetTab('gear')} className={`px-2.5 py-1 text-xs font-medium ${sheetTab === 'gear' ? 'border border-accent-300/60 bg-accent-500/20 text-accent-200' : 'text-[#b09884] hover:text-white'}`}>Inventário ({campaign.character.inventory.length})</button>
+                  <button type="button" onClick={() => setShowSheet(false)} className="ml-1 text-[#a3856d] hover:text-white" aria-label="Fechar ficha"><X size={15} /></button>
+                </div>
+              </div>
+
+              {sheetTab === 'stats' && (
+                <div className="space-y-3">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input value={campaign.character.name} onChange={(event) => updateCharacter({ name: event.target.value })} className="input-field px-3 py-1.5 text-sm" aria-label="Nome do personagem" placeholder="Nome" />
+                    <div className="flex gap-1">
+                      <select value={campaign.character.archetype} onChange={(event) => updateCharacter({ archetype: event.target.value })} className="input-field flex-1 px-3 py-1.5 text-sm" aria-label="Classe do personagem">
+                        {RPG_CLASSES.map((cls) => (
+                          <option key={cls.name} value={cls.name}>{cls.name} ({cls.category})</option>
+                        ))}
+                      </select>
+                      <button type="button" onClick={() => applyClassKit(campaign.character.archetype)} className="glass-btn px-2.5 py-1.5 text-[11px]" title="Aplicar atributos, perícias e equipamento iniciais desta classe">Kit</button>
+                    </div>
+                    <input value={campaign.character.origin || ''} onChange={(event) => updateCharacter({ origin: event.target.value })} className="input-field px-3 py-1.5 text-sm" aria-label="Origem do personagem" placeholder="Origem / Antecedente" />
+                    <select value={rpgSetting} onChange={(event) => updateCharacter({ rpgSetting: event.target.value as RpgSettingId })} className="input-field px-3 py-1.5 text-sm" aria-label="Cenário do RPG">
+                      {RPG_SETTINGS.map((setting) => (
+                        <option key={setting.id} value={setting.id}>{setting.label}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="flex items-center gap-1.5 border border-[#4d2916]/70 bg-[#0d0605]/80 px-2.5 py-1.5">
+                      <Heart size={12} className="shrink-0 text-red-400" />
+                      <button onClick={() => updateCharacter({ health: Math.max(0, campaign.character.health - 1) })} className="glass-btn p-1" aria-label="Diminuir vida"><Minus size={11} /></button>
+                      <div className="h-2 flex-1 overflow-hidden bg-red-950"><div className="h-full bg-red-500" style={{ width: `${(campaign.character.health / Math.max(1, campaign.character.maxHealth)) * 100}%` }} /></div>
+                      <button onClick={() => updateCharacter({ health: Math.min(campaign.character.maxHealth, campaign.character.health + 1) })} className="glass-btn p-1" aria-label="Aumentar vida"><Plus size={11} /></button>
+                      <span className="w-12 text-right text-[11px]">{campaign.character.health}/{campaign.character.maxHealth} PV</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 border border-[#4d2916]/70 bg-[#0d0605]/80 px-2.5 py-1.5">
+                      <Zap size={12} className="shrink-0 text-amber-400" />
+                      <button onClick={() => updateCharacter({ energy: Math.max(0, energy - 1) })} className="glass-btn p-1" aria-label="Diminuir energia"><Minus size={11} /></button>
+                      <div className="h-2 flex-1 overflow-hidden bg-amber-950"><div className="h-full bg-amber-400" style={{ width: `${(energy / Math.max(1, maxEnergy)) * 100}%` }} /></div>
+                      <button onClick={() => updateCharacter({ energy: Math.min(maxEnergy, energy + 1) })} className="glass-btn p-1" aria-label="Aumentar energia"><Plus size={11} /></button>
+                      <span className="w-12 text-right text-[11px]">{energy}/{maxEnergy} PE</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 border border-[#4d2916]/70 bg-[#0d0605]/80 px-2.5 py-1.5">
+                      <Brain size={12} className="shrink-0 text-sky-400" />
+                      <button onClick={() => updateCharacter({ sanity: Math.max(0, sanity - 1) })} className="glass-btn p-1" aria-label="Diminuir sanidade"><Minus size={11} /></button>
+                      <div className="h-2 flex-1 overflow-hidden bg-sky-950"><div className="h-full bg-sky-400" style={{ width: `${(sanity / Math.max(1, maxSanity)) * 100}%` }} /></div>
+                      <button onClick={() => updateCharacter({ sanity: Math.min(maxSanity, sanity + 1) })} className="glass-btn p-1" aria-label="Aumentar sanidade"><Plus size={11} /></button>
+                      <span className="w-12 text-right text-[11px]">{sanity}/{maxSanity} SAN</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-2">
+                    {([
+                      ['forca', 'FOR'],
+                      ['agilidade', 'AGI'],
+                      ['intelecto', 'INT'],
+                      ['presenca', 'PRE'],
+                      ['vigor', 'VIG'],
+                    ] as [AttributeKey, string][]).map(([key, label]) => (
+                      <div key={key} className="border border-[#542c17]/70 bg-[#0d0605]/80 p-2 text-center">
+                        <span className="block text-[10px] font-bold tracking-wider text-[#b09884]">{label}</span>
+                        <div className="mt-1 flex items-center justify-center gap-1.5">
+                          <button type="button" onClick={() => adjustAttribute(key, -1)} className="text-[#8c6b53] hover:text-white" aria-label={`Diminuir ${label}`}><Minus size={11} /></button>
+                          <b className="text-base text-accent-200">{campaign.character.attributes[key]}</b>
+                          <button type="button" onClick={() => adjustAttribute(key, 1)} className="text-[#8c6b53] hover:text-white" aria-label={`Aumentar ${label}`}><Plus size={11} /></button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {sheetTab === 'skills' && (
+                <div className="grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3">
+                  {RPG_SKILLS.map((skill) => {
+                    const bonus = skills[skill.id] ?? 0;
+                    const attrVal = campaign.character.attributes[skill.attribute] ?? 0;
+                    const totalMod = bonus + attrVal;
+                    return (
+                      <div key={skill.id} className="flex items-center justify-between gap-1 border border-[#4d2916]/70 bg-[#0d0605]/80 px-2.5 py-1.5 text-xs">
+                        <div className="min-w-0">
+                          <span className="block truncate font-medium text-[#f5e7d3]">{skill.label}</span>
+                          <button type="button" onClick={() => cycleSkillTraining(skill.id)} className="text-[10px] text-[#b09884] hover:text-accent-300" title="Alterar treinamento (+0 / +2 / +5 / +10)">
+                            Treino +{bonus}
+                          </button>
+                        </div>
+                        <button type="button" disabled={isWorking} onClick={() => void rollWith({ diceType: 'd20', quantity: 1, modifier: totalMod, reason: `Teste de ${skill.label}` })} className="glass-btn shrink-0 px-2 py-1 text-[10px]">
+                          <Dice6 size={11} /> +{totalMod}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {sheetTab === 'gear' && (
+                <div className="space-y-2.5">
+                  <div className="flex gap-2">
+                    <input value={newItem} onChange={(event) => setNewItem(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addInventoryItem(); } }} className="input-field flex-1 px-3 py-1.5 text-xs" placeholder="Adicionar item, arma, poção ou pista..." aria-label="Novo item do inventário" />
+                    <button type="button" onClick={addInventoryItem} className="glass-btn-primary px-3 py-1.5 text-xs"><Plus size={13} /> Adicionar</button>
+                  </div>
+                  <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+                    {campaign.character.inventory.length ? campaign.character.inventory.map((item) => (
+                      <span key={item} className="flex items-center gap-1.5 border border-[#5c321b]/80 bg-[#1a0d08] px-2.5 py-1 text-[11px] text-[#f3eadc]">
+                        <Package size={11} className="text-accent-300" />
+                        {item}
+                        <button onClick={() => updateCharacter({ inventory: campaign.character.inventory.filter((existing) => existing !== item) })} aria-label={`Remover ${item}`} className="text-[#8c6b53] hover:text-red-400"><X size={11} /></button>
+                      </span>
+                    )) : <span className="text-xs text-[#8c705b]">Inventário vazio.</span>}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </section>
+
+        {/* Painel lateral da Crônica */}
+        <section className="flex h-[560px] flex-col overflow-hidden border-t border-[#5e321a]/70 bg-[#0e0605]/95 lg:h-full lg:border-l lg:border-t-0">
+          <div className="flex items-center justify-between border-b border-[#542c17]/70 px-4 py-2.5">
+            <div>
+              <h2 className="font-serif text-base font-bold tracking-wider text-[#fbf0df]">CRÔNICA</h2>
+              <p className="text-[11px] text-[#a3856d]">{campaign.messages.length} registros · {campaign.memories.length} memórias{summarizing ? ' · resumindo...' : ''}</p>
+            </div>
+          </div>
+
+          {(persistenceError || cloudError || storageWarning) && (
+            <div className="space-y-2 border-b border-[#542c17]/70 p-3">
+              {persistenceError && (
+                <details className="border border-red-900/60 bg-red-950/30 px-3 py-2 text-xs text-red-100">
+                  <summary className="cursor-pointer font-semibold">Erro ao salvar ou carregar dados</summary>
+                  <p className="mt-1.5 break-words text-red-200">{persistenceError}</p>
+                </details>
+              )}
+              {cloudError && (
+                <details className="border border-amber-900/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-100">
+                  <summary className="cursor-pointer font-semibold">Diagnóstico da nuvem</summary>
+                  <p className="mt-1.5 break-words text-amber-200">{cloudError}</p>
+                </details>
+              )}
+              {storageWarning && (
+                <p className="border border-amber-900/50 bg-amber-950/25 px-3 py-2 text-xs text-amber-200">
+                  Armazenamento do navegador cheio; exporte seus mapas.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div ref={scrollRef} className="flex-1 space-y-3.5 overflow-y-auto p-4">
             {campaign.messages.map((message) => (
-              <article key={message.id} className={message.role === 'user' ? 'ml-auto max-w-[90%]' : message.role === 'system' ? 'mx-auto max-w-[95%]' : 'mr-auto max-w-[92%]'}>
+              <article key={message.id} className={message.role === 'user' ? 'ml-auto max-w-[90%]' : message.role === 'system' ? 'mx-auto max-w-[95%]' : 'mr-auto max-w-[94%]'}>
                 {message.role !== 'system' && (
-                  <p className={`mb-1 text-[10px] font-bold uppercase tracking-wider ${message.role === 'user' ? 'text-right text-[#b09884]' : 'text-accent-300'}`}>
+                  <p className={`mb-1 text-[10px] font-bold uppercase tracking-[0.16em] ${message.role === 'user' ? 'text-right text-[#b09884]' : 'text-accent-300'}`}>
                     {message.role === 'user' ? campaign.character.name : 'Narrador'}
                   </p>
                 )}
-                <div className={`rounded-xl px-3.5 py-3 text-sm leading-6 ${
+                <div className={`px-3.5 py-2.5 text-sm leading-6 ${
                   message.role === 'user'
-                    ? 'border border-accent-400/35 bg-accent-500/15 text-[#f7ebd9]'
+                    ? 'border border-accent-400/40 bg-accent-500/15 text-[#f7ebd9]'
                     : message.role === 'system'
                       ? 'border border-amber-900/45 bg-amber-950/20 text-center text-xs leading-5 text-amber-200/90'
-                      : 'border border-[#4d2916]/75 bg-[#0d0605]/80 text-[#eadbc7]'
+                      : 'border-l-2 border-[#7a4425] bg-[#140907]/85 text-[#eadbc7]'
                 }`}>
                   {message.content.split('\n').map((line, index) => <div key={index} className="whitespace-pre-line">{line || '\u00a0'}</div>)}
                 </div>
@@ -1037,12 +997,12 @@ export default function SoloPage() {
             {busy && <div className="flex items-center justify-center gap-2 py-3 text-xs text-[#b09884]"><Loader2 size={14} className="animate-spin text-accent-300" /> Tecendo o próximo turno...</div>}
           </div>
 
-          <footer className="border-t border-[#542c17]/65 p-3">
+          <footer className="border-t border-[#542c17]/70 p-3">
             {campaign.pendingRoll && (
-              <div className="mb-3 rounded-lg border border-accent-300/45 bg-accent-500/15 p-3">
+              <div className="mb-2.5 border border-accent-300/50 bg-accent-500/15 p-2.5">
                 <p className="text-xs text-accent-200">Teste solicitado: <b>{campaign.pendingRoll.reason}</b></p>
                 <button onClick={() => void rollWith(campaign.pendingRoll!)} disabled={isWorking} className="glass-btn-primary mt-2 w-full text-xs disabled:opacity-50">
-                  <Dice6 size={15} /> Rolar {campaign.pendingRoll.quantity}{campaign.pendingRoll.diceType}{campaign.pendingRoll.modifier ? ` ${campaign.pendingRoll.modifier > 0 ? '+' : ''}${campaign.pendingRoll.modifier}` : ''}
+                  <Dice6 size={14} /> Rolar {campaign.pendingRoll.quantity}{campaign.pendingRoll.diceType}{campaign.pendingRoll.modifier ? ` ${campaign.pendingRoll.modifier > 0 ? '+' : ''}${campaign.pendingRoll.modifier}` : ''}
                 </button>
               </div>
             )}
@@ -1057,33 +1017,30 @@ export default function SoloPage() {
                   }
                 }}
                 rows={2}
-                placeholder="O que seu personagem faz? Ex.: sigo pela trilha até as ruínas com a espada em punho..."
+                placeholder="O que seu personagem faz?"
                 className="input-field flex-1 resize-none px-3 py-2 text-sm"
                 aria-label="Ação do personagem"
               />
               <button onClick={sendMessage} disabled={isWorking || !input.trim()} className="glass-btn-primary self-end px-4 disabled:opacity-50" aria-label="Enviar ação">
-                {busy ? <Loader2 size={18} className="animate-spin" /> : <Play size={18} />}
+                {busy ? <Loader2 size={17} className="animate-spin" /> : <Play size={17} />}
               </button>
             </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              {!campaign.pendingRoll && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <select value={freeRoll.diceType} onChange={(event) => setFreeRoll((current) => ({ ...current, diceType: event.target.value as SoloDiceType }))} className="input-field w-20 px-2 py-1 text-[11px]" aria-label="Tipo de dado livre">
+            {!campaign.pendingRoll && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1">
+                  <select value={freeRoll.diceType} onChange={(event) => setFreeRoll((current) => ({ ...current, diceType: event.target.value as SoloDiceType }))} className="input-field w-20 px-1.5 py-1 text-[11px]" aria-label="Tipo de dado livre">
                     {FREE_DICE_TYPES.map((type) => <option key={type} value={type}>{type.toUpperCase()}</option>)}
                   </select>
-                  <input type="number" min={1} max={24} value={freeRoll.quantity} onChange={(event) => setFreeRoll((current) => ({ ...current, quantity: Math.min(24, Math.max(1, Number(event.target.value) || 1)) }))} className="input-field w-12 px-1 py-1 text-center text-[11px]" aria-label="Quantidade de dados" title="Quantidade" />
-                  <input type="number" min={-20} max={20} value={freeRoll.modifier} onChange={(event) => setFreeRoll((current) => ({ ...current, modifier: Math.min(20, Math.max(-20, Number(event.target.value) || 0)) }))} className="input-field w-14 px-1 py-1 text-center text-[11px]" aria-label="Modificador do dado" title="Modificador" />
-                  <button onClick={() => void rollWith(freeRoll)} disabled={isWorking} className="glass-btn px-2 py-1 text-[11px] disabled:opacity-50"><Dice6 size={12} /> Rolar {freeRoll.quantity}{freeRoll.diceType}</button>
+                  <input type="number" min={1} max={24} value={freeRoll.quantity} onChange={(event) => setFreeRoll((current) => ({ ...current, quantity: Math.min(24, Math.max(1, Number(event.target.value) || 1)) }))} className="input-field w-11 px-1 py-1 text-center text-[11px]" aria-label="Quantidade de dados" title="Quantidade" />
+                  <input type="number" min={-20} max={20} value={freeRoll.modifier} onChange={(event) => setFreeRoll((current) => ({ ...current, modifier: Math.min(20, Math.max(-20, Number(event.target.value) || 0)) }))} className="input-field w-11 px-1 py-1 text-center text-[11px]" aria-label="Modificador do dado" title="Modificador" />
+                  <button onClick={() => void rollWith(freeRoll)} disabled={isWorking} className="glass-btn px-2 py-1 text-[11px] disabled:opacity-50"><Dice6 size={12} /> Rolar</button>
                 </div>
-              )}
-              {!campaign.pendingRoll && (
-                <div className="flex min-w-0 items-center gap-1">
-                  <input value={formula} onChange={(event) => setFormula(event.target.value)} className="input-field w-36 px-2 py-1 font-mono text-[11px]" aria-label="Fórmula de dados" placeholder="2d6+1d4+3" />
+                <div className="flex items-center gap-1">
+                  <input value={formula} onChange={(event) => setFormula(event.target.value)} className="input-field w-24 px-2 py-1 font-mono text-[11px]" aria-label="Fórmula de dados" placeholder="2d6+3" />
                   <button onClick={() => void rollFormula()} disabled={isWorking || !formula.trim()} className="glass-btn px-2 py-1 text-[11px] disabled:opacity-50">Fórmula</button>
                 </div>
-              )}
-              <span className="hidden text-[10px] text-[#8c6b53] 2xl:inline">Enter envia · Shift + Enter quebra linha</span>
-            </div>
+              </div>
+            )}
           </footer>
         </section>
       </main>

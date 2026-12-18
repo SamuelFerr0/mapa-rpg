@@ -132,18 +132,35 @@ function makeTexture(material: string, color: string) {
     }
   }
 
-  for (let index = 0; index < 500; index++) {
+  for (let index = 0; index < 850; index++) {
     const shade = random() > 0.5 ? 255 : 0;
-    context.fillStyle = `rgba(${shade},${shade},${shade},${random() * 0.055})`;
-    const size = ['stone', 'dirt', 'sand', 'plaster'].includes(material) ? 1 + random() * 3 : 1;
+    context.fillStyle = `rgba(${shade},${shade},${shade},${random() * 0.08})`;
+    const size = ['stone', 'dirt', 'sand', 'plaster'].includes(material) ? 1.5 + random() * 3.5 : 1.2;
     context.fillRect(random() * 128, random() * 128, size, size);
+  }
+
+  if (material === 'stone' || material === 'brick') {
+    for (let crack = 0; crack < 6; crack++) {
+      context.strokeStyle = 'rgba(10,12,10,0.32)';
+      context.lineWidth = 1;
+      context.beginPath();
+      let cx = random() * 128;
+      let cy = random() * 128;
+      context.moveTo(cx, cy);
+      for (let step = 0; step < 4; step++) {
+        cx += (random() - 0.5) * 28;
+        cy += (random() - 0.5) * 28;
+        context.lineTo(cx, cy);
+      }
+      context.stroke();
+    }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(2, 2);
+  texture.repeat.set(3, 3);
   texture.anisotropy = 4;
   return texture;
 }
@@ -169,7 +186,7 @@ function sharedMaterial(materialName: string, color: string, roughness?: number)
   const material = new THREE.MeshStandardMaterial({
     map: texture,
     bumpMap: translucent ? undefined : texture,
-    bumpScale: translucent ? 0 : 0.025,
+    bumpScale: translucent ? 0 : 0.06,
     roughness: finalRoughness,
     metalness: materialName === 'metal' ? 0.55 : materialName === 'water' ? 0.12 : 0.03,
     transparent: translucent,

@@ -48,22 +48,22 @@
 
 @layer components {
   .glass-panel {
-    @apply bg-[#140a07]/90 backdrop-blur-md border border-[#61341b]/65 rounded-xl;
-    box-shadow: inset 0 1px 0 rgba(245, 194, 118, 0.1), 0 18px 40px rgba(0, 0, 0, 0.65);
+    @apply bg-[#120806]/90 backdrop-blur-md border border-[#6e3d21]/75 rounded-sm;
+    box-shadow: inset 0 0 0 1px rgba(245, 194, 118, 0.08), inset 0 1px 0 rgba(245, 194, 118, 0.16), 0 16px 36px rgba(0, 0, 0, 0.72);
   }
 
   .glass-btn {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-200
-           bg-[#1c0e09]/90 border border-[#592f19]/75 text-[#e6d5c1] hover:bg-[#2a150d] hover:border-accent-300/60 hover:text-[#fff5e6]
-           focus:outline-none focus:ring-2 focus:ring-accent-400/35 active:scale-[0.97];
+    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-sm text-xs font-semibold tracking-wide transition-all duration-150
+           bg-[#1c0e09]/95 border border-[#66361c]/80 text-[#e8d7c3] hover:bg-[#2c160d] hover:border-accent-300/75 hover:text-[#fff6e8]
+           focus:outline-none focus:ring-1 focus:ring-accent-400/50 active:scale-[0.98];
   }
 
   .glass-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold tracking-wide transition-all duration-200
-           bg-gradient-to-b from-[#a83e14] to-[#631d08] border border-[#e39649]/65 text-[#fdebd0]
-           hover:from-[#c24918] hover:to-[#78240b] hover:border-[#f5c276] hover:text-white
-           focus:outline-none focus:ring-2 focus:ring-accent-300/40 active:scale-[0.97];
-    box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.28), 0 0 18px rgba(212, 90, 30, 0.26);
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 rounded-sm text-xs font-bold uppercase tracking-wider transition-all duration-150
+           bg-gradient-to-b from-[#ad4014] to-[#631c07] border border-[#e39649]/75 text-[#fdebd0]
+           hover:from-[#c94c19] hover:to-[#7a230a] hover:border-[#f5c276] hover:text-white
+           focus:outline-none focus:ring-1 focus:ring-accent-300/60 active:scale-[0.98];
+    box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.32), 0 0 16px rgba(212, 90, 30, 0.28);
   }
 
   .glass-btn-danger {

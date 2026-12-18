@@ -23,7 +23,7 @@ module.exports = {
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
-        serif: ['Georgia', 'serif'],
+        serif: ['Cinzel', 'Georgia', 'serif'],
       },
       animation: {
         'fade-in': 'fadeIn 0.4s ease-out forwards',
