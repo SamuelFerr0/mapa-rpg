@@ -107,6 +107,33 @@ function validColor(value: unknown) {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : undefined;
 }
 
+/**
+ * Em Three.js (linear workflow), cores sRGB abaixo de ~#4a4a4a multiplicadas por texturas PBR
+ * viram preto absoluto (~0.004 linear). Eleva suavemente cores excessivamente escuras de pisos/paredes
+ * preservando o matiz para manter ladrilhos, tábuas e pedras sempre legíveis no diorama.
+ */
+function readableSurfaceColor(value: unknown, minLuma = 92): string | undefined {
+  const hex = validColor(value);
+  if (!hex) return undefined;
+  let r = parseInt(hex.slice(1, 3), 16);
+  let g = parseInt(hex.slice(3, 5), 16);
+  let b = parseInt(hex.slice(5, 7), 16);
+  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (luma >= minLuma) return hex;
+  if (luma < 6) {
+    r = minLuma;
+    g = minLuma;
+    b = Math.min(255, minLuma + 8);
+  } else {
+    const boost = minLuma / luma;
+    const lift = Math.max(0, minLuma - luma) * 0.35;
+    r = Math.min(235, Math.round(r * boost * 0.7 + r + lift));
+    g = Math.min(235, Math.round(g * boost * 0.7 + g + lift));
+    b = Math.min(235, Math.round(b * boost * 0.7 + b + lift));
+  }
+  return `#${[r, g, b].map((c) => Math.max(0, Math.min(255, c)).toString(16).padStart(2, '0')).join('')}`;
+}
+
 function validMaterial(value: unknown) {
   const material = token(value);
   return material && MATERIALS.has(material) ? material : undefined;
@@ -174,7 +201,9 @@ function normalizeObject(raw: unknown, createId: () => string, knownAssetIds: Re
   const requestedScale = isRecord(raw.scale) ? raw.scale : {};
   const variant = validVariant(raw.variant);
   const material = validMaterial(raw.material);
-  const color = validColor(raw.color);
+  const color = (kind === 'floor' || kind === 'wall')
+    ? readableSurfaceColor(raw.color, 92)
+    : readableSurfaceColor(raw.color, 58);
   const assetName = text(raw.assetName, 80);
 
   return {
@@ -258,8 +287,8 @@ function normalizeRoom(raw: unknown): NormalizedRoom | null {
     height,
     floorMaterial: validMaterial(raw.floorMaterial),
     wallMaterial: validMaterial(raw.wallMaterial),
-    floorColor: validColor(raw.floorColor),
-    wallColor: validColor(raw.wallColor),
+    floorColor: readableSurfaceColor(raw.floorColor, 96),
+    wallColor: readableSurfaceColor(raw.wallColor, 104),
     openings,
   };
 }
@@ -823,6 +852,33 @@ export function buildGeneratedScene(
       const object = normalizeObject(raw, createId, knownAssetIds);
       if (object) objects.push(object);
     });
+  }
+
+  // Garante que cada sala fechada tenha ao menos 1 ponto de luz interna para nunca ficar escura
+  for (const room of resolvedRooms) {
+    const hasLightInRoom = objects.some(
+      (obj) =>
+        obj.kind === 'light' &&
+        Math.abs(obj.position.x - room.x) <= room.width / 2 &&
+        Math.abs(obj.position.z - room.z) <= room.depth / 2,
+    );
+    if (!hasLightInRoom && objects.length < MAX_SCENE_OBJECTS) {
+      const modernRoom = room.floorMaterial === 'tile' || room.floorMaterial === 'metal' || room.wallMaterial === 'metal';
+      objects.push({
+        id: createId(),
+        kind: 'light',
+        variant: modernRoom ? 'lamp' : 'lantern',
+        material: 'metal',
+        color: modernRoom ? '#c4e4ff' : '#ffc987',
+        position: {
+          x: Number((room.x - room.width * 0.28).toFixed(2)),
+          y: 0,
+          z: Number((room.z - room.depth * 0.28).toFixed(2)),
+        },
+        rotationY: 0,
+        scale: { x: 1, y: 1, z: 1 },
+      });
+    }
   }
 
   return finishScene(objects, normalizeEnvironment(parsed.environment), resolvedRooms);
