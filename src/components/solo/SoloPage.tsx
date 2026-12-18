@@ -30,7 +30,7 @@ import DiceTray3D from '@/components/game/DiceTray3D';
 import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
 import { rollDice, rollExpression, type RollResult } from '@/lib/dice';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
-import { buildProceduralFallback, generateMapScene } from '@/lib/map-generation';
+import { buildProceduralFallback, extendMapFromDoor, generateMapScene } from '@/lib/map-generation';
 import { aiClient, BROWSER_MODELS, supportsBrowserAI } from '@/lib/ai-client';
 import type { AIProvider, AIRoute } from '@/lib/ai-client';
 import { findSemanticMessages, indexCampaignMessage } from '@/lib/campaign-memory';
@@ -60,7 +60,7 @@ import {
   type RpgSettingId,
 } from '@/lib/rpg-system';
 import type { SoloCampaign, SoloCharacter, SoloDiceType, SoloMap, SoloRollRequest } from '@/lib/solo-engine';
-import type { Character } from '@/types';
+import type { Character, SceneObject } from '@/types';
 
 function errorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
@@ -559,7 +559,7 @@ export default function SoloPage() {
     }));
   };
 
-  const movePlayer = (x: number, z: number) => {
+  const movePlayer = useCallback((x: number, z: number) => {
     if (x !== 0 || z !== 0) setPlayerRotation(Math.atan2(x, z));
     commit((current) => ({
       ...current,
@@ -569,7 +569,74 @@ export default function SoloPage() {
         z: Math.min(50, Math.max(-50, current.playerPosition.z + z)),
       },
     }));
-  };
+  }, [commit]);
+
+  const movePlayerTo = useCallback((target: { x: number; z: number }) => {
+    const currentPos = campaignRef.current.playerPosition;
+    const dx = target.x - currentPos.x;
+    const dz = target.z - currentPos.z;
+    if (Math.abs(dx) > 0.05 || Math.abs(dz) > 0.05) {
+      setPlayerRotation(Math.atan2(dx, dz));
+    }
+    commit((current) => ({
+      ...current,
+      playerPosition: {
+        x: Math.min(30, Math.max(-30, Number(target.x.toFixed(2)))),
+        y: current.playerPosition.y,
+        z: Math.min(30, Math.max(-30, Number(target.z.toFixed(2)))),
+      },
+    }));
+  }, [commit]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
+      if (event.key === 'ArrowUp') { event.preventDefault(); movePlayer(0, -1); }
+      if (event.key === 'ArrowDown') { event.preventDefault(); movePlayer(0, 1); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); movePlayer(-1, 0); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); movePlayer(1, 0); }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [movePlayer]);
+
+  const exploreDoor = useCallback(async (door: SceneObject) => {
+    const current = campaignRef.current;
+    if (!current.map || isWorking) return;
+    setGeneratingMap(true);
+    try {
+      const latestMaster = [...current.messages].reverse().find((item) => item.role === 'master');
+      const context = [current.map.description, latestMaster?.content, current.summary].filter(Boolean).join('\n\n');
+      const extended = await extendMapFromDoor(current.map.objects, door, current.playerPosition, context);
+      const updatedMap: SoloMap = {
+        ...current.map,
+        objects: extended.objects,
+        updatedAt: new Date().toISOString(),
+      };
+      setPlayerRotation(Math.atan2(
+        extended.nextPlayerPosition.x - current.playerPosition.x,
+        extended.nextPlayerPosition.z - current.playerPosition.z,
+      ));
+      commit((latest) => ({
+        ...latest,
+        map: updatedMap,
+        playerPosition: extended.nextPlayerPosition,
+        messages: [
+          ...latest.messages,
+          createSoloMessage('system', `🚪 Você abriu a porta e o mapa se estendeu para uma nova área (${extended.objects.length} objetos).`),
+        ],
+      }));
+      void persistGeneratedMap(updatedMap);
+      const base = campaignRef.current;
+      const action = 'Abro a porta e avanço para explorar o próximo cômodo.';
+      const userMessage = createSoloMessage('user', action);
+      commit((latest) => ({ ...latest, messages: [...latest.messages, userMessage] }));
+      await runMasterTurn(action, base);
+    } finally {
+      setGeneratingMap(false);
+    }
+  }, [commit, isWorking, persistGeneratedMap, runMasterTurn]);
 
   const playerCharacter = useMemo<Character>(() => ({
     id: `solo-${campaign.id}`,
@@ -721,6 +788,8 @@ export default function SoloPage() {
               objects={campaign.map.objects}
               environment={campaign.map.environment}
               quality="medium"
+              onFloorClick={movePlayerTo}
+              onDoorClick={(door) => void exploreDoor(door)}
               embedded
             />
           ) : (

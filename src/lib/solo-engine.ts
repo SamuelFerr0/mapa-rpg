@@ -126,6 +126,7 @@ Regras:
 - Não crie um mapa novo a cada mensagem. Só mude quando a ficção mudar de lugar.
 - health é a vida total atual depois da ação, nunca o dano. Não altere vida ou inventário sem justificativa na narrativa.
 - Só peça roll para ações com consequência incerta. Aceita qualquer dN entre d2 e d1000. Não determine o resultado antes de receber a rolagem. Use roll=null se não houver teste.
+- RITMO E REALISMO: Não force combates nem crie monstros/feras de repente sem construção prévia. Uma falha (inclusive tirar 1 em Percepção ou Investigação) gera consequências realistas e graduais — perder um detalhe, fazer barulho, ativar um alarme, escorregar, quebrar uma ferramenta ou interpretar mal uma sombra — em vez de jogar uma criatura na cara do jogador. Priorize investigação, atmosfera, exploração e diálogos.
 - Use playerPosition=null na maioria dos turnos. Só informe uma posição se houver movimento ficcional claro.
 - Não inclua comentários fora do JSON.`;
 

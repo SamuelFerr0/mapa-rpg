@@ -234,16 +234,96 @@ function CharacterMesh({ char }: { char: Character }) {
   return <CharacterAvatar character={char} />;
 }
 
+function PbrFloor({ object }: { object: SceneObject }) {
+  const [diff, normal, rough] = useLoader(THREE.TextureLoader, [
+    `${MATERIALS}/old_wooden_floor_03/old_wooden_floor_03_diff_1k.jpg`,
+    `${MATERIALS}/old_wooden_floor_03/old_wooden_floor_03_nor_gl_1k.jpg`,
+    `${MATERIALS}/old_wooden_floor_03/old_wooden_floor_03_rough_1k.jpg`,
+  ]);
+  const width = Math.max(0.1, object.dimensions?.x ?? 4);
+  const depth = Math.max(0.1, object.dimensions?.z ?? 4);
+  const maps = useMemo(() => {
+    const rx = Math.max(1, Math.round(width / 4));
+    const rz = Math.max(1, Math.round(depth / 4));
+    const d = diff.clone();
+    const n = normal.clone();
+    const r = rough.clone();
+    [d, n, r].forEach((tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(rx, rz);
+      tex.needsUpdate = true;
+    });
+    d.colorSpace = THREE.SRGBColorSpace;
+    return { d, n, r };
+  }, [diff, normal, rough, width, depth]);
+
+  return (
+    <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[width, depth]} />
+      <meshStandardMaterial color={object.color || '#a68d72'} map={maps.d} normalMap={maps.n} roughnessMap={maps.r} roughness={0.86} />
+    </mesh>
+  );
+}
+
+function PbrWall({ object }: { object: SceneObject }) {
+  const [diff, normal, rough] = useLoader(THREE.TextureLoader, [
+    `${MATERIALS}/beige_wall_001/beige_wall_001_diff_1k.jpg`,
+    `${MATERIALS}/beige_wall_001/beige_wall_001_nor_gl_1k.jpg`,
+    `${MATERIALS}/beige_wall_001/beige_wall_001_rough_1k.jpg`,
+  ]);
+  const width = Math.max(0.1, object.dimensions?.x ?? 3);
+  const height = Math.max(0.1, object.dimensions?.y ?? 3);
+  const depth = Math.max(0.05, object.dimensions?.z ?? 0.24);
+  const maps = useMemo(() => {
+    const rx = Math.max(1, Math.round(width / 3));
+    const d = diff.clone();
+    const n = normal.clone();
+    const r = rough.clone();
+    [d, n, r].forEach((tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(rx, 1);
+      tex.needsUpdate = true;
+    });
+    d.colorSpace = THREE.SRGBColorSpace;
+    return { d, n, r };
+  }, [diff, normal, rough, width]);
+
+  return (
+    <group>
+      <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width, height, depth]} />
+        <meshStandardMaterial color={object.color || '#9c9082'} map={maps.d} normalMap={maps.n} roughnessMap={maps.r} roughness={0.94} />
+      </mesh>
+      <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width + 0.02, 0.2, depth + 0.06]} />
+        <meshStandardMaterial color="#30231b" roughness={0.88} />
+      </mesh>
+      {height >= 1.8 && (
+        <mesh position={[0, height - 0.07, 0]} castShadow>
+          <boxGeometry args={[width + 0.02, 0.14, depth + 0.07]} />
+          <meshStandardMaterial color="#30231b" roughness={0.88} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
 function SceneObjectMesh({
   object,
   isSelected = false,
   onClick,
+  onDoorClick,
+  onFloorClick,
   registerMesh,
   lightEnabled = true,
 }: {
   object: SceneObject;
   isSelected?: boolean;
   onClick?: (id: string | null) => void;
+  onDoorClick?: (door: SceneObject) => void;
+  onFloorClick?: (position: { x: number; z: number }) => void;
   registerMesh?: (id: string, mesh: THREE.Object3D) => void;
   lightEnabled?: boolean;
 }) {
@@ -258,7 +338,18 @@ function SceneObjectMesh({
     };
   }, [object.id, registerMesh]);
 
-  const handleClick = () => {
+  const handleClick = (event: any) => {
+    if (event.delta > 6) return;
+    if ((object.kind === 'door' || object.kind === 'door_module') && onDoorClick) {
+      event.stopPropagation();
+      onDoorClick(object);
+      return;
+    }
+    if ((object.kind === 'floor' || object.kind === 'floor_module') && onFloorClick) {
+      event.stopPropagation();
+      onFloorClick({ x: event.point.x, z: event.point.z });
+      return;
+    }
     onClick?.(object.id);
   };
 
@@ -280,7 +371,9 @@ function SceneObjectMesh({
   let piece: React.ReactNode = null;
   switch (object.kind) {
     case 'wall':
-      piece = <ProceduralWall object={object} />;
+      piece = (object.material === 'plaster' || object.material === 'stone' || !object.material)
+        ? <Suspense fallback={<ProceduralWall object={object} />}><PbrWall object={object} /></Suspense>
+        : <ProceduralWall object={object} />;
       break;
     case 'door':
       piece = (
@@ -296,7 +389,7 @@ function SceneObjectMesh({
           {[0.55, 1.65].map((by) => (
             <mesh key={by} position={[0, by, 0]} castShadow><boxGeometry args={[1.04, 0.08, 0.15]} /><meshStandardMaterial color="#2e3238" metalness={0.55} roughness={0.45} /></mesh>
           ))}
-          <mesh position={[0.35, 1.05, 0.08]} castShadow><torusGeometry args={[0.06, 0.015, 8, 16]} /><meshStandardMaterial color="#a68452" metalness={0.65} roughness={0.35} /></mesh>
+          <mesh position={[0.35, 1.05, 0.08]} castShadow><torusGeometry args={[0.06, 0.015, 8, 16]} /><meshStandardMaterial color={onDoorClick ? '#f5c276' : '#a68452'} emissive={onDoorClick ? '#d45a1e' : '#000000'} emissiveIntensity={onDoorClick ? 0.6 : 0} metalness={0.65} roughness={0.35} /></mesh>
         </group>
       );
       break;
@@ -314,7 +407,9 @@ function SceneObjectMesh({
       );
       break;
     case 'floor':
-      piece = <ProceduralFloor object={object} />;
+      piece = (object.material === 'wood' || !object.material)
+        ? <Suspense fallback={<ProceduralFloor object={object} />}><PbrFloor object={object} /></Suspense>
+        : <ProceduralFloor object={object} />;
       break;
     case 'ceiling':
       piece = <mesh position={[0, 3.97, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4, 4]} /><meshStandardMaterial color="#dcd7ca" roughness={0.9} /></mesh>;
@@ -352,10 +447,29 @@ function SceneObjectMesh({
       piece = <mesh position={[0, 3.98, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[6, 6]} /><meshStandardMaterial color="#dcd7ca" roughness={0.9} /></mesh>;
       break;
     case 'furniture':
-      piece = <ProceduralFurniture object={object} />;
+      if (object.variant === 'table') {
+        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="WoodenTable_01" position={[0, 0, 0]} scale={1.25} /></Suspense>;
+      } else if (object.variant === 'chair') {
+        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="ArmChair_01" position={[0, 0, 0]} scale={1.2} /></Suspense>;
+      } else if (object.variant === 'cabinet') {
+        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="GothicCabinet_01" position={[0, 0, 0]} scale={1.15} /></Suspense>;
+      } else {
+        piece = <ProceduralFurniture object={object} />;
+      }
       break;
     case 'light':
-      piece = <ProceduralLight object={object} enabled={lightEnabled} />;
+      if (object.variant === 'lantern') {
+        piece = (
+          <Suspense fallback={<ProceduralLight object={object} enabled={lightEnabled} />}>
+            <group>
+              <PolyHavenModel asset="Lantern_01" position={[0, 0.02, 0]} scale={2.1} />
+              {lightEnabled && <pointLight position={[0, 0.6, 0]} color={object.color || '#ffbd72'} intensity={20} distance={11} decay={2} />}
+            </group>
+          </Suspense>
+        );
+      } else {
+        piece = <ProceduralLight object={object} enabled={lightEnabled} />;
+      }
       break;
     case 'vegetation':
       piece = <ProceduralVegetation object={object} />;
@@ -440,6 +554,8 @@ export function GameScene({
   selectedObjectId = null,
   onObjectSelect,
   onObjectMove,
+  onFloorClick,
+  onDoorClick,
   embedded = false,
   environment,
 }: {
@@ -450,6 +566,8 @@ export function GameScene({
   selectedObjectId?: string | null;
   onObjectSelect?: (id: string | null) => void;
   onObjectMove?: (id: string, position: { x: number; y: number; z: number }) => void;
+  onFloorClick?: (position: { x: number; z: number }) => void;
+  onDoorClick?: (door: SceneObject) => void;
   embedded?: boolean;
   environment?: SceneEnvironment;
 }) {
@@ -552,7 +670,16 @@ export function GameScene({
         ) : (!embedded || objects.length === 0) ? (
           <gridHelper args={[64, 64, 40, 40]} />
         ) : (
-          <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <mesh
+            position={[0, -0.02, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            receiveShadow
+            onClick={(event) => {
+              if (event.delta > 6 || !onFloorClick) return;
+              event.stopPropagation();
+              onFloorClick({ x: event.point.x, z: event.point.z });
+            }}
+          >
             <planeGeometry args={[130, 130]} />
             <meshStandardMaterial color="#090707" roughness={0.98} />
           </mesh>
@@ -563,6 +690,8 @@ export function GameScene({
             object={object}
             isSelected={selectedObjectId === object.id}
             onClick={onObjectSelect}
+            onDoorClick={onDoorClick}
+            onFloorClick={onFloorClick}
             registerMesh={registerMesh}
             lightEnabled={enabledLightIds.has(object.id)}
           />

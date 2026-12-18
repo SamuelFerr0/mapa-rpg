@@ -143,3 +143,63 @@ export async function generateMapObjects(description: string): Promise<SceneObje
   const scene = await generateMapScene(description);
   return scene.objects;
 }
+
+/**
+ * Estende um mapa existente criando um novo cômodo conectado além de uma porta clicada.
+ */
+export async function extendMapFromDoor(
+  existingObjects: SceneObject[],
+  door: SceneObject,
+  playerPosition: { x: number; y: number; z: number },
+  contextDescription: string,
+): Promise<{ objects: SceneObject[]; nextPlayerPosition: { x: number; y: number; z: number } }> {
+  const alongX = Math.abs(Math.sin(door.rotationY)) > 0.5;
+  const dirX = alongX ? (door.position.x >= playerPosition.x ? 1 : -1) : 0;
+  const dirZ = alongX ? 0 : (door.position.z >= playerPosition.z ? 1 : -1);
+  const roomSize = 12;
+  const centerX = Math.max(-22, Math.min(22, Math.round(door.position.x + dirX * (roomSize / 2))));
+  const centerZ = Math.max(-22, Math.min(22, Math.round(door.position.z + dirZ * (roomSize / 2))));
+  const entrySide = alongX ? (dirX > 0 ? 'west' : 'east') : (dirZ > 0 ? 'north' : 'south');
+
+  let addition: SceneObject[] = [];
+  try {
+    const response = await aiClient.narrate(
+      `Crie APENAS um novo cômodo conectado além da porta em (${door.position.x.toFixed(1)}, ${door.position.z.toFixed(1)}). ` +
+      `Use 1 sala em "rooms" centrada em x=${centerX}, z=${centerZ}, width=${roomSize}, depth=${roomSize}, com uma abertura type "opening" no lado "${entrySide}" para conectar à porta existente, e 6 a 14 objetos temáticos dentro dessa área (x entre ${centerX - 5} e ${centerX + 5}, z entre ${centerZ - 5} e ${centerZ + 5}, position.y=0).\n\nContexto:\n${contextDescription.slice(0, 1500)}`,
+      undefined,
+      MAP_SYSTEM_PROMPT,
+      true,
+      'map',
+    );
+    addition = buildGeneratedScene(response, REAL_ASSET_IDS, createLocalId).objects;
+  } catch {
+    const fallback = createProceduralFallback(contextDescription);
+    addition = fallback.objects
+      .filter((item) => item.kind !== 'door')
+      .slice(0, 14)
+      .map((item) => ({
+        ...item,
+        id: createLocalId(),
+        position: {
+          x: Math.max(-30, Math.min(30, item.position.x * 0.5 + centerX)),
+          y: item.position.y,
+          z: Math.max(-30, Math.min(30, item.position.z * 0.5 + centerZ)),
+        },
+      }));
+  }
+
+  // Remove paredes da nova sala que fechariam a passagem exatamente na porta clicada.
+  const filtered = addition.filter((item) => {
+    if (item.kind !== 'wall' && item.kind !== 'door') return true;
+    const distSq = (item.position.x - door.position.x) ** 2 + (item.position.z - door.position.z) ** 2;
+    return distSq > 1.2;
+  });
+
+  const merged = [...existingObjects, ...filtered].slice(0, MAX_SCENE_OBJECTS);
+  const nextPlayerPosition = {
+    x: Math.max(-30, Math.min(30, door.position.x + dirX * 2.2)),
+    y: 0,
+    z: Math.max(-30, Math.min(30, door.position.z + dirZ * 2.2)),
+  };
+  return { objects: merged, nextPlayerPosition };
+}
