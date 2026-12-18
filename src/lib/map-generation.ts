@@ -9,6 +9,8 @@ import {
 } from '@/lib/scene-builder';
 import type { SceneEnvironment } from '@/lib/scene-builder';
 import { buildArchitecturalScene, classifySceneArchetype } from '@/lib/architectural-blueprints';
+import { AIClient } from '@/lib/ai-client';
+import { validateAndRepairScene } from '@/lib/spatial-validator';
 import { ASSET_CATEGORIES, POLYHAVEN_MODELS } from '@/lib/asset-library';
 
 export type { SceneEnvironment } from '@/lib/scene-builder';
@@ -146,8 +148,24 @@ export function buildProceduralFallback(description: string, variation = 0): { o
 export async function generateMapScene(description: string, variation = 0): Promise<{ objects: SceneObject[]; environment: SceneEnvironment }> {
   const trimmedDescription = description.trim();
   if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
-  // Usa o motor arquitetônico determinístico: layout 100% organizado, fiel à época (moderno vs. medieval)
-  // e instantâneo, poupando 100% da cota por minuto de tokens das IAs gratuitas para a narrativa!
+
+  try {
+    const aiResponse = await new AIClient().narrate(
+      `Gere o mapa 3D fiel ao contexto da campanha e narração abaixo:\n${trimmedDescription}`,
+      undefined,
+      MAP_SYSTEM_PROMPT,
+      true,
+      'map',
+    );
+    const built = buildGeneratedScene(aiResponse, REAL_ASSET_IDS, createLocalId);
+    if (built.objects.length > 0) {
+      const validated = validateAndRepairScene(built.objects);
+      return { objects: validated.objects, environment: built.environment };
+    }
+  } catch {
+    // Fallback determinístico caso a IA falhe ou esteja offline
+  }
+
   return buildArchitecturalScene(trimmedDescription, createLocalId, variation);
 }
 

@@ -99,7 +99,6 @@ import {
   findClassDef,
   RPG_CLASSES,
   RPG_SETTINGS,
-  RPG_SKILLS,
   SKILL_TRAINING_STEPS,
   type AttributeKey,
   type RpgSettingId,
@@ -1894,6 +1893,8 @@ export default function SoloPage() {
                       <button onClick={() => updateCharacter({ health: Math.max(0, campaign.character.health - 1) })} className="glass-btn p-1" aria-label="Diminuir vida"><Minus size={11} /></button>
                       <div className="h-2 flex-1 overflow-hidden bg-red-950"><div className="h-full bg-red-500" style={{ width: `${(campaign.character.health / Math.max(1, campaign.character.maxHealth)) * 100}%` }} /></div>
                       <button onClick={() => updateCharacter({ health: Math.min(campaign.character.maxHealth, campaign.character.health + 1) })} className="glass-btn p-1" aria-label="Aumentar vida"><Plus size={11} /></button>
+                      <button onClick={() => updateCharacter({ health: Math.max(0, campaign.character.health - 5) })} className="glass-btn px-1.5 py-0.5 text-[10px]" title="Dano narrativo">-5</button>
+                      <button onClick={() => updateCharacter({ health: Math.min(campaign.character.maxHealth, campaign.character.health + 8) })} className="glass-btn px-1.5 py-0.5 text-[10px] text-emerald-300" title="Cura narrativa sem kit">+8</button>
                       <span className="w-12 text-right text-[11px]">{campaign.character.health}/{campaign.character.maxHealth} PV</span>
                     </div>
                     {sheetFields.showEnergy && (
@@ -1946,7 +1947,7 @@ export default function SoloPage() {
 
               {sheetTab === 'skills' && (
                 <div className="grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3">
-                  {RPG_SKILLS.map((skill) => {
+                  {sheetFields.skills.map((skill) => {
                     const bonus = skills[skill.id] ?? 0;
                     const attrVal = campaign.character.attributes[skill.attribute] ?? 0;
                     const totalMod = bonus + attrVal;
