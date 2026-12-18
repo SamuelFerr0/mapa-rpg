@@ -101,7 +101,7 @@ REGRAS DE FIDELIDADE (OBRIGATÓRIO):
 2. NUNCA invente objetos que contradigam o pedido e NUNCA deixe elementos importantes descritos pelo usuário de fora.
 
 TAMANHO, ALINHAMENTO E GRUPOS:
-- Área jogável: x e z entre -22 e 22 (até 44m x 44m). Salas podem ter width/depth até 36.
+- Área jogável: x e z entre -30 e 30 (até 60m x 60m). Salas podem ter width/depth até 50.
 - SEMPRE use "position.y": 0 (todos os objetos têm origem no chão; velas colocadas sobre uma mesa, altar ou balcão são apoiadas automaticamente no tampo).
 - Mantenha livre um raio de 1m ao redor de x=0,z=3 (onde o jogador nasce) e deixe corredores de circulação.
 - Para preencher áreas grandes sem gastar muitos objetos no JSON, você pode usar "count" (2 a 40) em qualquer item de objects:
@@ -130,7 +130,7 @@ export async function generateMapScene(description: string): Promise<{ objects: 
   const trimmedDescription = description.trim();
   if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
   const response = await aiClient.narrate(
-    `Crie um diorama 3D amplo e fiel a esta descrição. Construa apenas o que faz sentido com o pedido, com x/z entre -22 e 22 e position.y=0.\n\nDescrição da cena:\n${trimmedDescription.slice(0, 4000)}`,
+    `Crie um diorama 3D amplo, realista e fiel a esta descrição. Construa apenas o que faz sentido com o pedido, com x/z entre -30 e 30 e position.y=0.\n\nDescrição da cena:\n${trimmedDescription.slice(0, 4000)}`,
     undefined,
     MAP_SYSTEM_PROMPT,
     true,

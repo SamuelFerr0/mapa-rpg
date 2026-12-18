@@ -39,7 +39,7 @@ describe('scene-builder', () => {
   });
 
   it('respeita o orçamento máximo da cena', () => {
-    const response = JSON.stringify({ objects: Array.from({ length: 320 }, () => ({ kind: 'furniture', variant: 'crate', position: { x: 8, z: 8 } })) });
+    const response = JSON.stringify({ objects: Array.from({ length: 380 }, () => ({ kind: 'furniture', variant: 'crate', position: { x: 8, z: 8 } })) });
     const scene = buildGeneratedScene(response, assets, id);
     expect(scene.objects).toHaveLength(MAX_SCENE_OBJECTS);
   });

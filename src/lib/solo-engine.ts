@@ -1,5 +1,6 @@
 import { createLocalId } from '@/lib/localWorkspace';
 import type { SceneEnvironment } from '@/lib/map-generation';
+import { buildSkillsMap, RPG_SETTINGS, type RpgSettingId } from '@/lib/rpg-system';
 import type { SceneObject } from '@/types';
 
 export type SoloMessageRole = 'user' | 'master' | 'system';
@@ -15,8 +16,16 @@ export interface SoloMessage {
 export interface SoloCharacter {
   name: string;
   archetype: string;
+  origin?: string;
+  level?: number;
+  rpgSetting?: RpgSettingId;
   health: number;
   maxHealth: number;
+  energy?: number;
+  maxEnergy?: number;
+  sanity?: number;
+  maxSanity?: number;
+  armorClass?: number;
   inventory: string[];
   attributes: {
     forca: number;
@@ -25,6 +34,7 @@ export interface SoloCharacter {
     presenca: number;
     vigor: number;
   };
+  skills?: Record<string, number>;
 }
 
 export interface SoloMap {
@@ -150,12 +160,21 @@ export function createSoloCampaign(title = 'Campanha solo'): SoloCampaign {
     chapters: [],
     rolls: [],
     character: {
-      name: 'Investigador',
-      archetype: 'Investigador',
-      health: 10,
-      maxHealth: 10,
-      inventory: ['Lanterna', 'Caderno de anotações'],
-      attributes: { forca: 1, agilidade: 2, intelecto: 3, presenca: 2, vigor: 2 },
+      name: 'Andarilho',
+      archetype: 'Guerreiro',
+      origin: 'Veterano de Fronteira',
+      level: 1,
+      rpgSetting: 'dark_fantasy',
+      health: 18,
+      maxHealth: 18,
+      energy: 8,
+      maxEnergy: 8,
+      sanity: 12,
+      maxSanity: 12,
+      armorClass: 15,
+      inventory: ['Espada Longa', 'Escudo de Aço', 'Cantil'],
+      attributes: { forca: 4, agilidade: 2, intelecto: 1, presenca: 2, vigor: 3 },
+      skills: buildSkillsMap(['luta', 'atletismo', 'intimidacao']),
     },
     map: null,
     playerPosition: { x: 0, y: 0, z: 3 },
@@ -277,7 +296,12 @@ export function buildMasterPrompt(campaign: SoloCampaign, action: string, semant
     .map((item) => formatPromptMessage(item, 1200))
     .reduce((text, item) => text.length + item.length > RELEVANT_CHAR_BUDGET ? text : `${text}${text ? '\n\n' : ''}${item}`, '');
 
-  return `ESTADO ATUAL DA CAMPANHA:
+  const setting = RPG_SETTINGS.find((item) => item.id === campaign.character.rpgSetting) ?? RPG_SETTINGS[0];
+
+  return `CENÁRIO E TOM DA CAMPANHA:
+${setting.label} — ${setting.promptRule}
+
+ESTADO ATUAL DA CAMPANHA:
 ${JSON.stringify({
     title: campaign.title,
     summary: campaign.summary.slice(-3500),

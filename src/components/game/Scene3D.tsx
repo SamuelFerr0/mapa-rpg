@@ -498,14 +498,14 @@ export function GameScene({
   const isMoody = !isDay;
   const bgColor = environment?.backgroundColor || (embedded ? '#0e1117' : '#1b2028');
   const fogColor = environment?.fogColor || bgColor;
-  const fogNear = environment?.weather === 'fog' ? 7 : isMoody ? 20 : 32;
-  const fogFar = environment?.weather === 'fog' ? 42 : isMoody ? 64 : 90;
+  const fogNear = environment?.weather === 'fog' ? 9 : isMoody ? 26 : 38;
+  const fogFar = environment?.weather === 'fog' ? 54 : isMoody ? 84 : 115;
 
   return (
     <Canvas
       shadows={quality !== 'low'}
       dpr={dpr}
-      camera={{ position: [0, 11, 16], fov: 50 }}
+      camera={{ position: [0, 12, 18], fov: 50 }}
       gl={{
         antialias: quality !== 'low',
         alpha: true,
@@ -518,24 +518,24 @@ export function GameScene({
     >
       <color attach="background" args={[bgColor]} />
       <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
-      <ambientLight intensity={isMoody ? 0.28 : 0.48} color={environment?.ambientColor || '#9ab0c9'} />
-      <hemisphereLight color={isMoody ? '#7d98b8' : '#d7e1eb'} groundColor="#241c15" intensity={isMoody ? 0.46 : 0.78} />
+      <ambientLight intensity={isMoody ? 0.3 : 0.48} color={environment?.ambientColor || '#9ab0c9'} />
+      <hemisphereLight color={isMoody ? '#869db8' : '#d7e1eb'} groundColor="#241610" intensity={isMoody ? 0.48 : 0.78} />
       <directionalLight
-        intensity={isMoody ? 1.45 : 2.3}
-        color={isMoody ? '#86a4cc' : '#c7d9ea'}
-        position={[-10, 16, 15]}
+        intensity={isMoody ? 1.5 : 2.3}
+        color={isMoody ? '#93acc9' : '#c7d9ea'}
+        position={[-12, 19, 18]}
         castShadow
         shadow-mapSize={quality === 'high' ? 2048 : 1024}
         shadow-camera-near={1}
-        shadow-camera-far={65}
-        shadow-camera-left={-26}
-        shadow-camera-right={26}
-        shadow-camera-top={26}
-        shadow-camera-bottom={-26}
+        shadow-camera-far={82}
+        shadow-camera-left={-34}
+        shadow-camera-right={34}
+        shadow-camera-top={34}
+        shadow-camera-bottom={-34}
         shadow-bias={-0.0002}
       />
       <pointLight intensity={isMoody ? 0.35 : 0.55} color="#6d86a8" position={[8, 7, 7]} />
-      <OrbitControls ref={controlsRef} target={[0, 2.0, -2.0]} enablePan enableRotate enableZoom minDistance={3} maxDistance={46} maxPolarAngle={Math.PI / 2 - 0.04} />
+      <OrbitControls ref={controlsRef} target={[0, 2.0, -2.0]} enablePan enableRotate enableZoom minDistance={3} maxDistance={62} maxPolarAngle={Math.PI / 2 - 0.04} />
       <CameraKeyboard controlsRef={controlsRef} />
       <SelectedObjectTracker
         selectedObjectId={selectedObjectId}
@@ -550,11 +550,11 @@ export function GameScene({
             <ManorProps />
           </>
         ) : (!embedded || objects.length === 0) ? (
-          <gridHelper args={[48, 48, 40, 40]} />
+          <gridHelper args={[64, 64, 40, 40]} />
         ) : (
           <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[100, 100]} />
-            <meshStandardMaterial color="#090b0f" roughness={0.98} />
+            <planeGeometry args={[130, 130]} />
+            <meshStandardMaterial color="#090707" roughness={0.98} />
           </mesh>
         )}
         {objects.map((object) => (
@@ -584,7 +584,7 @@ export function GameScene({
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[dustPositions, 3]} />
         </bufferGeometry>
-        <pointsMaterial size={0.022} color="#d6c6a9" transparent opacity={0.28} sizeAttenuation />
+        <pointsMaterial size={0.026} color="#ebb375" transparent opacity={0.34} sizeAttenuation />
       </points>
     </Canvas>
   );

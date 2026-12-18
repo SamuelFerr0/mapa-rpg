@@ -4,12 +4,12 @@
 
 @layer base {
   :root {
-    --color-bg: #0b0c10;
-    --color-surface: #121214;
-    --color-border: #1f232a;
-    --color-text: #e2e8f0;
-    --color-muted: #94a3b8;
-    --color-accent: #7c3aed;
+    --color-bg: #0b0605;
+    --color-surface: #140a07;
+    --color-border: #4a2715;
+    --color-text: #f3eadc;
+    --color-muted: #b09884;
+    --color-accent: #d45a1e;
   }
 
   html {
@@ -17,7 +17,9 @@
   }
 
   body {
-    @apply bg-[#0b0c10] text-slate-200 antialiased selection:bg-accent-500 selection:text-white;
+    @apply bg-[#0b0605] text-[#f3eadc] antialiased selection:bg-accent-500 selection:text-white;
+    background-image: radial-gradient(circle at 50% 0%, rgba(163, 58, 16, 0.22) 0%, rgba(11, 6, 5, 0.96) 62%, #070303 100%);
+    background-attachment: fixed;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
@@ -31,62 +33,67 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #0b0c10;
+    background: #0b0605;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #24242a;
+    background: #422214;
     border-radius: 4px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #374151;
+    background: #6e3a1f;
   }
 }
 
 @layer components {
   .glass-panel {
-    @apply bg-[#121214]/80 backdrop-blur-md border border-[#1f232a]/60 rounded-xl shadow-2xl;
+    @apply bg-[#140a07]/90 backdrop-blur-md border border-[#61341b]/65 rounded-xl;
+    box-shadow: inset 0 1px 0 rgba(245, 194, 118, 0.1), 0 18px 40px rgba(0, 0, 0, 0.65);
   }
 
   .glass-btn {
     @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all duration-200
-           bg-[#1a1a1e] border border-[#1f232a] text-slate-300 hover:bg-[#24242a] hover:border-accent-500/40 hover:text-white
-           focus:outline-none focus:ring-2 focus:ring-accent-500/30 active:scale-[0.97];
+           bg-[#1c0e09]/90 border border-[#592f19]/75 text-[#e6d5c1] hover:bg-[#2a150d] hover:border-accent-300/60 hover:text-[#fff5e6]
+           focus:outline-none focus:ring-2 focus:ring-accent-400/35 active:scale-[0.97];
   }
 
   .glass-btn-primary {
-    @apply glass-btn bg-accent-500/10 border-accent-500/30 text-accent-300 hover:bg-accent-500/20 hover:border-accent-500 hover:text-accent-200;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold tracking-wide transition-all duration-200
+           bg-gradient-to-b from-[#a83e14] to-[#631d08] border border-[#e39649]/65 text-[#fdebd0]
+           hover:from-[#c24918] hover:to-[#78240b] hover:border-[#f5c276] hover:text-white
+           focus:outline-none focus:ring-2 focus:ring-accent-300/40 active:scale-[0.97];
+    box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.28), 0 0 18px rgba(212, 90, 30, 0.26);
   }
 
   .glass-btn-danger {
-    @apply glass-btn bg-red-900/10 border-red-900/30 text-red-400/90 hover:bg-red-900/20 hover:border-red-500/40 hover:text-red-300;
+    @apply glass-btn bg-red-950/35 border-red-900/55 text-red-300 hover:bg-red-900/40 hover:border-red-500/50 hover:text-red-200;
   }
 
   .input-field {
-    @apply w-full bg-[#0b0c10]/60 border border-[#1f232a] rounded-lg px-4 py-3 text-slate-200 placeholder-slate-500
-           transition-all duration-200 focus:outline-none focus:border-accent-500/50 focus:ring-1 focus:ring-accent-500;
+    @apply w-full bg-[#0b0605]/80 border border-[#4f2a17]/80 rounded-lg px-4 py-3 text-[#f3eadc] placeholder-[#8c705b]
+           transition-all duration-200 focus:outline-none focus:border-accent-300/70 focus:ring-1 focus:ring-accent-400/50;
   }
 
   .sidebar-item {
-    @apply flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-slate-400 transition-colors duration-200
-           hover:bg-[#1a1a1e] hover:text-slate-200 hover:border-transparent border-transparent border;
+    @apply flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-[#b09884] transition-colors duration-200
+           hover:bg-[#1f100b] hover:text-[#f3eadc] hover:border-transparent border-transparent border;
   }
 
   .sidebar-item.active {
-    @apply bg-accent-500/10 text-accent-300 border-accent-500/20;
+    @apply bg-accent-500/15 text-accent-200 border-accent-400/35;
   }
 
   .card {
-    @apply glass-panel p-6 transition-all duration-300 hover:border-accent-500/30;
+    @apply glass-panel p-6 transition-all duration-300 hover:border-accent-300/50;
   }
 
   .section-title {
-    @apply text-lg font-semibold text-slate-200 tracking-tight mb-1;
+    @apply font-serif text-lg font-semibold text-[#f5e7d3] tracking-tight mb-1;
   }
 
   .section-subtitle {
-    @apply text-xs text-slate-500 uppercase tracking-wider mb-4;
+    @apply text-xs text-[#a3856d] uppercase tracking-wider mb-4;
   }
 }
 

@@ -28,20 +28,20 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   if (user) return <>{children}</>;
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,#201833_0,#0b0c10_45%,#08090b_100%)] px-5 py-10 text-slate-200">
+    <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,#3b1509_0,#120705_48%,#070303_100%)] px-5 py-10 text-[#f3eadc]">
       <div className="mx-auto grid min-h-[calc(100vh-5rem)] max-w-5xl items-center gap-10 lg:grid-cols-[1.1fr_0.9fr]">
         <section>
           <div className="mb-6 flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent-500/30 bg-accent-500/15 font-serif text-xl font-bold text-accent-300">F</span>
-            <span className="font-serif text-2xl font-bold">Forja de Mapas</span>
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-accent-300/50 bg-gradient-to-b from-[#8f3310] to-[#4a1606] font-serif text-xl font-bold text-accent-200 shadow-[0_0_16px_rgba(212,90,30,0.3)]">F</span>
+            <span className="font-serif text-2xl font-bold tracking-wide text-[#fbf0df]">FORJA DE MAPAS</span>
           </div>
-          <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-accent-300"><Sparkles size={15} /> Seu RPG, sua conta, toda a história</p>
-          <h1 className="max-w-xl font-serif text-4xl font-bold leading-tight text-slate-100 md:text-5xl">Entre para continuar sua campanha em qualquer dispositivo.</h1>
-          <p className="mt-5 max-w-xl text-sm leading-7 text-slate-400">Campanhas, mensagens, memórias, mapas, personagens e rolagens ficam associados à sua conta. O acesso é por link de e-mail, sem senha.</p>
+          <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.24em] text-accent-300"><Sparkles size={15} /> Crônicas, Fichas & Cenários 3D</p>
+          <h1 className="max-w-xl font-serif text-4xl font-bold leading-tight text-[#fbf0df] md:text-5xl">Entre para continuar sua jornada em qualquer lugar.</h1>
+          <p className="mt-5 max-w-xl text-sm leading-7 text-[#bfa894]">Personagens, classes, perícias, mapas 3D e histórico de campanha ficam salvos na sua conta. Acesso direto por link de e-mail.</p>
           <div className="mt-8 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-[#292532] bg-black/20 p-4"><Cloud className="mb-3 text-emerald-400" size={20} /><b className="text-sm">Tudo na conta</b><p className="mt-1 text-xs leading-5 text-slate-500">Histórico completo e sincronização.</p></div>
-            <div className="rounded-xl border border-[#292532] bg-black/20 p-4"><Map className="mb-3 text-accent-400" size={20} /><b className="text-sm">Mapas pela IA</b><p className="mt-1 text-xs leading-5 text-slate-500">Cenários 3D criados durante a história.</p></div>
-            <div className="rounded-xl border border-[#292532] bg-black/20 p-4"><Dices className="mb-3 text-amber-400" size={20} /><b className="text-sm">Mesa de dados</b><p className="mt-1 text-xs leading-5 text-slate-500">Todos os dN e rolagens registradas.</p></div>
+            <div className="glass-panel p-4"><Cloud className="mb-3 text-accent-300" size={20} /><b className="text-sm text-[#f5e7d3]">Tudo na conta</b><p className="mt-1 text-xs leading-5 text-[#a3856d]">Histórico completo e sincronização.</p></div>
+            <div className="glass-panel p-4"><Map className="mb-3 text-accent-400" size={20} /><b className="text-sm text-[#f5e7d3]">Mapas 3D</b><p className="mt-1 text-xs leading-5 text-[#a3856d]">Cenários imersivos pela narrativa.</p></div>
+            <div className="glass-panel p-4"><Dices className="mb-3 text-gold-400" size={20} /><b className="text-sm text-[#f5e7d3]">Mesa de dados</b><p className="mt-1 text-xs leading-5 text-[#a3856d]">Testes de perícia e dN em 3D.</p></div>
           </div>
         </section>
 

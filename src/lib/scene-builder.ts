@@ -13,7 +13,7 @@ export interface BuiltMapScene {
   environment: SceneEnvironment;
 }
 
-export const MAX_SCENE_OBJECTS = 280;
+export const MAX_SCENE_OBJECTS = 340;
 
 export const ALLOWED_MATERIALS = [
   'wood', 'stone', 'brick', 'metal', 'fabric', 'marble', 'dirt', 'tile',
@@ -36,10 +36,10 @@ const ALLOWED_KINDS = new Set<SceneObjectKind>([
 ]);
 const MATERIALS = new Set<string>(ALLOWED_MATERIALS);
 const VARIANTS = new Set<string>(ALLOWED_VARIANTS);
-export const WORLD_LIMIT = 24;
-const MAX_ROOMS = 16;
-const MAX_GROUP_COUNT = 40;
-const ROOM_MAX_SIZE = 40;
+export const WORLD_LIMIT = 32;
+const MAX_ROOMS = 18;
+const MAX_GROUP_COUNT = 50;
+const ROOM_MAX_SIZE = 52;
 
 // Altura do tampo de cada móvel (com escala 1), usada para apoiar velas sobre ele.
 const SURFACE_HEIGHTS: Record<string, number> = {

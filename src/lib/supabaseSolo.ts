@@ -111,6 +111,7 @@ export const supabaseSoloCampaignStore = {
         ...fallback.character,
         ...(campaign.character_data || {}),
         attributes: { ...fallback.character.attributes, ...(campaign.character_data?.attributes || {}) },
+        skills: { ...(fallback.character.skills || {}), ...(campaign.character_data?.skills || {}) },
         inventory: Array.isArray(campaign.character_data?.inventory) ? campaign.character_data.inventory : fallback.character.inventory,
       },
       map: campaign.current_map || null,

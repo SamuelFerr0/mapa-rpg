@@ -962,11 +962,23 @@ export function ProceduralVegetation({ object }: { object: SceneObject }) {
   }
   if (object.variant === 'flower') return <Flowers object={object} />;
   if (object.variant === 'mushroom') return <Mushrooms object={object} />;
-  const crownColor = object.material === 'leaves' && object.color ? object.color : '#294b31';
+  const crownColor = object.material === 'leaves' && object.color ? object.color : '#28452e';
   return (
     <group>
-      <mesh position={[0, 0.8, 0]} castShadow><cylinderGeometry args={[0.13, 0.23, 1.6, 9]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
-      {[1.4, 1.9, 2.35].map((height, index) => <mesh key={height} position={[0, height, 0]} castShadow><coneGeometry args={[0.95 - index * 0.16, 1.5, 10]} /><meshStandardMaterial color={crownColor} roughness={1} /></mesh>)}
+      <mesh position={[0, 0.95, 0]} castShadow receiveShadow><cylinderGeometry args={[0.12, 0.28, 1.9, 9]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
+      <mesh position={[-0.25, 1.45, 0.1]} rotation={[0.15, 0, 0.6]} castShadow><cylinderGeometry args={[0.04, 0.08, 0.85, 7]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
+      <mesh position={[0.26, 1.6, -0.1]} rotation={[-0.1, 0, -0.55]} castShadow><cylinderGeometry args={[0.04, 0.075, 0.8, 7]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
+      {[
+        { pos: [0, 2.35, 0], r: 0.95 },
+        { pos: [-0.45, 2.0, 0.22], r: 0.68 },
+        { pos: [0.48, 2.05, -0.18], r: 0.66 },
+        { pos: [0.05, 2.9, 0.05], r: 0.65 },
+      ].map((clump, index) => (
+        <mesh key={index} position={clump.pos as [number, number, number]} scale={[1, 0.85, 1]} castShadow receiveShadow>
+          <dodecahedronGeometry args={[clump.r, 1]} />
+          <meshStandardMaterial color={crownColor} roughness={0.96} />
+        </mesh>
+      ))}
     </group>
   );
 }

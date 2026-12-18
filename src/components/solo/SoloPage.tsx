@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BookOpen,
+  Brain,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -18,9 +19,13 @@ import {
   Play,
   Plus,
   RotateCw,
+  Settings,
+  Shield,
   Sparkles,
+  Swords,
   UserRound,
   X,
+  Zap,
 } from 'lucide-react';
 import { GameScene } from '@/components/game/Scene3D';
 import DiceTray3D from '@/components/game/DiceTray3D';
@@ -46,6 +51,16 @@ import {
   SOLO_MASTER_PROMPT,
 } from '@/lib/solo-engine';
 import { soloCampaignStore } from '@/lib/solo-storage';
+import {
+  buildSkillsMap,
+  findClassDef,
+  RPG_CLASSES,
+  RPG_SETTINGS,
+  RPG_SKILLS,
+  SKILL_TRAINING_STEPS,
+  type AttributeKey,
+  type RpgSettingId,
+} from '@/lib/rpg-system';
 import type { SoloCampaign, SoloCharacter, SoloDiceType, SoloMap, SoloRollRequest } from '@/lib/solo-engine';
 import type { Character } from '@/types';
 
@@ -104,6 +119,9 @@ export default function SoloPage() {
   const [diceResult, setDiceResult] = useState<RollResult | null>(null);
   const [activeDice, setActiveDice] = useState({ diceType: 'd20', quantity: 1 });
   const [playerRotation, setPlayerRotation] = useState(0);
+  const [sheetTab, setSheetTab] = useState<'stats' | 'skills' | 'gear'>('stats');
+  const [newItem, setNewItem] = useState('');
+  const [showEngineMenu, setShowEngineMenu] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const isWorking = busy || generatingMap || diceRolling || campaignCloudStatus === 'loading';
 
@@ -577,41 +595,118 @@ export default function SoloPage() {
     updated_at: campaign.updatedAt,
   }), [campaign, playerRotation]);
 
+  const applyClassKit = (className: string) => {
+    const cls = findClassDef(className);
+    updateCharacter({
+      archetype: cls.name,
+      health: cls.maxHealth,
+      maxHealth: cls.maxHealth,
+      energy: cls.maxEnergy,
+      maxEnergy: cls.maxEnergy,
+      sanity: cls.maxSanity,
+      maxSanity: cls.maxSanity,
+      armorClass: cls.armorClass,
+      attributes: { ...cls.attributes },
+      skills: buildSkillsMap(cls.trainedSkills),
+      inventory: [...cls.starterGear],
+    });
+  };
+
+  const adjustAttribute = (key: AttributeKey, delta: number) => {
+    const currentVal = campaign.character.attributes[key] ?? 0;
+    const nextVal = Math.min(10, Math.max(0, currentVal + delta));
+    updateCharacter({
+      attributes: { ...campaign.character.attributes, [key]: nextVal },
+    });
+  };
+
+  const cycleSkillTraining = (skillId: string) => {
+    const currentSkills = campaign.character.skills || {};
+    const currentValue = currentSkills[skillId] ?? 0;
+    const index = SKILL_TRAINING_STEPS.indexOf(currentValue as (typeof SKILL_TRAINING_STEPS)[number]);
+    const nextValue = SKILL_TRAINING_STEPS[(index + 1) % SKILL_TRAINING_STEPS.length];
+    updateCharacter({
+      skills: { ...currentSkills, [skillId]: nextValue },
+    });
+  };
+
+  const addInventoryItem = () => {
+    const trimmed = newItem.trim();
+    if (!trimmed) return;
+    if (!campaign.character.inventory.some((item) => item.toLowerCase() === trimmed.toLowerCase())) {
+      updateCharacter({ inventory: [...campaign.character.inventory, trimmed] });
+    }
+    setNewItem('');
+  };
+
+  const energy = campaign.character.energy ?? 10;
+  const maxEnergy = campaign.character.maxEnergy ?? 10;
+  const sanity = campaign.character.sanity ?? 12;
+  const maxSanity = campaign.character.maxSanity ?? 12;
+  const armorClass = campaign.character.armorClass ?? 12;
+  const level = campaign.character.level ?? 1;
+  const rpgSetting = campaign.character.rpgSetting ?? 'dark_fantasy';
+  const skills = campaign.character.skills || {};
+
   return (
-    <div className="min-h-screen bg-[#0b0c10] text-slate-200">
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[#1f232a] bg-[#0b0c10]/95 px-4 py-3 backdrop-blur md:px-6">
+    <div className="min-h-screen text-[#f3eadc]">
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[#5e321a]/65 bg-[#0d0605]/95 px-4 py-3 backdrop-blur md:px-6">
         <div className="flex items-center gap-3">
           <Link to="/" className="glass-btn px-3" aria-label="Voltar para o início"><ArrowLeft size={17} /></Link>
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-900/50 bg-emerald-900/30">
-            <Heart className="h-5 w-5 text-emerald-400" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent-300/50 bg-gradient-to-b from-[#8f3310] to-[#4a1606] shadow-[0_0_12px_rgba(212,90,30,0.28)]">
+            <Swords className="h-5 w-5 text-accent-200" />
           </div>
           <div>
-            <h1 className="font-serif text-lg font-bold text-slate-100">RPG Solo — Campanha com Mestre IA</h1>
-            <p className="text-[10px] uppercase tracking-wider text-slate-500">Narrativa com memória · mapas gerados pela história</p>
+            <h1 className="font-serif text-lg font-bold tracking-wide text-[#fbf0df]">CRÔNICA SOLO</h1>
+            <p className="text-[10px] uppercase tracking-[0.2em] text-[#b09884]">Forja de Mapas · Tabuleiro 3D & Ficha</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex flex-wrap items-center gap-2">
           <span
-            title={cloudError || (lastRoute?.failedAttempts?.length ? `Provedores anteriores falharam: ${lastRoute.failedAttempts.join(' · ')}` : 'Troca automática sem alterar a campanha')}
-            className={`text-xs ${aiAvailable === false ? 'text-red-400' : lastRoute?.connection === 'browser' ? 'text-amber-300' : 'text-emerald-400'}`}
+            title={cloudError || (lastRoute?.failedAttempts?.length ? `Provedores anteriores falharam: ${lastRoute.failedAttempts.join(' · ')}` : 'Conexão ativa')}
+            className={`rounded-full border border-[#542c17]/70 bg-[#180c08] px-3 py-1 text-[11px] ${aiAvailable === false ? 'text-red-400' : lastRoute?.connection === 'browser' ? 'text-amber-300' : 'text-accent-200'}`}
           >
             {aiProgress && aiProgress.progress < 1
-              ? `Baixando contingência ${Math.round(aiProgress.progress * 100)}%`
+              ? `Carregando local ${Math.round(aiProgress.progress * 100)}%`
               : lastRoute
                 ? lastRoute.connection === 'cloud'
                   ? `● ${lastRoute.provider}${lastRoute.failedAttempts?.length ? ` (antes: ${lastRoute.failedAttempts[0]})` : ''}`
-                  : '● IA no navegador'
-                : aiAvailable === false ? '● IA indisponível' : provider === 'browser' ? '● Contingência manual' : '● IA automática'}
+                  : '● Local (WebGPU)'
+                : aiAvailable === false ? '● Offline' : '● Conectado'}
           </span>
-          <select value={provider} onChange={(event) => changeProvider(event.target.value as AIProvider)} className="input-field w-48 px-3 py-2 text-sm" aria-label="Modo de execução da IA">
-            <option value="auto">Nuvens grátis + contingência</option>
-            <option value="browser" disabled={!supportsBrowserAI()}>Somente IA no navegador</option>
-          </select>
-          <select value={model} onChange={(event) => setModel(event.target.value)} className="input-field w-52 px-3 py-2 text-sm" aria-label="Modelo da contingência no navegador" title="Modelo usado quando as nuvens gratuitas não respondem">
-            {BROWSER_MODELS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
+          <button
+            type="button"
+            onClick={() => setShowEngineMenu((prev) => !prev)}
+            className="glass-btn px-3 py-2 text-xs"
+            aria-label="Configurar motor narrativo"
+            title="Motor narrativo e contingência"
+          >
+            <Settings size={15} /> Motor
+          </button>
           <button onClick={startNewCampaign} disabled={isWorking} className="glass-btn text-xs disabled:opacity-50"><RotateCw size={15} /> Nova campanha</button>
+
+          {showEngineMenu && (
+            <div className="glass-panel absolute right-0 top-12 z-40 w-72 space-y-3 p-4 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <span className="font-serif text-xs font-semibold uppercase tracking-wider text-accent-200">Motor da Crônica</span>
+                <button type="button" onClick={() => setShowEngineMenu(false)} className="text-[#a3856d] hover:text-white"><X size={14} /></button>
+              </div>
+              <label className="block text-[11px] text-[#b09884]">
+                Modo de execução
+                <select value={provider} onChange={(event) => changeProvider(event.target.value as AIProvider)} className="input-field mt-1 px-3 py-2 text-xs" aria-label="Modo de execução da IA">
+                  <option value="auto">Automático (Nuvem + WebGPU)</option>
+                  <option value="browser" disabled={!supportsBrowserAI()}>Somente local (WebGPU)</option>
+                </select>
+              </label>
+              <label className="block text-[11px] text-[#b09884]">
+                Modelo local (contingência)
+                <select value={model} onChange={(event) => setModel(event.target.value)} className="input-field mt-1 px-3 py-2 text-xs" aria-label="Modelo da contingência no navegador">
+                  {BROWSER_MODELS.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
         </div>
       </header>
 
@@ -622,21 +717,21 @@ export default function SoloPage() {
               {!campaignList.some((item) => item.id === campaign.id) && <option value={campaign.id}>{campaign.title}</option>}
               {campaignList.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
             </select>
-            <div className="text-xs text-slate-400">
-              <span className="font-semibold text-slate-200">{user?.email}</span>
+            <div className="text-xs text-[#b09884]">
+              <span className="font-semibold text-[#f5e7d3]">{user?.email}</span>
               <span className={`ml-2 ${campaignCloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`}>
                 {campaignCloudStatus === 'loading' ? 'Carregando...' : campaignCloudStatus === 'saving' ? 'Sincronizando...' : campaignCloudStatus === 'error' ? 'Falha na sincronização; cache local ativo' : 'Tudo salvo na conta'}
               </span>
             </div>
           </div>
-          <div className="flex items-center gap-3 text-[11px] text-slate-500">
+          <div className="flex items-center gap-3 text-[11px] text-[#a3856d]">
             <span><BookOpen size={12} className="mr-1 inline" /> {campaign.messages.length} eventos · {campaign.chapters.length} capítulos · {campaign.memories.length} fatos{summarizing ? ' · resumindo memória...' : ''}</span>
             <button onClick={() => void signOut()} className="glass-btn px-3 py-1 text-xs">Sair</button>
           </div>
         </section>
 
         {persistenceError && (
-          <details className="rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-3 text-xs text-red-100 xl:col-span-2">
+          <details className="rounded-lg border border-red-900/60 bg-red-950/30 px-4 py-3 text-xs text-red-100 xl:col-span-2">
             <summary className="cursor-pointer font-semibold">Erro ao salvar ou carregar dados — clique para abrir</summary>
             <p className="mt-2 break-words leading-5 text-red-200">{persistenceError}</p>
             <p className="mt-2 leading-5 text-red-300/80">Se o erro mencionar RLS, owner_id ou row-level security, confirme se o mapa antigo pertence ao mesmo usuário do Magic Link. Não desative a segurança para contornar o problema.</p>
@@ -644,15 +739,15 @@ export default function SoloPage() {
         )}
 
         {cloudError && (
-          <details className="rounded-lg border border-amber-900/50 bg-amber-950/20 px-4 py-3 text-xs text-amber-100 xl:col-span-2">
-            <summary className="cursor-pointer font-semibold">Diagnóstico da nuvem de IA — clique para abrir</summary>
+          <details className="rounded-lg border border-amber-900/60 bg-amber-950/30 px-4 py-3 text-xs text-amber-100 xl:col-span-2">
+            <summary className="cursor-pointer font-semibold">Diagnóstico da nuvem — clique para abrir</summary>
             <p className="mt-2 break-words leading-5 text-amber-200">{cloudError}</p>
-            <p className="mt-2 leading-5 text-amber-300/80">A contingência no navegador foi tentada. Para identificar o provedor que falhou, confira Edge Functions → ai-router → Logs no Supabase. Este diagnóstico não contém sua chave nem o conteúdo da campanha.</p>
+            <p className="mt-2 leading-5 text-amber-300/80">Confira Edge Functions → ai-router → Logs no Supabase para mais detalhes.</p>
           </details>
         )}
 
         {storageWarning && (
-          <div className="rounded-lg border border-amber-900/50 bg-amber-950/20 px-4 py-3 text-sm text-amber-200 xl:col-span-2">
+          <div className="rounded-lg border border-amber-900/50 bg-amber-950/25 px-4 py-3 text-sm text-amber-200 xl:col-span-2">
             O armazenamento do navegador está cheio ou bloqueado. A campanha continua em memória, mas pode se perder ao fechar esta página. Exporte os mapas pelo editor ou libere espaço do navegador.
           </div>
         )}
@@ -668,20 +763,20 @@ export default function SoloPage() {
                 embedded
               />
             ) : (
-              <div className="flex h-full flex-col items-center justify-center bg-[radial-gradient(circle_at_center,#1c1824_0,#0b0c10_65%)] p-8 text-center">
-                <MapIcon className="mb-4 text-accent-400" size={42} />
-                <h2 className="font-serif text-xl font-semibold">O mapa nasce com a história</h2>
-                <p className="mt-2 max-w-md text-sm leading-6 text-slate-400">Descreva no chat quem você é e onde a aventura começa. A IA criará o local e colocará seu personagem nele.</p>
+              <div className="flex h-full flex-col items-center justify-center bg-[radial-gradient(circle_at_center,#2b1109_0,#0c0605_70%)] p-8 text-center">
+                <MapIcon className="mb-4 text-accent-300" size={42} />
+                <h2 className="font-serif text-xl font-semibold text-[#fbf0df]">O tabuleiro nasce com a crônica</h2>
+                <p className="mt-2 max-w-md text-sm leading-6 text-[#bfa894]">Descreva na crônica onde seu personagem está e o cenário 3D será erguido ao seu redor.</p>
                 <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary mt-5 text-xs disabled:opacity-50">
-                  <Sparkles size={15} /> Gerar mapa da cena atual
+                  <Sparkles size={15} /> Gerar cenário atual
                 </button>
               </div>
             )}
 
             <div className="pointer-events-none absolute left-4 right-4 top-4 z-20 flex items-start justify-between gap-3">
-              <div className="rounded-lg border border-[#1f232a]/80 bg-[#0b0c10]/85 px-3 py-2 backdrop-blur">
-                <p className="text-[10px] uppercase tracking-wider text-slate-500">Local atual</p>
-                <h2 className="font-serif text-lg font-semibold text-slate-100">{campaign.map?.name || 'Cena ainda não criada'}</h2>
+              <div className="rounded-lg border border-[#61341b]/75 bg-[#0f0705]/90 px-3 py-2 backdrop-blur">
+                <p className="text-[10px] uppercase tracking-wider text-[#b09884]">Local atual</p>
+                <h2 className="font-serif text-lg font-semibold text-[#fbf0df]">{campaign.map?.name || 'Cena ainda não criada'}</h2>
                 {isSupabaseConfigured && cloudStatus !== 'idle' && (
                   <p className={`mt-1 flex items-center gap-1 text-[10px] ${cloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`}>
                     <Cloud size={11} /> {cloudStatus === 'saving' ? 'Salvando mapa...' : cloudStatus === 'saved' ? 'Mapa salvo na nuvem' : 'Salvo localmente; nuvem indisponível'}
@@ -689,12 +784,12 @@ export default function SoloPage() {
                 )}
               </div>
               <div className="pointer-events-auto flex gap-2">
-                <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary bg-[#0b0c10]/85 text-xs backdrop-blur disabled:opacity-50">
+                <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary text-xs disabled:opacity-50">
                   {generatingMap ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
-                  {generatingMap ? 'Criando mapa...' : campaign.map ? 'Recriar cena' : 'Gerar mapa'}
+                  {generatingMap ? 'Forjando mapa...' : campaign.map ? 'Recriar cena' : 'Gerar mapa'}
                 </button>
                 {campaign.map && (
-                  <Link to={`/editor/${campaign.map.id}`} className="glass-btn bg-[#0b0c10]/85 px-3 text-xs backdrop-blur" title="Abrir este mapa no editor">
+                  <Link to={`/editor/${campaign.map.id}`} className="glass-btn px-3 text-xs" title="Abrir este mapa no editor">
                     <ExternalLink size={15} />
                   </Link>
                 )}
@@ -703,57 +798,204 @@ export default function SoloPage() {
 
             {generatingMap && (
               <div className="absolute inset-x-0 bottom-5 z-20 flex justify-center">
-                <span className="rounded-full border border-accent-500/30 bg-[#0b0c10]/90 px-4 py-2 text-xs text-accent-200 shadow-xl">
-                  A IA está desenhando o cenário e posicionando os objetos...
+                <span className="rounded-full border border-accent-300/40 bg-[#120806]/95 px-4 py-2 text-xs text-accent-200 shadow-xl">
+                  Construindo arquitetura, luzes e peças do cenário...
                 </span>
               </div>
             )}
           </section>
 
           <section className="glass-panel p-4">
-            <div className="grid gap-4 lg:grid-cols-[1fr_1fr_auto]">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#4d2916]/60 pb-3">
+              <div className="flex items-center gap-2">
+                <UserRound size={16} className="text-accent-300" />
+                <h3 className="font-serif text-sm font-bold uppercase tracking-wider text-[#f5e7d3]">Ficha do Personagem</h3>
+                <span className="rounded border border-[#61341b]/70 bg-[#1c0e09] px-2 py-0.5 text-[10px] font-semibold text-accent-200">Nv. {level}</span>
+                <span className="flex items-center gap-1 rounded border border-[#61341b]/70 bg-[#1c0e09] px-2 py-0.5 text-[10px] text-[#e6d5c1]" title="Classe de Armadura / Defesa"><Shield size={11} className="text-accent-300" /> CA {armorClass}</span>
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                <button type="button" onClick={() => setSheetTab('stats')} className={`rounded-md px-3 py-1 text-xs font-medium transition ${sheetTab === 'stats' ? 'bg-accent-500/25 text-accent-200 border border-accent-300/50' : 'text-[#b09884] hover:text-white'}`}>Atributos</button>
+                <button type="button" onClick={() => setSheetTab('skills')} className={`rounded-md px-3 py-1 text-xs font-medium transition ${sheetTab === 'skills' ? 'bg-accent-500/25 text-accent-200 border border-accent-300/50' : 'text-[#b09884] hover:text-white'}`}>Perícias</button>
+                <button type="button" onClick={() => setSheetTab('gear')} className={`rounded-md px-3 py-1 text-xs font-medium transition ${sheetTab === 'gear' ? 'bg-accent-500/25 text-accent-200 border border-accent-300/50' : 'text-[#b09884] hover:text-white'}`}>Inventário ({campaign.character.inventory.length})</button>
+              </div>
+            </div>
+
+            <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
               <div>
-                <h3 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400"><UserRound size={15} /> Seu personagem</h3>
-                <div className="grid grid-cols-2 gap-2">
-                  <input value={campaign.character.name} onChange={(event) => updateCharacter({ name: event.target.value })} className="input-field px-3 py-2 text-sm" aria-label="Nome do personagem" />
-                  <select value={campaign.character.archetype} onChange={(event) => updateCharacter({ archetype: event.target.value })} className="input-field px-3 py-2 text-sm" aria-label="Arquétipo do personagem">
-                    <option>Investigador</option>
-                    <option>Ocultista</option>
-                    <option>Sobrevivente</option>
-                    <option>Combatente</option>
-                    <option>Médico</option>
-                    <option>Outro</option>
-                  </select>
-                </div>
-                <div className="mt-3 flex items-center gap-2">
-                  <button onClick={() => updateCharacter({ health: Math.max(0, campaign.character.health - 1) })} className="glass-btn p-1.5" aria-label="Diminuir vida"><Minus size={13} /></button>
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-red-950">
-                    <div className="h-full bg-red-500 transition-all" style={{ width: `${(campaign.character.health / campaign.character.maxHealth) * 100}%` }} />
+                {sheetTab === 'stats' && (
+                  <div className="space-y-3">
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      <input
+                        value={campaign.character.name}
+                        onChange={(event) => updateCharacter({ name: event.target.value })}
+                        className="input-field px-3 py-2 text-sm"
+                        aria-label="Nome do personagem"
+                        placeholder="Nome"
+                      />
+                      <div className="flex gap-1">
+                        <select
+                          value={campaign.character.archetype}
+                          onChange={(event) => updateCharacter({ archetype: event.target.value })}
+                          className="input-field flex-1 px-3 py-2 text-sm"
+                          aria-label="Classe do personagem"
+                        >
+                          {RPG_CLASSES.map((cls) => (
+                            <option key={cls.name} value={cls.name}>{cls.name} ({cls.category})</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => applyClassKit(campaign.character.archetype)}
+                          className="glass-btn px-2.5 py-2 text-[11px]"
+                          title="Aplicar atributos, perícias e equipamento iniciais desta classe"
+                        >
+                          Kit
+                        </button>
+                      </div>
+                      <input
+                        value={campaign.character.origin || ''}
+                        onChange={(event) => updateCharacter({ origin: event.target.value })}
+                        className="input-field px-3 py-2 text-sm"
+                        aria-label="Origem do personagem"
+                        placeholder="Origem / Antecedente"
+                      />
+                      <select
+                        value={rpgSetting}
+                        onChange={(event) => updateCharacter({ rpgSetting: event.target.value as RpgSettingId })}
+                        className="input-field px-3 py-2 text-sm"
+                        aria-label="Cenário do RPG"
+                      >
+                        {RPG_SETTINGS.map((setting) => (
+                          <option key={setting.id} value={setting.id}>{setting.label}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Barras de PV, PE e SAN */}
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-[#4d2916]/60 bg-[#0d0605]/70 px-2.5 py-2">
+                        <Heart size={13} className="shrink-0 text-red-400" />
+                        <button onClick={() => updateCharacter({ health: Math.max(0, campaign.character.health - 1) })} className="glass-btn p-1" aria-label="Diminuir vida"><Minus size={11} /></button>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-red-950">
+                          <div className="h-full bg-gradient-to-r from-red-700 to-red-500 transition-all" style={{ width: `${(campaign.character.health / Math.max(1, campaign.character.maxHealth)) * 100}%` }} />
+                        </div>
+                        <button onClick={() => updateCharacter({ health: Math.min(campaign.character.maxHealth, campaign.character.health + 1) })} className="glass-btn p-1" aria-label="Aumentar vida"><Plus size={11} /></button>
+                        <span className="w-14 text-right text-[11px] font-medium text-[#f5e7d3]">{campaign.character.health}/{campaign.character.maxHealth} PV</span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 rounded-lg border border-[#4d2916]/60 bg-[#0d0605]/70 px-2.5 py-2">
+                        <Zap size={13} className="shrink-0 text-amber-400" />
+                        <button onClick={() => updateCharacter({ energy: Math.max(0, energy - 1) })} className="glass-btn p-1" aria-label="Diminuir energia"><Minus size={11} /></button>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-amber-950">
+                          <div className="h-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all" style={{ width: `${(energy / Math.max(1, maxEnergy)) * 100}%` }} />
+                        </div>
+                        <button onClick={() => updateCharacter({ energy: Math.min(maxEnergy, energy + 1) })} className="glass-btn p-1" aria-label="Aumentar energia"><Plus size={11} /></button>
+                        <span className="w-14 text-right text-[11px] font-medium text-[#f5e7d3]">{energy}/{maxEnergy} PE</span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 rounded-lg border border-[#4d2916]/60 bg-[#0d0605]/70 px-2.5 py-2">
+                        <Brain size={13} className="shrink-0 text-sky-400" />
+                        <button onClick={() => updateCharacter({ sanity: Math.max(0, sanity - 1) })} className="glass-btn p-1" aria-label="Diminuir sanidade"><Minus size={11} /></button>
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-sky-950">
+                          <div className="h-full bg-gradient-to-r from-sky-600 to-sky-400 transition-all" style={{ width: `${(sanity / Math.max(1, maxSanity)) * 100}%` }} />
+                        </div>
+                        <button onClick={() => updateCharacter({ sanity: Math.min(maxSanity, sanity + 1) })} className="glass-btn p-1" aria-label="Aumentar sanidade"><Plus size={11} /></button>
+                        <span className="w-14 text-right text-[11px] font-medium text-[#f5e7d3]">{sanity}/{maxSanity} SAN</span>
+                      </div>
+                    </div>
+
+                    {/* Atributos editáveis */}
+                    <div className="grid grid-cols-5 gap-2">
+                      {([
+                        ['forca', 'FOR'],
+                        ['agilidade', 'AGI'],
+                        ['intelecto', 'INT'],
+                        ['presenca', 'PRE'],
+                        ['vigor', 'VIG'],
+                      ] as [AttributeKey, string][]).map(([key, label]) => (
+                        <div key={key} className="rounded-lg border border-[#542c17]/70 bg-[#0d0605]/70 p-2 text-center">
+                          <span className="block text-[10px] font-bold tracking-wider text-[#b09884]">{label}</span>
+                          <div className="mt-1 flex items-center justify-center gap-1.5">
+                            <button type="button" onClick={() => adjustAttribute(key, -1)} className="text-[#8c6b53] hover:text-white" aria-label={`Diminuir ${label}`}><Minus size={11} /></button>
+                            <b className="text-base text-accent-200">{campaign.character.attributes[key]}</b>
+                            <button type="button" onClick={() => adjustAttribute(key, 1)} className="text-[#8c6b53] hover:text-white" aria-label={`Aumentar ${label}`}><Plus size={11} /></button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <button onClick={() => updateCharacter({ health: Math.min(campaign.character.maxHealth, campaign.character.health + 1) })} className="glass-btn p-1.5" aria-label="Aumentar vida"><Plus size={13} /></button>
-                  <span className="w-12 text-right text-xs text-slate-300">{campaign.character.health}/{campaign.character.maxHealth} PV</span>
-                </div>
-                <div className="mt-3 grid grid-cols-5 gap-1 text-center text-[10px] text-slate-400">
-                  {Object.entries({ FOR: campaign.character.attributes.forca, AGI: campaign.character.attributes.agilidade, INT: campaign.character.attributes.intelecto, PRE: campaign.character.attributes.presenca, VIG: campaign.character.attributes.vigor }).map(([label, value]) => (
-                    <div key={label} className="rounded border border-[#1f232a] bg-[#0b0c10]/60 py-1.5"><b className="block text-slate-200">{value}</b>{label}</div>
-                  ))}
-                </div>
+                )}
+
+                {sheetTab === 'skills' && (
+                  <div className="grid max-h-48 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+                    {RPG_SKILLS.map((skill) => {
+                      const bonus = skills[skill.id] ?? 0;
+                      const attrVal = campaign.character.attributes[skill.attribute] ?? 0;
+                      const totalMod = bonus + attrVal;
+                      return (
+                        <div key={skill.id} className="flex items-center justify-between gap-1 rounded-lg border border-[#4d2916]/70 bg-[#0d0605]/75 px-2.5 py-1.5 text-xs">
+                          <div className="min-w-0">
+                            <span className="block truncate font-medium text-[#f5e7d3]">{skill.label}</span>
+                            <button
+                              type="button"
+                              onClick={() => cycleSkillTraining(skill.id)}
+                              className="text-[10px] text-[#b09884] hover:text-accent-300"
+                              title="Clique para alterar o treinamento (+0 / +2 / +5 / +10)"
+                            >
+                              Treino +{bonus} · Total +{totalMod}
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isWorking}
+                            onClick={() => void rollWith({ diceType: 'd20', quantity: 1, modifier: totalMod, reason: `Teste de ${skill.label}` })}
+                            className="glass-btn shrink-0 px-2 py-1 text-[10px]"
+                            title={`Rolar 1d20 + ${totalMod} (${skill.label})`}
+                          >
+                            <Dice6 size={11} /> +{totalMod}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {sheetTab === 'gear' && (
+                  <div className="space-y-2.5">
+                    <div className="flex gap-2">
+                      <input
+                        value={newItem}
+                        onChange={(event) => setNewItem(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            addInventoryItem();
+                          }
+                        }}
+                        className="input-field flex-1 px-3 py-1.5 text-xs"
+                        placeholder="Adicionar item, arma, poção ou pista..."
+                        aria-label="Novo item do inventário"
+                      />
+                      <button type="button" onClick={addInventoryItem} className="glass-btn-primary px-3 py-1.5 text-xs">
+                        <Plus size={13} /> Adicionar
+                      </button>
+                    </div>
+                    <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                      {campaign.character.inventory.length ? campaign.character.inventory.map((item) => (
+                        <span key={item} className="flex items-center gap-1.5 rounded-full border border-[#5c321b]/80 bg-[#1a0d08] px-2.5 py-1 text-[11px] text-[#f3eadc]">
+                          <Package size={11} className="text-accent-300" />
+                          {item}
+                          <button onClick={() => updateCharacter({ inventory: campaign.character.inventory.filter((existing) => existing !== item) })} aria-label={`Remover ${item}`} className="text-[#8c6b53] hover:text-red-400"><X size={11} /></button>
+                        </span>
+                      )) : <span className="text-xs text-[#8c705b]">Inventário vazio.</span>}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div>
-                <h3 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-400"><Package size={15} /> Inventário</h3>
-                <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
-                  {campaign.character.inventory.length ? campaign.character.inventory.map((item) => (
-                    <span key={item} className="flex items-center gap-1 rounded-full border border-[#1f232a] bg-[#0b0c10]/70 px-2 py-1 text-[11px] text-slate-300">
-                      {item}
-                      <button onClick={() => updateCharacter({ inventory: campaign.character.inventory.filter((existing) => existing !== item) })} aria-label={`Remover ${item}`} className="text-slate-500 hover:text-red-400"><X size={11} /></button>
-                    </span>
-                  )) : <span className="text-xs text-slate-500">Inventário vazio.</span>}
-                </div>
-              </div>
-
-              <div className="flex flex-col items-center justify-center">
-                <span className="mb-2 text-[10px] uppercase tracking-wider text-slate-500">Mover no mapa</span>
+              <div className="flex flex-col items-center justify-center border-t border-[#4d2916]/50 pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
+                <span className="mb-2 text-[10px] uppercase tracking-wider text-[#b09884]">Mover no mapa</span>
                 <div className="grid grid-cols-3 gap-1">
                   <span />
                   <button onClick={() => movePlayer(0, -1)} className="glass-btn p-2" aria-label="Mover para frente"><ChevronUp size={15} /></button>
@@ -768,37 +1010,37 @@ export default function SoloPage() {
         </div>
 
         <section className="glass-panel flex h-[78vh] min-h-[620px] flex-col overflow-hidden">
-          <div className="border-b border-[#1f232a] px-4 py-3">
-            <h2 className="font-serif text-lg font-semibold">Mestre IA</h2>
-            <p className="text-xs text-slate-500">O histórico, a ficha e o local atual fazem parte do próximo turno.</p>
+          <div className="border-b border-[#542c17]/65 px-4 py-3">
+            <h2 className="font-serif text-lg font-semibold tracking-wide text-[#fbf0df]">Crônica da Aventura</h2>
+            <p className="text-xs text-[#a3856d]">Ficha, perícias, inventário e cenário guiam cada turno.</p>
           </div>
 
           <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4">
             {campaign.messages.map((message) => (
               <article key={message.id} className={message.role === 'user' ? 'ml-auto max-w-[90%]' : message.role === 'system' ? 'mx-auto max-w-[95%]' : 'mr-auto max-w-[92%]'}>
                 {message.role !== 'system' && (
-                  <p className={`mb-1 text-[10px] font-bold uppercase tracking-wider ${message.role === 'user' ? 'text-right text-slate-400' : 'text-emerald-400'}`}>
-                    {message.role === 'user' ? campaign.character.name : 'Mestre IA'}
+                  <p className={`mb-1 text-[10px] font-bold uppercase tracking-wider ${message.role === 'user' ? 'text-right text-[#b09884]' : 'text-accent-300'}`}>
+                    {message.role === 'user' ? campaign.character.name : 'Narrador'}
                   </p>
                 )}
                 <div className={`rounded-xl px-3.5 py-3 text-sm leading-6 ${
                   message.role === 'user'
-                    ? 'border border-accent-500/20 bg-accent-500/10 text-slate-200'
+                    ? 'border border-accent-400/35 bg-accent-500/15 text-[#f7ebd9]'
                     : message.role === 'system'
-                      ? 'border border-amber-900/30 bg-amber-950/10 text-center text-xs leading-5 text-amber-200/80'
-                      : 'border border-[#1f232a] bg-[#0b0c10]/60 text-slate-300'
+                      ? 'border border-amber-900/45 bg-amber-950/20 text-center text-xs leading-5 text-amber-200/90'
+                      : 'border border-[#4d2916]/75 bg-[#0d0605]/80 text-[#eadbc7]'
                 }`}>
                   {message.content.split('\n').map((line, index) => <div key={index} className="whitespace-pre-line">{line || '\u00a0'}</div>)}
                 </div>
               </article>
             ))}
-            {busy && <div className="flex items-center justify-center gap-2 py-3 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" /> Mestre pensando e atualizando a campanha...</div>}
+            {busy && <div className="flex items-center justify-center gap-2 py-3 text-xs text-[#b09884]"><Loader2 size={14} className="animate-spin text-accent-300" /> Tecendo o próximo turno...</div>}
           </div>
 
-          <footer className="border-t border-[#1f232a] p-3">
+          <footer className="border-t border-[#542c17]/65 p-3">
             {campaign.pendingRoll && (
-              <div className="mb-3 rounded-lg border border-accent-500/30 bg-accent-500/10 p-3">
-                <p className="text-xs text-accent-200">O mestre pediu um teste: <b>{campaign.pendingRoll.reason}</b></p>
+              <div className="mb-3 rounded-lg border border-accent-300/45 bg-accent-500/15 p-3">
+                <p className="text-xs text-accent-200">Teste solicitado: <b>{campaign.pendingRoll.reason}</b></p>
                 <button onClick={() => void rollWith(campaign.pendingRoll!)} disabled={isWorking} className="glass-btn-primary mt-2 w-full text-xs disabled:opacity-50">
                   <Dice6 size={15} /> Rolar {campaign.pendingRoll.quantity}{campaign.pendingRoll.diceType}{campaign.pendingRoll.modifier ? ` ${campaign.pendingRoll.modifier > 0 ? '+' : ''}${campaign.pendingRoll.modifier}` : ''}
                 </button>
@@ -815,7 +1057,7 @@ export default function SoloPage() {
                   }
                 }}
                 rows={2}
-                placeholder="O que seu personagem faz? Ex.: examino a porta e entro no porão..."
+                placeholder="O que seu personagem faz? Ex.: sigo pela trilha até as ruínas com a espada em punho..."
                 className="input-field flex-1 resize-none px-3 py-2 text-sm"
                 aria-label="Ação do personagem"
               />
@@ -840,7 +1082,7 @@ export default function SoloPage() {
                   <button onClick={() => void rollFormula()} disabled={isWorking || !formula.trim()} className="glass-btn px-2 py-1 text-[11px] disabled:opacity-50">Fórmula</button>
                 </div>
               )}
-              <span className="hidden text-[10px] text-slate-600 2xl:inline">Enter envia · Shift + Enter quebra linha</span>
+              <span className="hidden text-[10px] text-[#8c6b53] 2xl:inline">Enter envia · Shift + Enter quebra linha</span>
             </div>
           </footer>
         </section>
