@@ -181,3 +181,34 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
   const validated = validateAndRepairScene(built.objects);
   return { objects: validated.objects, environment: built.environment };
 }
+
+export interface SemanticMapPlan {
+  type?: 'indoor' | 'outdoor';
+  theme?: SemanticLayoutOptions['theme'];
+  groundMaterial?: string;
+  rooms?: Array<{ name?: string; role?: SemanticRoomRole; width?: number; depth?: number }>;
+  elements?: string[];
+}
+
+export function buildSceneFromSemanticPlan(plan: SemanticMapPlan): {
+  objects: SceneObject[];
+  environment: SceneEnvironment;
+} {
+  const theme: SemanticLayoutOptions['theme'] = plan.theme || 'mansion';
+  const outdoor = plan.type === 'outdoor' || theme === 'forest' || theme === 'village';
+  const rooms: SemanticRoomSpec[] | undefined = plan.rooms?.length
+    ? plan.rooms.slice(0, 4).map((r, idx) => ({
+        id: `room-${idx}`,
+        name: r.name || `Sala ${idx + 1}`,
+        role: r.role || 'hall',
+        width: Math.max(8, Math.min(14, Number(r.width) || 10)),
+        depth: Math.max(8, Math.min(12, Number(r.depth) || 10)),
+      }))
+    : undefined;
+
+  return buildSemanticGridScene({
+    theme,
+    outdoor,
+    rooms,
+  });
+}

@@ -10,7 +10,6 @@ import {
 import type { SceneEnvironment } from '@/lib/scene-builder';
 import { buildArchitecturalScene, classifySceneArchetype } from '@/lib/architectural-blueprints';
 import { AIClient } from '@/lib/ai-client';
-import { validateAndRepairScene } from '@/lib/spatial-validator';
 import { ASSET_CATEGORIES, POLYHAVEN_MODELS } from '@/lib/asset-library';
 
 export type { SceneEnvironment } from '@/lib/scene-builder';
@@ -147,22 +146,33 @@ export function buildProceduralFallback(description: string, variation = 0): { o
   }
 }
 
+const SEMANTIC_PLAN_PROMPT = `Você é um arquiteto de RPG. NÃO calcule coordenadas (x, z).
+Responda APENAS um JSON válido descrevendo o plano semântico da cena:
+{
+  "type": "indoor" | "outdoor",
+  "theme": "mansion" | "tavern" | "dungeon" | "forest" | "lab" | "city" | "village",
+  "groundMaterial": "grass" | "dirt" | "stone" | "wood" | "tile",
+  "rooms": [{"name": "Nome", "role": "hall|library|dining|study|bedroom|corridor|tavern_main|crypt|lab", "width": 10, "depth": 10}],
+  "elements": ["house", "tree", "campfire", "well", "barrel"]
+}`;
+
 export async function generateMapScene(description: string, variation = 0): Promise<{ objects: SceneObject[]; environment: SceneEnvironment }> {
   const trimmedDescription = description.trim();
   if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
 
   try {
     const aiResponse = await new AIClient().narrate(
-      `Gere o mapa 3D fiel ao contexto da campanha e narração abaixo:\n${trimmedDescription}`,
+      `Crie o plano semântico do mapa para:\n${trimmedDescription}`,
       undefined,
-      MAP_SYSTEM_PROMPT,
+      SEMANTIC_PLAN_PROMPT,
       true,
       'map',
     );
-    const built = buildGeneratedScene(aiResponse, REAL_ASSET_IDS, createLocalId);
-    if (built.objects.length >= 5) {
-      const validated = validateAndRepairScene(built.objects);
-      return { objects: validated.objects, environment: built.environment };
+    const cleaned = aiResponse.replace(/```json|```/gi, '').trim();
+    const parsed = JSON.parse(cleaned) as import('@/lib/procedural-layout').SemanticMapPlan;
+    if (parsed && (parsed.theme || parsed.type || parsed.rooms?.length)) {
+      const { buildSceneFromSemanticPlan } = await import('@/lib/procedural-layout');
+      return buildSceneFromSemanticPlan(parsed);
     }
   } catch {
     // Fallback estruturado semântico caso a IA falhe ou esteja offline
