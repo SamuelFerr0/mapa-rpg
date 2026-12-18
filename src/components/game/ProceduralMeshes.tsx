@@ -35,121 +35,143 @@ function seededRandom(seed: number) {
   };
 }
 
-function makeTexture(material: string, color: string) {
+function makeTexture(material: string, color: string, repeatX = 3, repeatY = 3) {
+  const S = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = S;
+  canvas.height = S;
   const context = canvas.getContext('2d')!;
   const random = seededRandom(material.length * 97 + color.length * 31);
   context.fillStyle = color;
-  context.fillRect(0, 0, 128, 128);
+  context.fillRect(0, 0, S, S);
 
   if (material === 'wood') {
-    for (let y = 0; y < 128; y += 24) {
-      context.fillStyle = 'rgba(15,8,4,.45)';
-      context.fillRect(0, y, 128, 2.5);
-      context.fillStyle = 'rgba(255,220,180,.06)';
-      context.fillRect(0, y + 2.5, 128, 1.2);
-      const seamX = ((y * 37) % 96) + 16;
-      context.fillStyle = 'rgba(15,8,4,.35)';
-      context.fillRect(seamX, y, 2, 24);
-      for (let index = 0; index < 14; index++) {
-        context.strokeStyle = `rgba(30,15,6,${0.1 + random() * 0.16})`;
+    for (let y = 0; y < S; y += 64) {
+      context.fillStyle = 'rgba(12,6,3,.52)';
+      context.fillRect(0, y, S, 4);
+      context.fillStyle = 'rgba(255,225,190,.07)';
+      context.fillRect(0, y + 4, S, 2);
+      const seamX = ((y * 73) % 380) + 48;
+      context.fillStyle = 'rgba(12,6,3,.42)';
+      context.fillRect(seamX, y, 4, 64);
+      for (let index = 0; index < 26; index++) {
+        context.strokeStyle = `rgba(26,12,5,${0.09 + random() * 0.15})`;
+        context.lineWidth = 1.4;
         context.beginPath();
-        const start = random() * 128;
-        context.moveTo(start, y + random() * 22);
-        context.bezierCurveTo(start + 25, y + random() * 22, start + 55, y + random() * 22, start + 90, y + random() * 22);
+        const start = random() * S;
+        context.moveTo(start, y + random() * 58);
+        context.bezierCurveTo(start + 90, y + random() * 58, start + 210, y + random() * 58, start + 340, y + random() * 58);
         context.stroke();
       }
     }
   } else if (material === 'stone') {
-    for (let row = 0; row < 4; row++) {
-      const y = row * 32;
-      const rowOffset = row % 2 ? 22 : 0;
-      context.fillStyle = 'rgba(12,14,18,.42)';
-      context.fillRect(0, y, 128, 2.5);
-      for (let col = 0; col < 3; col++) {
-        const x = (col * 44 + rowOffset) % 128;
-        context.fillStyle = random() > 0.5 ? 'rgba(255,255,255,.045)' : 'rgba(0,0,0,.07)';
-        context.fillRect(x + 2, y + 3, 40, 27);
-        context.fillStyle = 'rgba(12,14,18,.38)';
-        context.fillRect(x, y, 2.5, 32);
+    for (let row = 0; row < 8; row++) {
+      const y = row * 64;
+      const rowOffset = row % 2 ? 64 : 0;
+      context.fillStyle = 'rgba(10,12,16,.48)';
+      context.fillRect(0, y, S, 4);
+      for (let col = 0; col < 5; col++) {
+        const x = (col * 128 + rowOffset) % S;
+        context.fillStyle = random() > 0.5 ? 'rgba(255,255,255,.045)' : 'rgba(0,0,0,.08)';
+        context.fillRect(x + 4, y + 5, 120, 55);
+        context.fillStyle = 'rgba(10,12,16,.44)';
+        context.fillRect(x, y, 4, 64);
       }
     }
   } else if (material === 'brick') {
-    context.strokeStyle = 'rgba(220,210,190,.45)';
-    context.lineWidth = 2;
-    for (let y = 0; y <= 128; y += 24) {
-      context.beginPath(); context.moveTo(0, y); context.lineTo(128, y); context.stroke();
-      const offset = (y / 24) % 2 ? 20 : 0;
-      for (let x = offset; x < 128; x += 40) {
-        context.beginPath(); context.moveTo(x, y); context.lineTo(x, y + 24); context.stroke();
+    context.strokeStyle = 'rgba(20,16,14,.52)';
+    context.lineWidth = 4;
+    for (let y = 0; y <= S; y += 48) {
+      context.beginPath(); context.moveTo(0, y); context.lineTo(S, y); context.stroke();
+      const offset = (y / 48) % 2 ? 48 : 0;
+      for (let x = offset; x < S; x += 96) {
+        context.beginPath(); context.moveTo(x, y); context.lineTo(x, y + 48); context.stroke();
       }
     }
   } else if (material === 'tile') {
-    context.strokeStyle = 'rgba(25,30,32,.4)';
-    context.lineWidth = 2;
-    for (let value = 0; value <= 128; value += 32) {
-      context.beginPath(); context.moveTo(value, 0); context.lineTo(value, 128); context.stroke();
-      context.beginPath(); context.moveTo(0, value); context.lineTo(128, value); context.stroke();
+    for (let ty = 0; ty < S; ty += 128) {
+      for (let tx = 0; tx < S; tx += 128) {
+        context.fillStyle = ((tx + ty) / 128) % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.04)';
+        context.fillRect(tx + 3, ty + 3, 122, 122);
+      }
     }
+    context.strokeStyle = 'rgba(16,20,24,.52)';
+    context.lineWidth = 4;
+    for (let value = 0; value <= S; value += 128) {
+      context.beginPath(); context.moveTo(value, 0); context.lineTo(value, S); context.stroke();
+      context.beginPath(); context.moveTo(0, value); context.lineTo(S, value); context.stroke();
+    }
+  } else if (material === 'metal') {
+    for (let i = 0; i < 140; i++) {
+      const y = random() * S;
+      context.strokeStyle = random() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.06)';
+      context.lineWidth = 1;
+      context.beginPath(); context.moveTo(0, y); context.lineTo(S, y); context.stroke();
+    }
+    context.strokeStyle = 'rgba(15,18,22,0.38)';
+    context.lineWidth = 3;
+    context.strokeRect(4, 4, S - 8, S - 8);
   } else if (material === 'marble') {
-    for (let index = 0; index < 16; index++) {
-      context.strokeStyle = `rgba(55,60,65,${0.08 + random() * 0.16})`;
-      context.lineWidth = 0.5 + random();
+    for (let index = 0; index < 24; index++) {
+      context.strokeStyle = `rgba(45,50,58,${0.08 + random() * 0.16})`;
+      context.lineWidth = 1 + random() * 2;
       context.beginPath();
-      const start = random() * 128;
+      const start = random() * S;
       context.moveTo(0, start);
-      context.bezierCurveTo(35, start + random() * 45, 75, start - random() * 45, 128, start + random() * 25);
+      context.bezierCurveTo(140, start + random() * 140, 310, start - random() * 140, S, start + random() * 90);
       context.stroke();
     }
   } else if (material === 'fabric' || material === 'leather') {
-    context.strokeStyle = 'rgba(255,255,255,.07)';
-    for (let value = 0; value < 128; value += 4) {
-      context.beginPath(); context.moveTo(value, 0); context.lineTo(value, 128); context.stroke();
-      context.beginPath(); context.moveTo(0, value); context.lineTo(128, value); context.stroke();
+    context.strokeStyle = 'rgba(255,255,255,.05)';
+    for (let value = 0; value < S; value += 12) {
+      context.beginPath(); context.moveTo(value, 0); context.lineTo(value, S); context.stroke();
+      context.beginPath(); context.moveTo(0, value); context.lineTo(S, value); context.stroke();
     }
   } else if (material === 'grass' || material === 'leaves' || material === 'hay') {
-    for (let index = 0; index < 90; index++) {
-      const x = random() * 128;
-      const y = random() * 128;
-      context.strokeStyle = `rgba(20,45,18,${0.1 + random() * 0.2})`;
-      context.beginPath(); context.moveTo(x, y); context.lineTo(x + random() * 5 - 2.5, y - 3 - random() * 7); context.stroke();
+    for (let index = 0; index < 420; index++) {
+      const x = random() * S;
+      const y = random() * S;
+      context.strokeStyle = `rgba(14,32,14,${0.12 + random() * 0.22})`;
+      context.lineWidth = 1.6;
+      context.beginPath(); context.moveTo(x, y); context.lineTo(x + random() * 14 - 7, y - 8 - random() * 18); context.stroke();
     }
   } else if (material === 'water') {
-    context.strokeStyle = 'rgba(210,240,245,.2)';
-    for (let y = 8; y < 128; y += 16) {
-      context.beginPath(); context.moveTo(0, y); context.bezierCurveTo(30, y - 5, 70, y + 5, 128, y); context.stroke();
+    context.strokeStyle = 'rgba(210,240,245,.18)';
+    context.lineWidth = 2;
+    for (let y = 24; y < S; y += 48) {
+      context.beginPath(); context.moveTo(0, y); context.bezierCurveTo(130, y - 16, 320, y + 16, S, y); context.stroke();
     }
   } else if (material === 'glass') {
-    context.strokeStyle = 'rgba(255,255,255,.28)';
-    context.beginPath(); context.moveTo(12, 110); context.lineTo(110, 12); context.stroke();
-    context.beginPath(); context.moveTo(48, 124); context.lineTo(124, 48); context.stroke();
+    context.strokeStyle = 'rgba(255,255,255,.24)';
+    context.lineWidth = 3;
+    context.beginPath(); context.moveTo(40, 440); context.lineTo(440, 40); context.stroke();
+    context.beginPath(); context.moveTo(180, 490); context.lineTo(490, 180); context.stroke();
   } else if (material === 'rope') {
     context.strokeStyle = 'rgba(55,35,15,.25)';
-    for (let value = -128; value < 128; value += 12) {
-      context.beginPath(); context.moveTo(value, 0); context.lineTo(value + 128, 128); context.stroke();
+    context.lineWidth = 3;
+    for (let value = -S; value < S; value += 32) {
+      context.beginPath(); context.moveTo(value, 0); context.lineTo(value + S, S); context.stroke();
     }
   }
 
-  for (let index = 0; index < 850; index++) {
+  for (let index = 0; index < 2400; index++) {
     const shade = random() > 0.5 ? 255 : 0;
-    context.fillStyle = `rgba(${shade},${shade},${shade},${random() * 0.08})`;
-    const size = ['stone', 'dirt', 'sand', 'plaster'].includes(material) ? 1.5 + random() * 3.5 : 1.2;
-    context.fillRect(random() * 128, random() * 128, size, size);
+    context.fillStyle = `rgba(${shade},${shade},${shade},${random() * 0.055})`;
+    const size = ['stone', 'dirt', 'sand', 'plaster'].includes(material) ? 2 + random() * 5 : 2;
+    context.fillRect(random() * S, random() * S, size, size);
   }
 
   if (material === 'stone' || material === 'brick') {
-    for (let crack = 0; crack < 6; crack++) {
+    for (let crack = 0; crack < 8; crack++) {
       context.strokeStyle = 'rgba(10,12,10,0.32)';
-      context.lineWidth = 1;
+      context.lineWidth = 1.6;
       context.beginPath();
-      let cx = random() * 128;
-      let cy = random() * 128;
+      let cx = random() * S;
+      let cy = random() * S;
       context.moveTo(cx, cy);
       for (let step = 0; step < 4; step++) {
-        cx += (random() - 0.5) * 28;
-        cy += (random() - 0.5) * 28;
+        cx += (random() - 0.5) * 72;
+        cy += (random() - 0.5) * 72;
         context.lineTo(cx, cy);
       }
       context.stroke();
@@ -160,15 +182,15 @@ function makeTexture(material: string, color: string) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(3, 3);
-  texture.anisotropy = 4;
+  texture.repeat.set(repeatX, repeatY);
+  texture.anisotropy = 8;
   return texture;
 }
 
-function sharedMaterial(materialName: string, color: string, roughness?: number) {
+function sharedMaterial(materialName: string, color: string, roughness?: number, repeatX = 2, repeatY = 2) {
   const translucent = materialName === 'glass' || materialName === 'water';
-  const finalRoughness = roughness ?? (materialName === 'metal' ? 0.42 : materialName === 'glass' ? 0.12 : materialName === 'water' ? 0.22 : 0.86);
-  const key = `${materialName}|${color}|${finalRoughness}`;
+  const finalRoughness = roughness ?? (materialName === 'metal' ? 0.38 : materialName === 'tile' ? 0.48 : materialName === 'glass' ? 0.12 : materialName === 'water' ? 0.22 : 0.84);
+  const key = `${materialName}|${color}|${finalRoughness}|${repeatX}x${repeatY}`;
   const cached = materialCache.get(key);
   if (cached) return cached;
 
@@ -182,13 +204,13 @@ function sharedMaterial(materialName: string, color: string, roughness?: number)
     }
   }
 
-  const texture = makeTexture(materialName, color);
+  const texture = makeTexture(materialName, color, repeatX, repeatY);
   const material = new THREE.MeshStandardMaterial({
     map: texture,
     bumpMap: translucent ? undefined : texture,
-    bumpScale: translucent ? 0 : 0.06,
+    bumpScale: translucent ? 0 : 0.04,
     roughness: finalRoughness,
-    metalness: materialName === 'metal' ? 0.55 : materialName === 'water' ? 0.12 : 0.03,
+    metalness: materialName === 'metal' ? 0.62 : materialName === 'tile' ? 0.08 : materialName === 'water' ? 0.12 : 0.03,
     transparent: translucent,
     opacity: materialName === 'glass' ? 0.55 : materialName === 'water' ? 0.82 : 1,
   });
@@ -196,10 +218,23 @@ function sharedMaterial(materialName: string, color: string, roughness?: number)
   return material;
 }
 
-function ObjectMaterial({ object, roughness }: { object: SceneObject; roughness?: number }) {
+function ObjectMaterial({
+  object,
+  roughness,
+  repeatX = 2,
+  repeatY = 2,
+}: {
+  object: SceneObject;
+  roughness?: number;
+  repeatX?: number;
+  repeatY?: number;
+}) {
   const materialName = object.material || (object.variant === 'brick' ? 'brick' : 'wood');
   const color = object.color || MATERIAL_COLORS[materialName] || '#6b5b4e';
-  const material = useMemo(() => sharedMaterial(materialName, color, roughness), [materialName, color, roughness]);
+  const material = useMemo(
+    () => sharedMaterial(materialName, color, roughness, repeatX, repeatY),
+    [materialName, color, roughness, repeatX, repeatY],
+  );
   return <primitive attach="material" object={material} />;
 }
 
@@ -1005,14 +1040,26 @@ export function ProceduralWall({ object }: { object: SceneObject }) {
   const height = Math.max(0.1, object.dimensions?.y ?? 3);
   const depth = Math.max(0.05, object.dimensions?.z ?? 0.24);
   const wallObject = { ...object, material: object.material || 'stone' };
-  const trimObject = { ...object, material: 'wood', color: '#3b2c22' };
+  const trimObject = { ...object, material: 'wood', color: '#271d18' };
   const showPilasters = width >= 2.2 && height >= 1.8;
+  const isCutaway = height < 1.8;
+  const rx = Math.max(1, Math.round(width / 2.2));
+  const ry = Math.max(1, Math.round(height / 2.2));
 
   return (
     <group>
-      <Box object={wallObject} args={[width, height, depth]} position={[0, height / 2, 0]} radius={0.035} />
-      <Box object={trimObject} args={[width + 0.02, Math.min(0.24, height * 0.12), depth + 0.06]} position={[0, Math.min(0.12, height * 0.06), 0]} />
-      {height >= 1.8 && (
+      <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width, height, depth]} />
+        <ObjectMaterial object={wallObject} repeatX={rx} repeatY={ry} />
+      </mesh>
+      <Box object={trimObject} args={[width + 0.02, Math.min(0.2, height * 0.14), depth + 0.05]} position={[0, Math.min(0.1, height * 0.07), 0]} />
+      {isCutaway ? (
+        /* Tampa escura de corte arquitetônico (estilo Enigma do Medo / Ordem Paranormal) */
+        <mesh position={[0, height + 0.015, 0]} castShadow>
+          <boxGeometry args={[width + 0.03, 0.035, depth + 0.04]} />
+          <meshStandardMaterial color="#110e12" roughness={0.92} />
+        </mesh>
+      ) : (
         <Box object={trimObject} args={[width + 0.02, 0.14, depth + 0.07]} position={[0, height - 0.07, 0]} />
       )}
       {showPilasters && [-width / 2 + 0.12, width / 2 - 0.12].map((x) => (
@@ -1026,11 +1073,28 @@ export function ProceduralFloor({ object }: { object: SceneObject }) {
   const material = object.material || 'wood';
   const width = Math.max(0.1, object.dimensions?.x ?? 4);
   const depth = Math.max(0.1, object.dimensions?.z ?? 4);
+  const rx = Math.max(1, Math.min(16, Math.round(width / 2.5)));
+  const ry = Math.max(1, Math.min(16, Math.round(depth / 2.5)));
+  const showPlinth = material !== 'water' && width >= 3 && depth >= 3;
+
   return (
-    <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[width, depth]} />
-      <ObjectMaterial object={{ ...object, material }} roughness={material === 'water' ? 0.22 : 0.9} />
-    </mesh>
+    <group>
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[width, depth]} />
+        <ObjectMaterial
+          object={{ ...object, material }}
+          roughness={material === 'water' ? 0.22 : material === 'tile' ? 0.48 : 0.86}
+          repeatX={rx}
+          repeatY={ry}
+        />
+      </mesh>
+      {showPlinth && (
+        <mesh position={[0, -0.19, 0]} receiveShadow>
+          <boxGeometry args={[width + 0.24, 0.4, depth + 0.24]} />
+          <meshStandardMaterial color="#141116" roughness={0.95} />
+        </mesh>
+      )}
+    </group>
   );
 }
 

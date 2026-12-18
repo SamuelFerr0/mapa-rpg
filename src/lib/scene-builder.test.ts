@@ -69,4 +69,35 @@ describe('scene-builder', () => {
     expect(benches.every((bench) => bench.position.y === 0)).toBe(true);
     expect(benches[0].position.x).toBe(-16);
   });
+
+  it('separa salas sobrepostas em corte 3/4, encosta armários na parede e vira cadeiras para a mesa', () => {
+    const scene = buildGeneratedScene(JSON.stringify({
+      rooms: [
+        { x: 0, z: 0, width: 12, depth: 10, openings: [{ side: 'south', width: 1.6, type: 'door' }] },
+        { x: 4, z: 0, width: 10, depth: 10 },
+      ],
+      objects: [
+        { kind: 'furniture', variant: 'server_rack', material: 'metal', position: { x: -2, y: 0, z: -4.2 }, rotationY: 1.9 },
+        { kind: 'furniture', variant: 'workbench', material: 'metal', position: { x: 0, y: 0, z: -1 }, rotationY: 0.2 },
+        { kind: 'furniture', variant: 'stool', material: 'metal', position: { x: 0, y: 0, z: 0.4 }, rotationY: 0 },
+      ],
+    }), assets, id);
+
+    const floors = scene.objects.filter((object) => object.kind === 'floor');
+    expect(floors).toHaveLength(2);
+    // Salas antes sobrepostas (distância 4 < (12+10)/2=11) agora ficam encostadas borda-com-borda
+    expect(Math.abs(floors[1].position.x - floors[0].position.x)).toBeCloseTo(11, 1);
+
+    const walls = scene.objects.filter((object) => object.kind === 'wall');
+    // Paredes frontais externas em corte baixo (0.48m) e paredes de fundo altas (>= 2.8m)
+    expect(walls.some((w) => (w.dimensions?.y ?? 3) < 0.6)).toBe(true);
+    expect(walls.some((w) => (w.dimensions?.y ?? 0) >= 2.8)).toBe(true);
+
+    const rack = scene.objects.find((object) => object.variant === 'server_rack');
+    expect(rack?.rotationY).toBe(0); // encostado na parede norte olhando para dentro (+Z)
+
+    const stool = scene.objects.find((object) => object.variant === 'stool');
+    // Banqueta em z=0.4 olhando para bancada em z=-1 -> rotationY ~ PI (-3.1416 ou +3.1416)
+    expect(Math.abs(stool?.rotationY ?? 0)).toBeGreaterThan(2.9);
+  });
 });

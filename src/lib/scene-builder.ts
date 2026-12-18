@@ -6,6 +6,8 @@ export interface SceneEnvironment {
   ambientColor: string;
   timeOfDay?: string;
   weather?: string;
+  battlemapUrl?: string;
+  battlemapSize?: number;
 }
 
 export interface BuiltMapScene {
@@ -115,14 +117,28 @@ function validVariant(value: unknown) {
   return variant && VARIANTS.has(variant) ? variant : undefined;
 }
 
+function validImageUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 4_000_000) return undefined;
+  if (/^(https?:\/\/|data:image\/(png|jpeg|jpg|webp|gif);base64,|\/)/i.test(trimmed)) return trimmed;
+  return undefined;
+}
+
 function normalizeEnvironment(value: unknown, fallback = DEFAULT_ENVIRONMENT): SceneEnvironment {
   const environment = isRecord(value) ? value : {};
+  const battlemapUrl = validImageUrl(environment.battlemapUrl) ?? fallback.battlemapUrl;
+  const battlemapSize = environment.battlemapSize !== undefined
+    ? numberOr(environment.battlemapSize, 28, 10, 64)
+    : fallback.battlemapSize;
   return {
     backgroundColor: validColor(environment.backgroundColor) || fallback.backgroundColor,
     fogColor: validColor(environment.fogColor) || fallback.fogColor,
     ambientColor: validColor(environment.ambientColor) || fallback.ambientColor,
     ...(text(environment.timeOfDay, 24) ? { timeOfDay: token(environment.timeOfDay) } : fallback.timeOfDay ? { timeOfDay: fallback.timeOfDay } : {}),
     ...(text(environment.weather, 24) ? { weather: token(environment.weather) } : fallback.weather ? { weather: fallback.weather } : {}),
+    ...(battlemapUrl ? { battlemapUrl } : {}),
+    ...(battlemapSize ? { battlemapSize } : {}),
   };
 }
 
@@ -248,8 +264,95 @@ function normalizeRoom(raw: unknown): NormalizedRoom | null {
   };
 }
 
-function buildRoom(room: NormalizedRoom, createId: () => string): SceneObject[] {
-  const thickness = 0.22;
+function resolveRoomLayout(rooms: NormalizedRoom[]): NormalizedRoom[] {
+  const placed: NormalizedRoom[] = [];
+  for (const raw of rooms) {
+    const width = Math.max(4, Math.round(raw.width));
+    const depth = Math.max(4, Math.round(raw.depth));
+    let x = Math.round(raw.x * 2) / 2;
+    let z = Math.round(raw.z * 2) / 2;
+
+    // Prevent overlapping rooms by snapping colliding rooms flush edge-to-edge
+    for (let pass = 0; pass < 6; pass += 1) {
+      let moved = false;
+      for (const other of placed) {
+        const minDx = (width + other.width) / 2;
+        const minDz = (depth + other.depth) / 2;
+        const dx = x - other.x;
+        const dz = z - other.z;
+        const overlapX = minDx - Math.abs(dx);
+        const overlapZ = minDz - Math.abs(dz);
+        if (overlapX > 0.15 && overlapZ > 0.15) {
+          if (overlapX <= overlapZ) {
+            const signX = dx >= 0 ? 1 : -1;
+            x = other.x + signX * minDx;
+          } else {
+            const signZ = dz >= 0 ? 1 : -1;
+            z = other.z + signZ * minDz;
+          }
+          x = clamp(x, -WORLD_LIMIT + width / 2, WORLD_LIMIT - width / 2);
+          z = clamp(z, -WORLD_LIMIT + depth / 2, WORLD_LIMIT - depth / 2);
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+
+    placed.push({
+      ...raw,
+      x,
+      z,
+      width,
+      depth,
+      openings: [...raw.openings],
+    });
+  }
+
+  // Ensure adjacent rooms share a connecting doorway opening
+  for (let i = 0; i < placed.length; i += 1) {
+    for (let j = i + 1; j < placed.length; j += 1) {
+      const a = placed[i];
+      const b = placed[j];
+      const touchEastWest = Math.abs(Math.abs(a.x - b.x) - (a.width + b.width) / 2) < 0.35;
+      const touchNorthSouth = Math.abs(Math.abs(a.z - b.z) - (a.depth + b.depth) / 2) < 0.35;
+
+      if (touchEastWest) {
+        const minZ = Math.max(a.z - a.depth / 2, b.z - b.depth / 2);
+        const maxZ = Math.min(a.z + a.depth / 2, b.z + b.depth / 2);
+        if (maxZ - minZ >= 2.0) {
+          const sharedZ = (minZ + maxZ) / 2;
+          const sideA: Side = a.x < b.x ? 'east' : 'west';
+          const sideB: Side = a.x < b.x ? 'west' : 'east';
+          if (!a.openings.some((o) => o.side === sideA)) {
+            a.openings.push({ side: sideA, offset: clamp(sharedZ - a.z, -a.depth / 2 + 1, a.depth / 2 - 1), width: 1.6, type: 'door' });
+          }
+          if (!b.openings.some((o) => o.side === sideB)) {
+            b.openings.push({ side: sideB, offset: clamp(sharedZ - b.z, -b.depth / 2 + 1, b.depth / 2 - 1), width: 1.6, type: 'opening' });
+          }
+        }
+      } else if (touchNorthSouth) {
+        const minX = Math.max(a.x - a.width / 2, b.x - b.width / 2);
+        const maxX = Math.min(a.x + a.width / 2, b.x + b.width / 2);
+        if (maxX - minX >= 2.0) {
+          const sharedX = (minX + maxX) / 2;
+          const sideA: Side = a.z < b.z ? 'south' : 'north';
+          const sideB: Side = a.z < b.z ? 'north' : 'south';
+          if (!a.openings.some((o) => o.side === sideA)) {
+            a.openings.push({ side: sideA, offset: clamp(sharedX - a.x, -a.width / 2 + 1, a.width / 2 - 1), width: 1.6, type: 'door' });
+          }
+          if (!b.openings.some((o) => o.side === sideB)) {
+            b.openings.push({ side: sideB, offset: clamp(sharedX - b.x, -b.width / 2 + 1, b.width / 2 - 1), width: 1.6, type: 'opening' });
+          }
+        }
+      }
+    }
+  }
+
+  return placed;
+}
+
+function buildRoom(room: NormalizedRoom, createId: () => string, allRooms: NormalizedRoom[] = [room], roomIndex = 0): SceneObject[] {
+  const thickness = 0.24;
   const objects: SceneObject[] = [{
     id: createId(),
     kind: 'floor',
@@ -273,7 +376,43 @@ function buildRoom(room: NormalizedRoom, createId: () => string): SceneObject[] 
     };
   };
 
-  const addWall = (side: Side, offset: number, length: number, baseY = 0, height = room.height) => {
+  // Detect if another room abuts this side (shared interior wall)
+  const neighborOnSide = (side: Side): { exists: boolean; ownedByEarlier: boolean } => {
+    const data = sideData(side);
+    let exists = false;
+    let ownedByEarlier = false;
+    allRooms.forEach((other, idx) => {
+      if (idx === roomIndex) return;
+      if (data.horizontal) {
+        const otherZ = side === 'north' ? other.z + other.depth / 2 : other.z - other.depth / 2;
+        const overlapX = Math.min(room.x + room.width / 2, other.x + other.width / 2) - Math.max(room.x - room.width / 2, other.x - other.width / 2);
+        if (Math.abs(data.fixedZ - otherZ) < 0.4 && overlapX > 1.2) {
+          exists = true;
+          if (idx < roomIndex) ownedByEarlier = true;
+        }
+      } else {
+        const otherX = side === 'west' ? other.x + other.width / 2 : other.x - other.width / 2;
+        const overlapZ = Math.min(room.z + room.depth / 2, other.z + other.depth / 2) - Math.max(room.z - room.depth / 2, other.z - other.depth / 2);
+        if (Math.abs(data.fixedX - otherX) < 0.4 && overlapZ > 1.2) {
+          exists = true;
+          if (idx < roomIndex) ownedByEarlier = true;
+        }
+      }
+    });
+    return { exists, ownedByEarlier };
+  };
+
+  // 3/4 Isometric Diorama Cutaway (estilo Enigma do Medo / Ordem Paranormal):
+  // - Paredes de fundo (north / west): altura total para emoldurar estantes, janelas e luzes.
+  // - Paredes divisórias internas: meia-altura em corte (1.55m) para leitura clara dos cômodos.
+  // - Paredes frontais externas (south / east, voltadas para a câmera 3/4): corte arquitetônico baixo (0.48m).
+  const wallHeightForSide = (side: Side, isInterior: boolean) => {
+    if (isInterior) return Math.min(1.55, room.height);
+    if (side === 'south' || side === 'east') return 0.48;
+    return room.height;
+  };
+
+  const addWall = (side: Side, offset: number, length: number, baseY: number, height: number) => {
     if (length < 0.12 || height < 0.1) return;
     const data = sideData(side);
     objects.push({
@@ -293,7 +432,13 @@ function buildRoom(room: NormalizedRoom, createId: () => string): SceneObject[] 
   };
 
   (['north', 'south', 'east', 'west'] as Side[]).forEach((side) => {
+    const neighbor = neighborOnSide(side);
+    if (neighbor.ownedByEarlier) return; // Evita parede dupla entre duas salas vizinhas
+
     const data = sideData(side);
+    const sideHeight = wallHeightForSide(side, neighbor.exists);
+    const isCutawayFront = !neighbor.exists && (side === 'south' || side === 'east');
+
     const openings = room.openings
       .filter((opening) => opening.side === side)
       .sort((a, b) => a.offset - b.offset)
@@ -303,11 +448,10 @@ function buildRoom(room: NormalizedRoom, createId: () => string): SceneObject[] 
     openings.forEach((opening) => {
       const start = opening.offset - opening.width / 2;
       const end = opening.offset + opening.width / 2;
-      if (start > cursor) addWall(side, (cursor + start) / 2, start - cursor);
+      if (start > cursor) addWall(side, (cursor + start) / 2, start - cursor, 0, sideHeight);
       if (end <= cursor) return;
       cursor = Math.max(cursor, end);
 
-      const data = sideData(side);
       const position = {
         x: data.horizontal ? room.x + opening.offset : data.fixedX,
         y: 0,
@@ -319,29 +463,37 @@ function buildRoom(room: NormalizedRoom, createId: () => string): SceneObject[] 
           kind: 'door',
           variant: 'door',
           material: 'wood',
-          dimensions: { x: opening.width, y: Math.min(2.2, room.height - 0.1), z: thickness * 0.75 },
+          dimensions: {
+            x: opening.width,
+            y: isCutawayFront ? 1.15 : Math.min(2.2, room.height - 0.1),
+            z: thickness * 0.75,
+          },
           position,
           rotationY: data.horizontal ? 0 : Math.PI / 2,
           scale: { x: 1, y: 1, z: 1 },
         });
-      } else if (opening.type === 'window') {
-        const sillHeight = Math.min(0.9, room.height * 0.3);
-        const headerBase = Math.min(2.1, room.height - 0.2);
+      } else if (opening.type === 'window' && !isCutawayFront) {
+        const sillHeight = Math.min(0.9, sideHeight * 0.3);
+        const headerBase = Math.min(2.1, sideHeight - 0.2);
         addWall(side, opening.offset, opening.width, 0, sillHeight);
-        addWall(side, opening.offset, opening.width, headerBase, room.height - headerBase);
+        if (sideHeight > headerBase + 0.12) {
+          addWall(side, opening.offset, opening.width, headerBase, sideHeight - headerBase);
+        }
         objects.push({
           id: createId(),
           kind: 'window',
           variant: 'window',
           material: 'glass',
-          dimensions: { x: opening.width, y: Math.max(0.5, headerBase - sillHeight), z: 0.12 },
+          dimensions: { x: opening.width, y: Math.max(0.5, Math.min(sideHeight, headerBase) - sillHeight), z: 0.12 },
           position,
           rotationY: data.horizontal ? 0 : Math.PI / 2,
           scale: { x: 1, y: 1, z: 1 },
         });
+      } else if (opening.type === 'window' && isCutawayFront) {
+        addWall(side, opening.offset, opening.width, 0, sideHeight);
       }
     });
-    if (cursor < data.length / 2) addWall(side, (cursor + data.length / 2) / 2, data.length / 2 - cursor);
+    if (cursor < data.length / 2) addWall(side, (cursor + data.length / 2) / 2, data.length / 2 - cursor, 0, sideHeight);
   });
 
   return objects;
@@ -444,7 +596,143 @@ function propRadius(object: SceneObject): number {
   return Math.max(0.55, Math.min(2.6, Math.max(size.x, size.z) * (object.scale?.x ?? 1) * 0.42));
 }
 
-function deoverlapProps(objects: SceneObject[]): SceneObject[] {
+const WALL_HUGGING_VARIANTS = new Set([
+  'bookshelf', 'shelf', 'cabinet', 'locker', 'filing_cabinet',
+  'server_rack', 'control_panel', 'fireplace', 'sink',
+]);
+
+const ORTHOGONAL_FURNITURE_VARIANTS = new Set([
+  'table', 'desk', 'workbench', 'computer', 'bed', 'sofa',
+  'counter', 'altar', 'stretcher', 'rug', 'coffin',
+]);
+
+const TABLE_ANCHOR_VARIANTS = new Set([
+  'table', 'desk', 'workbench', 'computer', 'counter',
+]);
+
+function findContainingRoom(x: number, z: number, rooms: NormalizedRoom[]): NormalizedRoom | null {
+  for (const room of rooms) {
+    if (
+      Math.abs(x - room.x) <= room.width / 2 + 0.8 &&
+      Math.abs(z - room.z) <= room.depth / 2 + 0.8
+    ) {
+      return room;
+    }
+  }
+  return null;
+}
+
+function nearRoomOpening(room: NormalizedRoom, side: Side, coordAlongWall: number, margin = 1.15): boolean {
+  return room.openings.some(
+    (op) => op.side === side && Math.abs(coordAlongWall - op.offset) < op.width / 2 + margin,
+  );
+}
+
+/**
+ * Organizador espacial arquitetônico:
+ * - Mantém móveis internos estritamente dentro dos limites de sua sala;
+ * - Encosta estantes, armários, racks, painéis e pias nas paredes virados para o centro (preferindo paredes de fundo north/west);
+ * - Alinha mesas, camas, bancadas e tapetes ortogonalmente às paredes;
+ * - Orienta cadeiras e banquetas para olhar diretamente para a mesa/bancada mais próxima.
+ */
+function organizeInteriorLayout(objects: SceneObject[], rooms: NormalizedRoom[]): SceneObject[] {
+  if (!rooms.length) return objects;
+
+  for (const obj of objects) {
+    if (['floor', 'floor_module', 'ceiling', 'ceiling_module', 'wall', 'wall_module', 'door', 'door_module', 'window', 'window_module'].includes(obj.kind)) {
+      continue;
+    }
+    const room = findContainingRoom(obj.position.x, obj.position.z, rooms);
+    if (!room) continue;
+
+    const size = supportFootprint(obj);
+    const halfW = (size.x * (obj.scale?.x ?? 1)) / 2;
+    const halfD = (size.z * (obj.scale?.z ?? 1)) / 2;
+    const margin = Math.max(0.45, Math.min(halfW, halfD) + 0.18);
+
+    const minX = room.x - room.width / 2 + margin;
+    const maxX = room.x + room.width / 2 - margin;
+    const minZ = room.z - room.depth / 2 + margin;
+    const maxZ = room.z + room.depth / 2 - margin;
+
+    if (minX < maxX) obj.position.x = clamp(obj.position.x, minX, maxX);
+    if (minZ < maxZ) obj.position.z = clamp(obj.position.z, minZ, maxZ);
+
+    if (obj.variant && WALL_HUGGING_VARIANTS.has(obj.variant)) {
+      const distNorth = Math.abs(obj.position.z - (room.z - room.depth / 2));
+      const distWest = Math.abs(obj.position.x - (room.x - room.width / 2));
+      const distEast = Math.abs(obj.position.x - (room.x + room.width / 2)) + 0.75; // penaliza paredes em corte
+      const distSouth = Math.abs(obj.position.z - (room.z + room.depth / 2)) + 0.75;
+
+      const candidates: Array<{ side: Side; score: number }> = [
+        { side: 'north', score: distNorth },
+        { side: 'west', score: distWest },
+        { side: 'east', score: distEast },
+        { side: 'south', score: distSouth },
+      ];
+      candidates.sort((a, b) => a.score - b.score);
+      const chosen = candidates[0];
+
+      if (chosen && chosen.score < 3.4) {
+        const wallFlush = halfD + 0.22;
+        if (chosen.side === 'north') {
+          obj.position.z = room.z - room.depth / 2 + wallFlush;
+          obj.rotationY = 0;
+          if (nearRoomOpening(room, 'north', obj.position.x - room.x)) {
+            obj.position.x = clamp(obj.position.x + 1.8, minX, maxX);
+          }
+        } else if (chosen.side === 'west') {
+          obj.position.x = room.x - room.width / 2 + wallFlush;
+          obj.rotationY = Math.PI / 2;
+          if (nearRoomOpening(room, 'west', obj.position.z - room.z)) {
+            obj.position.z = clamp(obj.position.z + 1.8, minZ, maxZ);
+          }
+        } else if (chosen.side === 'east') {
+          obj.position.x = room.x + room.width / 2 - wallFlush;
+          obj.rotationY = -Math.PI / 2;
+          if (nearRoomOpening(room, 'east', obj.position.z - room.z)) {
+            obj.position.z = clamp(obj.position.z - 1.8, minZ, maxZ);
+          }
+        } else {
+          obj.position.z = room.z + room.depth / 2 - wallFlush;
+          obj.rotationY = Math.PI;
+          if (nearRoomOpening(room, 'south', obj.position.x - room.x)) {
+            obj.position.x = clamp(obj.position.x - 1.8, minX, maxX);
+          }
+        }
+      }
+    } else if (obj.variant && ORTHOGONAL_FURNITURE_VARIANTS.has(obj.variant)) {
+      const quarterTurn = Math.PI / 2;
+      obj.rotationY = Math.round(obj.rotationY / quarterTurn) * quarterTurn;
+    }
+  }
+
+  // Orienta cadeiras e banquetas para olhar para a mesa/bancada/computador mais próxima
+  const anchors = objects.filter((o) => o.variant && TABLE_ANCHOR_VARIANTS.has(o.variant));
+  if (anchors.length) {
+    for (const obj of objects) {
+      if (obj.variant !== 'chair' && obj.variant !== 'stool') continue;
+      let nearest: SceneObject | null = null;
+      let bestDistSq = 2.6 * 2.6;
+      for (const anchor of anchors) {
+        const dx = anchor.position.x - obj.position.x;
+        const dz = anchor.position.z - obj.position.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < bestDistSq && dSq > 0.04) {
+          bestDistSq = dSq;
+          nearest = anchor;
+        }
+      }
+      if (nearest) {
+        obj.rotationY = Number(Math.atan2(nearest.position.x - obj.position.x, nearest.position.z - obj.position.z).toFixed(3));
+      }
+    }
+  }
+
+  return objects;
+}
+
+function deoverlapProps(objects: SceneObject[], rooms: NormalizedRoom[] = []): SceneObject[] {
   const placed: Array<{ x: number; z: number; r: number }> = [];
   for (const object of objects) {
     if (['floor', 'floor_module', 'ceiling', 'ceiling_module', 'wall', 'wall_module', 'door', 'door_module', 'window', 'window_module'].includes(object.kind)) {
@@ -453,6 +741,12 @@ function deoverlapProps(objects: SceneObject[]): SceneObject[] {
     if (object.variant === 'rug' || (object.kind === 'light' && object.variant === 'candle' && object.position.y > 0)) {
       continue;
     }
+
+    const room = rooms.length ? findContainingRoom(object.position.x, object.position.z, rooms) : null;
+    const minBoundX = room ? room.x - room.width / 2 + 0.55 : -WORLD_LIMIT + 1;
+    const maxBoundX = room ? room.x + room.width / 2 - 0.55 : WORLD_LIMIT - 1;
+    const minBoundZ = room ? room.z - room.depth / 2 + 0.55 : -WORLD_LIMIT + 1;
+    const maxBoundZ = room ? room.z + room.depth / 2 - 0.55 : WORLD_LIMIT - 1;
 
     const r = propRadius(object);
     const overlaps = (x: number, z: number) => placed.some((other) => {
@@ -464,11 +758,11 @@ function deoverlapProps(objects: SceneObject[]): SceneObject[] {
 
     if (overlaps(object.position.x, object.position.z)) {
       let resolved = false;
-      for (const dist of [1.1, 2.0, 3.0]) {
-        for (let step = 0; step < 10; step += 1) {
-          const angle = (step / 10) * Math.PI * 2;
-          const nx = clamp(object.position.x + Math.cos(angle) * dist, -WORLD_LIMIT + 1, WORLD_LIMIT - 1);
-          const nz = clamp(object.position.z + Math.sin(angle) * dist, -WORLD_LIMIT + 1, WORLD_LIMIT - 1);
+      for (const dist of [0.95, 1.75, 2.6, 3.5]) {
+        for (let step = 0; step < 12; step += 1) {
+          const angle = (step / 12) * Math.PI * 2;
+          const nx = clamp(object.position.x + Math.cos(angle) * dist, minBoundX, maxBoundX);
+          const nz = clamp(object.position.z + Math.sin(angle) * dist, minBoundZ, maxBoundZ);
           if (!overlaps(nx, nz)) {
             object.position.x = Number(nx.toFixed(2));
             object.position.z = Number(nz.toFixed(2));
@@ -484,8 +778,9 @@ function deoverlapProps(objects: SceneObject[]): SceneObject[] {
   return objects;
 }
 
-function finishScene(objects: SceneObject[], environment: SceneEnvironment): BuiltMapScene {
-  const safeObjects = deoverlapProps(groundObjects(objects)).filter((object) => !blocksSpawn(object)).slice(0, MAX_SCENE_OBJECTS);
+function finishScene(objects: SceneObject[], environment: SceneEnvironment, rooms: NormalizedRoom[] = []): BuiltMapScene {
+  const organized = organizeInteriorLayout(objects, rooms);
+  const safeObjects = deoverlapProps(groundObjects(organized), rooms).filter((object) => !blocksSpawn(object)).slice(0, MAX_SCENE_OBJECTS);
   if (!safeObjects.length) {
     throw new Error('A IA não retornou salas ou objetos válidos para construir um mapa jogável.');
   }
@@ -509,12 +804,18 @@ export function buildGeneratedScene(
   }
 
   const objects: SceneObject[] = [];
+  const normalizedRooms: NormalizedRoom[] = [];
   if (Array.isArray(parsed.rooms)) {
     parsed.rooms.slice(0, MAX_ROOMS).forEach((raw) => {
       const room = normalizeRoom(raw);
-      if (room) objects.push(...buildRoom(room, createId));
+      if (room) normalizedRooms.push(room);
     });
   }
+  const resolvedRooms = resolveRoomLayout(normalizedRooms);
+  resolvedRooms.forEach((room, idx) => {
+    objects.push(...buildRoom(room, createId, resolvedRooms, idx));
+  });
+
   if (Array.isArray(parsed.objects)) {
     const random = seededRandom(hashSeed(response.slice(0, 2000)));
     parsed.objects.slice(0, MAX_SCENE_OBJECTS).flatMap((raw) => expandGroup(raw, random)).forEach((raw) => {
@@ -524,7 +825,7 @@ export function buildGeneratedScene(
     });
   }
 
-  return finishScene(objects, normalizeEnvironment(parsed.environment));
+  return finishScene(objects, normalizeEnvironment(parsed.environment), resolvedRooms);
 }
 
 function hashSeed(value: string) {

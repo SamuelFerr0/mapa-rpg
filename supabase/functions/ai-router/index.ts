@@ -414,62 +414,75 @@ async function runCloudflare(accountId: string, apiToken: string, model: string,
   return requiredText(text);
 }
 
-function textRoute(provider: ProviderName, input: AIInput): TextRoute | null {
+function uniqueModels(primary: string, fallbacks: readonly string[]): string[] {
+  const list = [primary, ...fallbacks];
+  return list.filter((model, index) => Boolean(model) && list.indexOf(model) === index);
+}
+
+function textRoutes(provider: ProviderName, input: AIInput): TextRoute[] {
   switch (provider) {
     case "gemini": {
       const key = Deno.env.get("GEMINI_API_KEY")?.trim();
-      if (!key) return null;
-      const model = allowedModel("GEMINI_MODEL", "gemini-2.5-flash", GEMINI_MODELS);
-      return { provider, model, run: () => runGemini(model, key, input) };
+      if (!key) return [];
+      const primary = allowedModel("GEMINI_MODEL", "gemini-2.5-flash", GEMINI_MODELS);
+      return uniqueModels(primary, ["gemini-2.5-flash", "gemini-2.5-flash-lite"]).map((model) => ({
+        provider,
+        model,
+        run: () => runGemini(model, key, input),
+      }));
     }
     case "groq": {
       const key = Deno.env.get("GROQ_API_KEY")?.trim();
-      if (!key) return null;
-      const model = allowedModel("GROQ_MODEL", "openai/gpt-oss-120b", GROQ_MODELS);
-      return {
+      if (!key) return [];
+      const primary = allowedModel("GROQ_MODEL", "openai/gpt-oss-120b", GROQ_MODELS);
+      return uniqueModels(primary, ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]).map((model) => ({
         provider,
         model,
         run: () => runOpenAICompatible("https://api.groq.com/openai/v1/chat/completions", key, model, input),
-      };
+      }));
     }
     case "zai": {
       const key = Deno.env.get("ZAI_API_KEY")?.trim();
-      if (!key) return null;
+      if (!key) return [];
       const model = allowedModel("ZAI_MODEL", "glm-4.7-flash", ZAI_MODELS);
-      return {
+      return [{
         provider,
         model,
         run: () => runOpenAICompatible("https://api.z.ai/api/paas/v4/chat/completions", key, model, input),
-      };
+      }];
     }
     case "cloudflare": {
       const token = Deno.env.get("CLOUDFLARE_API_TOKEN")?.trim();
       const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
-      if (!token || !accountId) return null;
-      const model = allowedModel("CLOUDFLARE_MODEL", "@cf/openai/gpt-oss-120b", CLOUDFLARE_MODELS);
-      return { provider, model, run: () => runCloudflare(accountId, token, model, input) };
+      if (!token || !accountId) return [];
+      const primary = allowedModel("CLOUDFLARE_MODEL", "@cf/openai/gpt-oss-120b", CLOUDFLARE_MODELS);
+      return uniqueModels(primary, ["@cf/meta/llama-3.3-70b-instruct-fp8-fast"]).map((model) => ({
+        provider,
+        model,
+        run: () => runCloudflare(accountId, token, model, input),
+      }));
     }
     case "openrouter": {
       const key = Deno.env.get("OPENROUTER_API_KEY")?.trim();
-      if (!key) return null;
+      if (!key) return [];
       const configured = Deno.env.get("OPENROUTER_MODEL")?.trim();
       const model = configured?.endsWith(":free") ? configured : "openrouter/free";
       const headers = APP_ORIGIN !== "*" ? { "HTTP-Referer": APP_ORIGIN, "X-Title": "Forja de Mapas" } : {};
-      return {
+      return [{
         provider,
         model,
         run: () => runOpenAICompatible("https://openrouter.ai/api/v1/chat/completions", key, model, input, headers),
-      };
+      }];
     }
     case "sambanova": {
       const key = Deno.env.get("SAMBANOVA_API_KEY")?.trim();
-      if (!key) return null;
+      if (!key) return [];
       const model = allowedModel("SAMBANOVA_MODEL", "gpt-oss-120b", SAMBANOVA_MODELS);
-      return {
+      return [{
         provider,
         model,
         run: () => runOpenAICompatible("https://api.sambanova.ai/v1/chat/completions", key, model, input),
-      };
+      }];
     }
   }
 }
@@ -493,8 +506,7 @@ function failedAttempt(route: TextRoute, error: unknown): ProviderAttempt {
 }
 
 async function handleText(input: AIInput): Promise<Response> {
-  const routes = providerOrder().map((provider) => textRoute(provider, input))
-    .filter((route): route is TextRoute => route !== null);
+  const routes = providerOrder().flatMap((provider) => textRoutes(provider, input));
   if (!routes.length) {
     return responseJson(503, {
       error: "No free AI text provider is configured. Add a supported provider key to the Edge Function secrets.",

@@ -11,6 +11,7 @@ import {
   Dice6,
   ExternalLink,
   Heart,
+  ImagePlus,
   Loader2,
   Map as MapIcon,
   Minus,
@@ -114,7 +115,11 @@ export default function SoloPage() {
   const [formula, setFormula] = useState('2d6 + 1d4 + 3');
   const [diceRolling, setDiceRolling] = useState(false);
   const [diceResult, setDiceResult] = useState<RollResult | null>(null);
+  const [trayOpen, setTrayOpen] = useState(true);
+  const [rollSeed, setRollSeed] = useState(1);
+  const [lastQuickFormula, setLastQuickFormula] = useState<string>('1d20');
   const [activeDice, setActiveDice] = useState({ diceType: 'd20', quantity: 1 });
+  const battlemapInputRef = useRef<HTMLInputElement>(null);
   const [playerRotation, setPlayerRotation] = useState(0);
   const [selectedNpcId, setSelectedNpcId] = useState<string | null>(null);
   const [sheetTab, setSheetTab] = useState<'stats' | 'skills' | 'gear'>('stats');
@@ -432,16 +437,18 @@ export default function SoloPage() {
 
   const rollWith = useCallback(async (request: SoloRollRequest, triggerAi = false) => {
     if (isWorking) return;
-    setActiveDice({ diceType: request.diceType, quantity: request.quantity });
-    setDiceResult(null);
-    setDiceRolling(true);
     const result = rollDice(request.diceType, {
       quantity: request.quantity,
       modifier: request.modifier,
     });
-    await new Promise((resolve) => window.setTimeout(resolve, 1100));
-    setDiceRolling(false);
+    setTrayOpen(true);
+    setActiveDice({ diceType: request.diceType, quantity: request.quantity });
+    setLastQuickFormula(`${request.quantity}${request.diceType}${request.modifier ? (request.modifier > 0 ? `+${request.modifier}` : request.modifier) : ''}`);
     setDiceResult(result);
+    setRollSeed((current) => current + 1);
+    setDiceRolling(true);
+    await new Promise((resolve) => window.setTimeout(resolve, 1250));
+    setDiceRolling(false);
 
     const action = `Rolagem para “${request.reason}”: ${result.formula}; dados [${result.rolls.join(', ')}]; total ${result.total}.`;
     const base = { ...campaignRef.current, pendingRoll: triggerAi ? null : campaignRef.current.pendingRoll };
@@ -468,29 +475,43 @@ export default function SoloPage() {
     }
   }, [isWorking, commit, runMasterTurn, userId]);
 
-  const rollFormula = useCallback(async () => {
-    if (isWorking || !formula.trim()) return;
+  const rollFormula = useCallback(async (overrideFormula?: string) => {
+    const targetFormula = (overrideFormula ?? formula).trim();
+    if (isWorking || !targetFormula) return;
     try {
-      const expression = rollExpression(formula);
+      const expression = rollExpression(targetFormula);
       const rolls = expression.terms.flatMap((term) => term.result?.rolls || []);
-      const combined: RollResult = {
-        formula: expression.formula,
-        diceType: 'mixed',
-        quantity: rolls.length,
-        modifier: 0,
-        rolls,
-        total: expression.total,
-        expression,
-      };
-      setActiveDice({ diceType: 'mixed', quantity: rolls.length });
-      setDiceResult(null);
-      setDiceRolling(true);
-      await new Promise((resolve) => window.setTimeout(resolve, 1100));
-      setDiceRolling(false);
+      const singleTerm = expression.terms.length === 1 && expression.terms[0].result ? expression.terms[0].result : null;
+      const combined: RollResult = singleTerm
+        ? singleTerm
+        : {
+            formula: expression.formula,
+            diceType: 'mixed',
+            quantity: rolls.length,
+            modifier: 0,
+            rolls,
+            total: expression.total,
+            expression,
+          };
+      setTrayOpen(true);
+      setLastQuickFormula(targetFormula);
+      setActiveDice({
+        diceType: singleTerm ? singleTerm.diceType : 'mixed',
+        quantity: singleTerm ? singleTerm.quantity : rolls.length,
+      });
       setDiceResult(combined);
+      setRollSeed((current) => current + 1);
+      setDiceRolling(true);
+      await new Promise((resolve) => window.setTimeout(resolve, 1250));
+      setDiceRolling(false);
 
-      const action = `Rolagem de fórmula “${expression.formula}”: dados [${rolls.join(', ')}]; total ${expression.total}.`;
-      const request: SoloRollRequest = { diceType: 'mixed', quantity: rolls.length, modifier: 0, reason: `Fórmula ${expression.formula}` };
+      const action = `Rolagem na bandeja “${expression.formula}”: dados [${rolls.join(', ')}]; total ${expression.total}.`;
+      const request: SoloRollRequest = {
+        diceType: (singleTerm ? singleTerm.diceType : 'mixed') as SoloDiceType,
+        quantity: Math.max(1, rolls.length),
+        modifier: singleTerm ? singleTerm.modifier : 0,
+        reason: `Bandeja (${expression.formula})`,
+      };
       const rollMessage = createSoloMessage('system', `🎲 ${action}`);
       commit((current) => ({
         ...current,
@@ -508,6 +529,73 @@ export default function SoloPage() {
       }));
     }
   }, [commit, formula, isWorking]);
+
+  const handleBattlemapUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1600;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+
+        const current = campaignRef.current;
+        const baseMap: SoloMap = current.map ?? {
+          id: createLocalId(),
+          name: file.name.replace(/\.[^.]+$/, '') || 'Mapa Ilustrado',
+          description: 'Mapa 2D ilustrado estilo Ordem Paranormal / A Vigília',
+          objects: [],
+          updatedAt: new Date().toISOString(),
+        };
+        const updatedMap: SoloMap = {
+          ...baseMap,
+          environment: {
+            backgroundColor: '#07090d',
+            fogColor: '#090c12',
+            ambientColor: '#b8c7d9',
+            ...(baseMap.environment || {}),
+            battlemapUrl: dataUrl,
+            battlemapSize: 28,
+          },
+          updatedAt: new Date().toISOString(),
+        };
+        commit((latest) => ({
+          ...latest,
+          map: updatedMap,
+          messages: [
+            ...latest.messages,
+            createSoloMessage('system', `🗺️ Mapa ilustrado 2D "${file.name}" aplicado ao tabuleiro 3D com iluminação e personagens 2.5D.`),
+          ],
+        }));
+        void persistGeneratedMap(updatedMap);
+      };
+      if (typeof reader.result === 'string') img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }, [commit, persistGeneratedMap]);
+
+  const clearBattlemapOverlay = useCallback(() => {
+    const current = campaignRef.current;
+    if (!current.map?.environment?.battlemapUrl) return;
+    const { battlemapUrl: _removed, ...restEnv } = current.map.environment;
+    const updatedMap: SoloMap = {
+      ...current.map,
+      environment: restEnv,
+      updatedAt: new Date().toISOString(),
+    };
+    commit((latest) => ({ ...latest, map: updatedMap }));
+    void persistGeneratedMap(updatedMap);
+  }, [commit, persistGeneratedMap]);
 
   const generateCurrentScene = useCallback(async () => {
     if (isWorking) return;
@@ -871,7 +959,34 @@ export default function SoloPage() {
                 </p>
               )}
             </div>
-            <div className="pointer-events-auto flex gap-2">
+            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+              <input
+                ref={battlemapInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleBattlemapUpload}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => battlemapInputRef.current?.click()}
+                disabled={isWorking}
+                className="glass-btn px-2.5 py-1.5 text-xs disabled:opacity-50"
+                title="Importar mapa 2D ilustrado (PNG/JPG do Dungeondraft, Dungeon Alchemist, Ordem Paranormal) sobre o tabuleiro 3D"
+              >
+                <ImagePlus size={14} />
+                <span className="hidden sm:inline">Mapa 2D</span>
+              </button>
+              {campaign.map?.environment?.battlemapUrl && (
+                <button
+                  type="button"
+                  onClick={clearBattlemapOverlay}
+                  className="glass-btn px-2 py-1.5 text-[11px] text-amber-300"
+                  title="Voltar para a arquitetura 3D procedural"
+                >
+                  3D
+                </button>
+              )}
               <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary text-xs disabled:opacity-50">
                 {generatingMap ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
                 {generatingMap ? 'Forjando...' : campaign.map ? 'Recriar cena' : 'Gerar mapa'}
@@ -893,7 +1008,7 @@ export default function SoloPage() {
           )}
 
           {/* HUD compacto do personagem no canto inferior esquerdo */}
-          <div className="pointer-events-auto absolute bottom-3 left-3 z-20 w-[min(360px,calc(100%-7.5rem))]">
+          <div className="pointer-events-auto absolute bottom-3 left-3 z-20 w-[min(324px,calc(100%-7.5rem))]">
             {selectedNpcId && campaign.map?.objects.find((item) => item.id === selectedNpcId) && (
               <div className="glass-panel mb-1.5 flex items-center justify-between px-2.5 py-1 text-[11px] text-accent-200">
                 <span>Movendo NPC: <b>{campaign.map.objects.find((item) => item.id === selectedNpcId)?.assetName || 'NPC'}</b></span>
@@ -937,32 +1052,21 @@ export default function SoloPage() {
             </div>
           </div>
 
-          {/* Mesa rápida de dados estilo Owlbear + controles de movimento no canto inferior direito */}
-          <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex flex-wrap items-end justify-end gap-2">
-            <div className="glass-panel flex items-center gap-1 p-1.5" aria-label="Mesa rápida de dados">
-              {(['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100'] as const).map((die) => (
-                <button
-                  key={die}
-                  type="button"
-                  onClick={() =>
-                    rollWith(
-                      {
-                        diceType: die,
-                        quantity: 1,
-                        modifier: 0,
-                        reason: `Rolagem rápida (${die})`,
-                      },
-                      false,
-                    )
-                  }
-                  disabled={isWorking}
-                  className="glass-btn px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#fbf0df] hover:border-accent-400/60 disabled:opacity-50"
-                  title={`Rolar 1${die}`}
-                >
-                  {die}
-                </button>
-              ))}
-            </div>
+          {/* Bandeja 3D física de dados estilo Owlbear + D-pad no canto inferior direito */}
+          <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex items-end justify-end gap-2">
+            <DiceTray3D
+              open={trayOpen}
+              onToggleOpen={() => setTrayOpen((prev) => !prev)}
+              rolling={diceRolling}
+              rollSeed={rollSeed}
+              result={diceResult}
+              diceType={activeDice.diceType}
+              quantity={activeDice.quantity}
+              disabled={isWorking}
+              onQuickRoll={(expr) => void rollFormula(expr)}
+              onReroll={() => void rollFormula(lastQuickFormula)}
+              onClear={() => setDiceResult(null)}
+            />
             <div className="glass-panel p-1.5">
               <div className="grid grid-cols-3 gap-0.5">
                 <span />
@@ -1202,16 +1306,6 @@ export default function SoloPage() {
           </footer>
         </section>
       </main>
-
-      {(diceRolling || diceResult) && (
-        <DiceTray3D
-          rolling={diceRolling}
-          result={diceResult}
-          diceType={activeDice.diceType}
-          quantity={activeDice.quantity}
-          onClose={() => setDiceResult(null)}
-        />
-      )}
     </div>
   );
 }

@@ -259,10 +259,16 @@ function PbrFloor({ object }: { object: SceneObject }) {
   }, [diff, normal, rough, width, depth]);
 
   return (
-    <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[width, depth]} />
-      <meshStandardMaterial color={object.color || '#a68d72'} map={maps.d} normalMap={maps.n} roughnessMap={maps.r} roughness={0.86} />
-    </mesh>
+    <group>
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[width, depth]} />
+        <meshStandardMaterial color={object.color || '#998067'} map={maps.d} normalMap={maps.n} roughnessMap={maps.r} roughness={0.86} />
+      </mesh>
+      <mesh position={[0, -0.19, 0]} receiveShadow>
+        <boxGeometry args={[width + 0.24, 0.4, depth + 0.24]} />
+        <meshStandardMaterial color="#141116" roughness={0.95} />
+      </mesh>
+    </group>
   );
 }
 
@@ -275,6 +281,7 @@ function PbrWall({ object }: { object: SceneObject }) {
   const width = Math.max(0.1, object.dimensions?.x ?? 3);
   const height = Math.max(0.1, object.dimensions?.y ?? 3);
   const depth = Math.max(0.05, object.dimensions?.z ?? 0.24);
+  const isCutaway = height < 1.8;
   const maps = useMemo(() => {
     const rx = Math.max(1, Math.round(width / 3));
     const d = diff.clone();
@@ -283,29 +290,110 @@ function PbrWall({ object }: { object: SceneObject }) {
     [d, n, r].forEach((tex) => {
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(rx, 1);
+      tex.repeat.set(rx, Math.max(0.35, height / 3));
       tex.needsUpdate = true;
     });
     d.colorSpace = THREE.SRGBColorSpace;
     return { d, n, r };
-  }, [diff, normal, rough, width]);
+  }, [diff, normal, rough, width, height]);
 
   return (
     <group>
       <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[width, height, depth]} />
-        <meshStandardMaterial color={object.color || '#9c9082'} map={maps.d} normalMap={maps.n} roughnessMap={maps.r} roughness={0.94} />
+        <meshStandardMaterial color={object.color || '#8c8378'} map={maps.d} normalMap={maps.n} roughnessMap={maps.r} roughness={0.94} />
       </mesh>
-      <mesh position={[0, 0.1, 0]} castShadow receiveShadow>
-        <boxGeometry args={[width + 0.02, 0.2, depth + 0.06]} />
-        <meshStandardMaterial color="#30231b" roughness={0.88} />
+      <mesh position={[0, Math.min(0.1, height * 0.2), 0]} castShadow receiveShadow>
+        <boxGeometry args={[width + 0.02, Math.min(0.18, height * 0.35), depth + 0.05]} />
+        <meshStandardMaterial color="#251c17" roughness={0.9} />
       </mesh>
-      {height >= 1.8 && (
+      {isCutaway ? (
+        <mesh position={[0, height + 0.015, 0]} castShadow>
+          <boxGeometry args={[width + 0.03, 0.035, depth + 0.04]} />
+          <meshStandardMaterial color="#110e12" roughness={0.92} />
+        </mesh>
+      ) : (
         <mesh position={[0, height - 0.07, 0]} castShadow>
           <boxGeometry args={[width + 0.02, 0.14, depth + 0.07]} />
-          <meshStandardMaterial color="#30231b" roughness={0.88} />
+          <meshStandardMaterial color="#251c17" roughness={0.9} />
         </mesh>
       )}
+    </group>
+  );
+}
+
+function BattlemapBoard({
+  url,
+  size = 28,
+  onFloorClick,
+}: {
+  url: string;
+  size?: number;
+  onFloorClick?: (position: { x: number; z: number }) => void;
+}) {
+  const [texture, setTexture] = useState<THREE.Texture | null>(null);
+  const [aspect, setAspect] = useState(1);
+
+  useEffect(() => {
+    let active = true;
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
+    loader.load(
+      url,
+      (loaded) => {
+        if (!active) {
+          loaded.dispose();
+          return;
+        }
+        loaded.colorSpace = THREE.SRGBColorSpace;
+        loaded.anisotropy = 8;
+        const img = loaded.image as { width?: number; height?: number } | undefined;
+        if (img?.width && img?.height) {
+          setAspect(Math.max(0.4, Math.min(2.5, img.width / img.height)));
+        }
+        setTexture(loaded);
+      },
+      undefined,
+      () => {
+        if (active) setTexture(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [url]);
+
+  const boardW = aspect >= 1 ? size : size * aspect;
+  const boardD = aspect >= 1 ? size / aspect : size;
+
+  return (
+    <group>
+      <mesh
+        position={[0, 0.045, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        receiveShadow
+        onClick={(event) => {
+          if (event.delta > 6 || !onFloorClick) return;
+          event.stopPropagation();
+          onFloorClick({ x: event.point.x, z: event.point.z });
+        }}
+      >
+        <planeGeometry args={[boardW, boardD]} />
+        {texture ? (
+          <meshStandardMaterial map={texture} roughness={0.86} metalness={0.02} />
+        ) : (
+          <meshStandardMaterial color="#1d1a20" roughness={0.92} />
+        )}
+      </mesh>
+      {/* Moldura arquitetônica de diorama estilo Ordem Paranormal / A Vigília */}
+      <mesh position={[0, -0.18, 0]} receiveShadow>
+        <boxGeometry args={[boardW + 0.55, 0.42, boardD + 0.55]} />
+        <meshStandardMaterial color="#151116" roughness={0.92} />
+      </mesh>
+      <mesh position={[0, 0.035, 0]}>
+        <boxGeometry args={[boardW + 0.22, 0.02, boardD + 0.22]} />
+        <meshStandardMaterial color="#593822" roughness={0.62} metalness={0.35} />
+      </mesh>
     </group>
   );
 }
@@ -384,24 +472,27 @@ function SceneObjectMesh({
         ? <Suspense fallback={<ProceduralWall object={object} />}><PbrWall object={object} /></Suspense>
         : <ProceduralWall object={object} />;
       break;
-    case 'door':
+    case 'door': {
+      const doorH = Math.max(0.95, object.dimensions?.y ?? 2.2);
+      const isModernDoor = object.material === 'metal' || object.material === 'glass';
       piece = (
         <group>
-          <mesh position={[0, 1.1, 0]} castShadow receiveShadow>
-            <boxGeometry args={[1.08, 2.2, 0.12]} />
-            <meshStandardMaterial color="#4a3425" roughness={0.88} />
+          <mesh position={[0, doorH / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[1.08, doorH, 0.12]} />
+            <meshStandardMaterial color={isModernDoor ? '#465059' : '#4a3425'} metalness={isModernDoor ? 0.45 : 0.05} roughness={0.78} />
           </mesh>
-          <mesh position={[0, 2.22, 0]} castShadow><boxGeometry args={[1.28, 0.14, 0.2]} /><meshStandardMaterial color="#2f2118" roughness={0.92} /></mesh>
+          <mesh position={[0, doorH + 0.05, 0]} castShadow><boxGeometry args={[1.28, 0.1, 0.2]} /><meshStandardMaterial color={isModernDoor ? '#262c32' : '#261a13'} roughness={0.9} /></mesh>
           {[-0.58, 0.58].map((px) => (
-            <mesh key={px} position={[px, 1.12, 0]} castShadow><boxGeometry args={[0.12, 2.24, 0.19]} /><meshStandardMaterial color="#2f2118" roughness={0.92} /></mesh>
+            <mesh key={px} position={[px, doorH / 2, 0]} castShadow><boxGeometry args={[0.11, doorH + 0.04, 0.19]} /><meshStandardMaterial color={isModernDoor ? '#262c32' : '#261a13'} roughness={0.9} /></mesh>
           ))}
-          {[0.55, 1.65].map((by) => (
-            <mesh key={by} position={[0, by, 0]} castShadow><boxGeometry args={[1.04, 0.08, 0.15]} /><meshStandardMaterial color="#2e3238" metalness={0.55} roughness={0.45} /></mesh>
-          ))}
-          <mesh position={[0.35, 1.05, 0.08]} castShadow><torusGeometry args={[0.06, 0.015, 8, 16]} /><meshStandardMaterial color={onDoorClick ? '#f5c276' : '#a68452'} emissive={onDoorClick ? '#d45a1e' : '#000000'} emissiveIntensity={onDoorClick ? 0.6 : 0} metalness={0.65} roughness={0.35} /></mesh>
+          <mesh position={[0.35, Math.min(1.02, doorH * 0.55), 0.08]} castShadow>
+            <torusGeometry args={[0.06, 0.015, 8, 16]} />
+            <meshStandardMaterial color={onDoorClick ? '#f5c276' : '#a68452'} emissive={onDoorClick ? '#d45a1e' : '#000000'} emissiveIntensity={onDoorClick ? 0.65 : 0} metalness={0.65} roughness={0.35} />
+          </mesh>
         </group>
       );
       break;
+    }
     case 'window':
       piece = (
         <group>
@@ -455,17 +546,19 @@ function SceneObjectMesh({
     case 'ceiling_module':
       piece = <mesh position={[0, 3.98, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[6, 6]} /><meshStandardMaterial color="#dcd7ca" roughness={0.9} /></mesh>;
       break;
-    case 'furniture':
-      if (object.variant === 'table') {
+    case 'furniture': {
+      const classicWoodOrFabric = object.material !== 'metal' && object.material !== 'tile' && object.material !== 'glass';
+      if (object.variant === 'table' && classicWoodOrFabric) {
         piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="WoodenTable_01" position={[0, 0, 0]} scale={1.25} /></Suspense>;
-      } else if (object.variant === 'chair') {
-        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="ArmChair_01" position={[0, 0, 0]} scale={1.2} /></Suspense>;
-      } else if (object.variant === 'cabinet') {
-        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="GothicCabinet_01" position={[0, 0, 0]} scale={1.15} /></Suspense>;
+      } else if (object.variant === 'chair' && classicWoodOrFabric) {
+        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="ArmChair_01" position={[0, 0, 0]} scale={1.15} /></Suspense>;
+      } else if (object.variant === 'cabinet' && classicWoodOrFabric) {
+        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="GothicCabinet_01" position={[0, 0, 0]} scale={1.12} /></Suspense>;
       } else {
         piece = <ProceduralFurniture object={object} />;
       }
       break;
+    }
     case 'light':
       if (object.variant === 'lantern') {
         piece = (
@@ -631,61 +724,67 @@ export function GameScene({
     return positions;
   }, []);
 
+  const hasBattlemap = Boolean(environment?.battlemapUrl);
+  const hasInteriorWalls = useMemo(
+    () => objects.some((object) => object.kind === 'wall' || object.kind === 'wall_module'),
+    [objects],
+  );
+  const visibleObjects = useMemo(() => {
+    if (!hasBattlemap) return objects;
+    // Em modo Mapa 2D Ilustrado (estilo Ordem Paranormal / A Vigília), mantemos luzes, portas e NPCs sobre o mapa ilustrado
+    return objects.filter((object) => object.kind === 'light' || object.kind === 'npc' || object.kind === 'door');
+  }, [objects, hasBattlemap]);
+
   const isDay = environment?.timeOfDay === 'day';
   const isMoody = !isDay;
-  const bgColor = isMoody ? '#182230' : (environment?.backgroundColor || '#6c859c');
-  const fogColor = isMoody ? '#1e2b3b' : (environment?.fogColor || '#7f97ab');
-  const fogNear = environment?.weather === 'fog' ? 12 : isMoody ? 26 : 38;
-  const fogFar = environment?.weather === 'fog' ? 58 : isMoody ? 88 : 115;
-
-  const distantHills = useMemo(() => (
-    Array.from({ length: 16 }, (_, index) => {
-      const angle = (index / 16) * Math.PI * 2;
-      const dist = 46 + (index % 3) * 6;
-      return {
-        x: Math.cos(angle) * dist,
-        z: Math.sin(angle) * dist,
-        radius: 10 + (index % 4) * 3.5,
-        height: 4.5 + (index % 3) * 2.5,
-      };
-    })
-  ), []);
+  const bgColor = hasInteriorWalls || hasBattlemap
+    ? '#07090d'
+    : isMoody
+      ? '#0d121a'
+      : (environment?.backgroundColor || '#4d6375');
+  const fogColor = hasInteriorWalls || hasBattlemap
+    ? '#090c12'
+    : isMoody
+      ? '#101722'
+      : (environment?.fogColor || '#5e7487');
+  const fogNear = environment?.weather === 'fog' ? 16 : 34;
+  const fogFar = environment?.weather === 'fog' ? 68 : 112;
 
   return (
     <Canvas
       shadows={quality !== 'low'}
       dpr={dpr}
-      camera={{ position: [0, 12, 18], fov: 50 }}
+      camera={{ position: [15.5, 17.5, 18.5], fov: 31 }}
       gl={{
         antialias: quality !== 'low',
         alpha: true,
         powerPreference: 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.08,
+        toneMappingExposure: 1.12,
       }}
       performance={{ min: 0.5 }}
       style={{ position: embedded ? 'absolute' : 'fixed', inset: 0, background: bgColor }}
     >
       <color attach="background" args={[bgColor]} />
       <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
-      <ambientLight intensity={isMoody ? 0.3 : 0.48} color={environment?.ambientColor || '#9ab0c9'} />
-      <hemisphereLight color={isMoody ? '#869db8' : '#d7e1eb'} groundColor="#241610" intensity={isMoody ? 0.48 : 0.78} />
+      <ambientLight intensity={isMoody ? 0.36 : 0.54} color={environment?.ambientColor || '#9ab0c9'} />
+      <hemisphereLight color={isMoody ? '#8da4bf' : '#d7e1eb'} groundColor="#1c120d" intensity={isMoody ? 0.52 : 0.8} />
       <directionalLight
-        intensity={isMoody ? 1.5 : 2.3}
-        color={isMoody ? '#93acc9' : '#c7d9ea'}
-        position={[-12, 19, 18]}
+        intensity={isMoody ? 1.65 : 2.35}
+        color={isMoody ? '#a6bdd9' : '#d5e4f2'}
+        position={[-14, 22, 16]}
         castShadow
         shadow-mapSize={quality === 'high' ? 2048 : 1024}
         shadow-camera-near={1}
-        shadow-camera-far={82}
-        shadow-camera-left={-34}
-        shadow-camera-right={34}
-        shadow-camera-top={34}
-        shadow-camera-bottom={-34}
-        shadow-bias={-0.0002}
+        shadow-camera-far={86}
+        shadow-camera-left={-32}
+        shadow-camera-right={32}
+        shadow-camera-top={32}
+        shadow-camera-bottom={-32}
+        shadow-bias={-0.00025}
       />
-      <pointLight intensity={isMoody ? 0.35 : 0.55} color="#6d86a8" position={[8, 7, 7]} />
-      <OrbitControls ref={controlsRef} target={[0, 2.0, -2.0]} enablePan enableRotate enableZoom minDistance={3} maxDistance={62} maxPolarAngle={Math.PI / 2 - 0.04} />
+      <pointLight intensity={isMoody ? 0.42 : 0.6} color="#e29b58" position={[10, 8, 9]} />
+      <OrbitControls ref={controlsRef} target={[0, 0.6, 0]} enablePan enableRotate enableZoom minDistance={4} maxDistance={66} maxPolarAngle={Math.PI / 2 - 0.05} />
       <CameraKeyboard controlsRef={controlsRef} />
       <SelectedObjectTracker
         selectedObjectId={selectedObjectId}
@@ -699,9 +798,30 @@ export function GameScene({
             <PbrRoom />
             <ManorProps />
           </>
+        ) : hasBattlemap && environment?.battlemapUrl ? (
+          <BattlemapBoard
+            url={environment.battlemapUrl}
+            size={environment.battlemapSize ?? 28}
+            onFloorClick={onFloorClick}
+          />
         ) : (!embedded || objects.length === 0) ? (
           <gridHelper args={[64, 64, 40, 40]} />
+        ) : hasInteriorWalls ? (
+          /* Plano invisível de clique para dioramas internos flutuantes estilo Enigma do Medo */
+          <mesh
+            position={[0, -0.01, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            onClick={(event) => {
+              if (event.delta > 6 || !onFloorClick) return;
+              event.stopPropagation();
+              onFloorClick({ x: event.point.x, z: event.point.z });
+            }}
+          >
+            <planeGeometry args={[90, 90]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
         ) : (
+          /* Base de diorama esculpida para cenários externos (sem cones geométricos artificiais) */
           <group>
             <mesh
               position={[0, -0.02, 0]}
@@ -713,18 +833,16 @@ export function GameScene({
                 onFloorClick({ x: event.point.x, z: event.point.z });
               }}
             >
-              <planeGeometry args={[150, 150]} />
-              <meshStandardMaterial color={isDay ? '#3c4c34' : '#1c241d'} roughness={0.96} />
+              <planeGeometry args={[62, 62]} />
+              <meshStandardMaterial color={isDay ? '#2d3a27' : '#171f19'} roughness={0.96} />
             </mesh>
-            {distantHills.map((hill, index) => (
-              <mesh key={index} position={[hill.x, hill.height * 0.35 - 0.5, hill.z]} scale={[1.3, 0.75, 1.1]}>
-                <coneGeometry args={[hill.radius, hill.height, 7]} />
-                <meshStandardMaterial color={isDay ? '#2e3c30' : '#141c21'} roughness={1} />
-              </mesh>
-            ))}
+            <mesh position={[0, -0.26, 0]}>
+              <boxGeometry args={[62.5, 0.46, 62.5]} />
+              <meshStandardMaterial color="#100e12" roughness={0.96} />
+            </mesh>
           </group>
         )}
-        {objects.map((object) => (
+        {visibleObjects.map((object) => (
           <SceneObjectMesh
             key={object.id}
             object={object}

@@ -84,40 +84,42 @@ const KINDS: SceneObjectKind[] = [
   'wall_module', 'door_module', 'window_module', 'floor_module', 'ceiling_module',
 ];
 
-const MAP_SYSTEM_PROMPT = `Você é um cenógrafo fiel de dioramas 3D para RPG de mesa (estilo Ordem Paranormal / A Vigília), não um narrador. Retorne SOMENTE JSON válido, sem Markdown nem explicações.
+const MAP_SYSTEM_PROMPT = `Você é um arquiteto de dioramas isométricos 3D em corte (estilo Enigma do Medo / Ordem Paranormal / Dungeon Alchemist), não um narrador. Retorne SOMENTE JSON válido, sem Markdown.
 
 Formato:
 {
-  "environment": {"backgroundColor":"#0e1117","fogColor":"#121620","ambientColor":"#9ab0c9","timeOfDay":"night|dusk|dawn|day","weather":"clear|rain|fog|snow|storm"},
-  "rooms": [{"x":0,"z":0,"width":18,"depth":16,"height":3.4,"floorMaterial":"wood","wallMaterial":"stone","floorColor":"#4f3a29","wallColor":"#5e544a","openings":[{"side":"south","offset":0,"width":1.6,"type":"door|opening|window"}]}],
-  "objects": [{"kind":"furniture","variant":"table","material":"wood","color":"#5a3e28","position":{"x":0,"y":0,"z":-2},"rotationY":0}]
+  "environment": {"backgroundColor":"#090c12","fogColor":"#0d1119","ambientColor":"#9ab0c9","timeOfDay":"night|dusk|dawn|day","weather":"clear|rain|fog|snow|storm"},
+  "rooms": [
+    {"x":0,"z":0,"width":14,"depth":12,"height":3.2,"floorMaterial":"tile","wallMaterial":"plaster","floorColor":"#3b434a","wallColor":"#687178","openings":[{"side":"south","offset":0,"width":1.6,"type":"door"},{"side":"north","offset":-3,"width":2.2,"type":"window"}]},
+    {"x":-11,"z":0,"width":8,"depth":12,"height":3.2,"floorMaterial":"tile","wallMaterial":"plaster","floorColor":"#323940","wallColor":"#687178","openings":[{"side":"east","offset":0,"width":1.6,"type":"door"}]}
+  ],
+  "objects": [{"kind":"furniture","variant":"workbench","material":"metal","color":"#4b555e","position":{"x":0,"y":0,"z":-3},"rotationY":0}]
 }
 
-REGRAS DE FIDELIDADE (OBRIGATÓRIO):
-1. Construa EXATAMENTE o local e todos os elementos pedidos na descrição, respeitando a época e o gênero do cenário:
-   - Cenário moderno/científico/investigação (laboratório, hospital, clínica, bunker, escritório, delegacia): use "rooms" com floorMaterial "tile"|"metal", wallMaterial "plaster"|"metal"|"tile", luz fria ("lamp" com color "#b8e2ff") e objetos compatíveis (lab_tank, workbench, computer, server_rack, stretcher, filing_cabinet, locker, control_panel, sink, stool, desk, chair, shelf). NUNCA coloque fogueira, tocha, barril de madeira ou casa medieval dentro de um laboratório!
-   - Cenário ao ar livre (floresta, vila, rua, cemitério, praça): NÃO feche o cenário com paredes de sala; use piso amplo (ex.: {"kind":"floor","variant":"terrain","material":"grass|dirt|stone","dimensions":{"x":38,"y":0.1,"z":38},"position":{"x":0,"y":0,"z":0}}) e distribua house, tree, dead_tree, fence, cart, well, gravestone, cross, campfire, lantern, torch.
-   - Interior medieval/gótico (taverna, igreja, mansão, biblioteca, cripta): use "rooms" amplas (16x14 até 26x22) conectadas por openings com mobília fiel ao tema (counter + barrel + fireplace na taverna; altar + bench + cross + candle na igreja; bookshelf + desk + sofa + rug na biblioteca/mansão; coffin + altar + pillar + torch na cripta).
-2. NUNCA invente objetos que contradigam o pedido e NUNCA deixe elementos importantes descritos pelo usuário de fora.
+ARQUITETURA E PLANTA BAIXA (ESTILO ORDEM PARANORMAL / ENIGMA DO MEDO):
+1. PLANTA MULTI-CÔMODOS ORGANIZADA (INTERIORES):
+   - Em vez de jogar objetos soltos num galpão gigante vazio, divida interiores em 2 a 4 cômodos retangulares encostados borda-com-borda (ex.: Sala Principal central em x=0,z=0 width=14 depth=12 + Sala Anexa oeste em x=-11,z=0 width=8 depth=12 + Sala Norte em x=0,z=-10 width=14 depth=8), conectados por portas ("door").
+   - As paredes NORTE (z negativo) e OESTE (x negativo) são as paredes altas de fundo do diorama 3/4; encoste nelas estantes, armários, racks, painéis, lareiras, pias e janelas. As paredes SUL e LESTE ficam em corte arquitetônico baixo para visão limpa da câmera.
+   - Alinhe TODOS os móveis ortogonalmente (rotationY = 0, 1.5708, 3.1416 ou -1.5708) em zonas funcionais claras:
+     * Laboratório/Hospital/Bunker: floorMaterial "tile"|"metal", wallMaterial "plaster"|"metal", luz fria ("lamp" color "#b8e2ff"). Zona de pesquisa (workbench + stool + sink), zona de contenção (lab_tank alinhados em par), zona técnica encostada na parede norte/oeste (server_rack, control_panel, computer + chair, filing_cabinet, locker), enfermaria (stretcher). NUNCA use casa medieval, fogueira, tocha ou barril num laboratório!
+     * Mansão/Delegacia/Escritório/Biblioteca: floorMaterial "wood"|"marble", wallMaterial "plaster"|"stone". Recepção/estudo (rug central + desk + chair + sofa), paredes norte/oeste forradas de bookshelf, cabinet, filing_cabinet, fireplace, luzes quentes (lamp, candle, lantern).
+     * Taverna/Igreja/Cripta: counter + stool + table + chair em grupos simétricos; igreja com fileiras de bench (step z=2.2) voltadas para altar + cross + pillar; cripta com pillar simétricos, coffin, altar e torch nas paredes.
+2. CENÁRIOS AO AR LIVRE (VILA, FLORESTA, RUA, CEMITÉRIO):
+   - NÃO use "rooms" fechadas para a área externa. Crie uma base ampla {"kind":"floor","variant":"terrain","material":"grass|dirt|stone","dimensions":{"x":36,"y":0.1,"z":36},"position":{"x":0,"y":0,"z":0}} E uma estrada/caminho central {"kind":"floor","variant":"terrain","material":"dirt|stone","dimensions":{"x":5,"y":0.1,"z":34},"position":{"x":0,"y":0,"z":0}}.
+   - Em vilas/ruas: posicione "house" alinhadas nos lados da estrada (ex.: x=-9 e x=9, viradas para a rua com rotationY=1.5708 e -1.5708), cercas ("fence") em linha ("step"), poço/fonte na praça, postes/lanternas margeando o caminho e árvores ("tree"/"dead_tree") apenas na borda externa (|x|>12 ou |z|>12), nunca bloqueando a rua!
 
-TAMANHO, ALINHAMENTO E GRUPOS:
-- Área jogável: x e z entre -30 e 30 (até 60m x 60m). Salas podem ter width/depth até 50.
-- SEMPRE use "position.y": 0 (todos os objetos têm origem no chão; velas colocadas sobre uma mesa, altar ou balcão são apoiadas automaticamente no tampo).
-- ORGANIZAÇÃO ESPACIAL: Encoste armários/estantes/bancadas/racks/arquivos nas paredes (deixando 1m livre de portas), centralize tapetes/mesas/fogueiras no meio com pelo menos 1.5m entre móveis, alinhe cadeiras ao redor de mesas e posicione luzes nos cantos ou sobre mesas. Nunca empilhe objetos no mesmo ponto.
-- Mantenha livre um raio de 1m ao redor de x=0,z=3 (onde o jogador nasce) e deixe corredores de circulação.
-- Para preencher áreas grandes sem gastar muitos objetos no JSON, você pode usar "count" (2 a 40) em qualquer item de objects:
-  * Floresta/cemitério/vila: {"kind":"vegetation","variant":"tree","material":"wood","count":20,"area":{"x":0,"z":0,"width":36,"depth":36}}
-  * Fileiras (bancos de igreja, pilares, cercas): {"kind":"furniture","variant":"bench","material":"wood","count":5,"position":{"x":-3.5,"y":0,"z":-7},"step":{"x":0,"z":2.2}}
-  * Círculo (cadeiras ao redor de mesa/fogueira): {"kind":"furniture","variant":"chair","material":"wood","count":6,"position":{"x":0,"y":0,"z":-2},"radius":1.9}
+REGRAS DE COORDENADAS E GRUPOS:
+- Área jogável: x e z entre -28 e 28. SEMPRE use "position.y": 0.
+- Deixe x=0, z=3 livre (spawn do jogador) e corredores de 2m entre zonas.
+- Use "count" com "step" (fileiras perfeitas de bancos, pilares, racks, cercas, tanques) ou "radius" (cadeiras ao redor de mesa). Evite espalhar móveis internos aleatoriamente.
 
 CAMPOS PERMITIDOS:
 - kind: ${KINDS.join('|')}
 - variant: ${ALLOWED_VARIANTS.join('|')}
 - material: ${ALLOWED_MATERIALS.join('|')}
-- color: #RRGGBB; rotationY em radianos; scale entre 0.5 e 3.
-- Para kind "npc", informe assetName com o nome/papel (ex.: "Taverneiro", "Druida", "Cultista", "Vigia").
-- assetId apenas para kind "asset": ${REAL_ASSETS.map((asset) => asset.id).join('|')}. NUNCA invente outro assetId.
-- Inclua várias luzes quentes pontuais (candle, torch, lantern, campfire) para criar o clima sombrio de diorama, com até ${MAX_SCENE_OBJECTS} objetos finais após expansão de grupos.`;
+- color: #RRGGBB; rotationY em radianos; scale entre 0.7 e 2.2.
+- Para kind "npc", informe assetName com o nome/papel (ex.: "Cientista-Chefe", "Investigador", "Ocultista", "Vigia").
+- assetId apenas para kind "asset": ${REAL_ASSETS.map((asset) => asset.id).join('|')}. NUNCA invente outro assetId.`;
 
 export function parseGeneratedObjects(response: string): SceneObject[] {
   return buildGeneratedScene(response, REAL_ASSET_IDS, createLocalId).objects;
