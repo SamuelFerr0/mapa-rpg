@@ -165,7 +165,17 @@ export async function generateMapScene(description: string, variation = 0): Prom
       return { objects: validated.objects, environment: built.environment };
     }
   } catch {
-    // Fallback determinístico caso a IA falhe ou esteja offline
+    // Fallback estruturado semântico caso a IA falhe ou esteja offline
+  }
+
+  const lower = trimmedDescription.toLowerCase();
+  if (/sai|lado de fora|exterior|jardim|floresta|bosque/.test(lower)) {
+    const { buildSemanticGridScene } = await import('@/lib/procedural-layout');
+    return buildSemanticGridScene({ theme: /floresta|bosque/.test(lower) ? 'forest' : 'mansion', outdoor: true });
+  }
+  if (/mans[aã]o|casar[aã]o|pal[aá]cio/.test(lower)) {
+    const { buildSemanticGridScene } = await import('@/lib/procedural-layout');
+    return buildSemanticGridScene({ theme: 'mansion' });
   }
 
   return buildArchitecturalScene(trimmedDescription, createLocalId, variation);

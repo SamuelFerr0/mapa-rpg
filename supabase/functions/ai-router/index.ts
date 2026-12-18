@@ -1,7 +1,7 @@
 // Supabase Edge Function: server-side, free-only AI provider router.
 // AI credentials are read exclusively from the Edge Function environment.
 
-type Operation = "text" | "embed";
+type Operation = "text" | "embed" | "image";
 type Task = "master" | "map" | "summary" | "ooc";
 type ProviderName = "gemini" | "groq" | "zai" | "cloudflare" | "openrouter" | "sambanova";
 type SafeErrorCode = "timeout" | "http_error" | "invalid_response" | "empty_response" | "invalid_embedding" | "request_failed";
@@ -49,7 +49,7 @@ const DEFAULT_PROVIDER_ORDER: readonly ProviderName[] = [
 ];
 const PROVIDER_NAMES = new Set<string>(DEFAULT_PROVIDER_ORDER);
 const TASKS = new Set<Task>(["master", "map", "summary", "ooc"]);
-const OPERATIONS = new Set<Operation>(["text", "embed"]);
+const OPERATIONS = new Set<Operation>(["text", "embed", "image"]);
 
 const GEMINI_MODELS = [
   "gemini-2.5-flash",
@@ -655,6 +655,36 @@ async function handleEmbed(input: AIInput): Promise<Response> {
   }
 }
 
+async function handleImage(input: AIInput): Promise<Response> {
+  const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim();
+  const token = Deno.env.get("CLOUDFLARE_API_TOKEN")?.trim();
+  if (!accountId || !token) {
+    return responseJson(503, { error: "Free image generation requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN." });
+  }
+  const model = "@cf/black-forest-labs/flux-1-schnell";
+  try {
+    const res = await fetchWithTimeout(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`,
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ prompt: input.prompt, num_steps: 4 }),
+      },
+    );
+    if (!res.ok) return responseJson(502, { error: "Cloudflare free image provider failed." });
+    const data = asRecord(await res.json());
+    const result = asRecord(data?.result);
+    const b64 = typeof result?.image === "string" ? result.image : null;
+    if (!b64) return responseJson(502, { error: "Cloudflare image response was empty." });
+    return responseJson(200, { imageDataUrl: `data:image/png;base64,${b64}`, provider: "cloudflare", model });
+  } catch {
+    return responseJson(502, { error: "Cloudflare free image provider timed out or failed." });
+  }
+}
+
 Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (request.method !== "POST") {
@@ -688,7 +718,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
       return responseJson(400, { error: message });
     }
 
-    return input.operation === "embed" ? await handleEmbed(input) : await handleText(input);
+    if (input.operation === "embed") return await handleEmbed(input);
+    if (input.operation === "image") return await handleImage(input);
+    return await handleText(input);
   } catch (error) {
     if (error instanceof AuthError) return responseJson(error.status, { error: error.message });
     console.error(JSON.stringify({ event: "ai_router_unhandled_error" }));

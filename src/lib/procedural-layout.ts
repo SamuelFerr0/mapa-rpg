@@ -1,0 +1,157 @@
+import type { SceneObject } from '@/types';
+import { createLocalId } from './localWorkspace';
+import { buildGeneratedScene, type SceneEnvironment } from './scene-builder';
+import { validateAndRepairScene } from './spatial-validator';
+
+export type SemanticRoomRole =
+  | 'hall'
+  | 'library'
+  | 'dining'
+  | 'study'
+  | 'bedroom'
+  | 'corridor'
+  | 'tavern_main'
+  | 'crypt'
+  | 'lab';
+
+export interface SemanticRoomSpec {
+  id: string;
+  name: string;
+  role: SemanticRoomRole;
+  width: number;
+  depth: number;
+}
+
+export interface SemanticLayoutOptions {
+  theme: 'mansion' | 'tavern' | 'dungeon' | 'forest' | 'lab' | 'city';
+  outdoor?: boolean;
+  rooms?: SemanticRoomSpec[];
+}
+
+const DEFAULT_MANSION_ROOMS: SemanticRoomSpec[] = [
+  { id: 'r-hall', name: 'Hall de Entrada', role: 'hall', width: 12, depth: 10 },
+  { id: 'r-lib', name: 'Biblioteca', role: 'library', width: 10, depth: 10 },
+  { id: 'r-dining', name: 'Sala de Jantar', role: 'dining', width: 12, depth: 8 },
+  { id: 'r-study', name: 'Escritório', role: 'study', width: 10, depth: 8 },
+];
+
+function propsForRoom(role: SemanticRoomRole, cx: number, cz: number, w: number, d: number) {
+  const northZ = cz - d / 2 + 0.9;
+  const westX = cx - w / 2 + 0.9;
+  const props: Array<Record<string, unknown>> = [
+    { kind: 'light', variant: 'ceiling_light', color: '#ffd8a8', position: { x: cx, y: 0, z: cz } },
+  ];
+
+  if (role === 'hall') {
+    props.push(
+      { kind: 'furniture', variant: 'rug', material: 'fabric', color: '#6b2028', position: { x: cx, y: 0, z: cz } },
+      { kind: 'furniture', variant: 'sofa', material: 'fabric', position: { x: westX + 0.4, y: 0, z: cz }, rotationY: Math.PI / 2 },
+      { kind: 'light', variant: 'lamp', color: '#ffcf87', position: { x: cx + w / 2 - 1.2, y: 0, z: northZ } },
+    );
+  } else if (role === 'library' || role === 'study') {
+    props.push(
+      { kind: 'asset', assetId: 'wooden_bookshelf_worn', position: { x: cx - 1.8, y: 0, z: northZ }, rotationY: 0 },
+      { kind: 'asset', assetId: 'wooden_bookshelf_worn', position: { x: cx + 1.8, y: 0, z: northZ }, rotationY: 0 },
+      { kind: 'asset', assetId: 'WoodenTable_01', position: { x: cx, y: 0, z: cz }, rotationY: 0 },
+      { kind: 'asset', assetId: 'WoodenChair_01', position: { x: cx, y: 0, z: cz + 1.2 }, rotationY: Math.PI },
+    );
+  } else if (role === 'dining' || role === 'tavern_main') {
+    props.push(
+      { kind: 'asset', assetId: 'WoodenTable_01', position: { x: cx, y: 0, z: cz }, rotationY: 0 },
+      { kind: 'asset', assetId: 'WoodenChair_01', position: { x: cx - 1.3, y: 0, z: cz }, rotationY: Math.PI / 2 },
+      { kind: 'asset', assetId: 'WoodenChair_01', position: { x: cx + 1.3, y: 0, z: cz }, rotationY: -Math.PI / 2 },
+      { kind: 'asset', assetId: 'Barrel_01', position: { x: westX, y: 0, z: northZ }, rotationY: 0 },
+    );
+  } else if (role === 'lab') {
+    props.push(
+      { kind: 'furniture', variant: 'workbench', material: 'metal', position: { x: cx, y: 0, z: northZ + 0.4 }, rotationY: 0 },
+      { kind: 'furniture', variant: 'lab_tank', material: 'glass', color: '#3ce0b5', position: { x: westX, y: 0, z: northZ }, rotationY: 0 },
+    );
+  } else {
+    props.push(
+      { kind: 'furniture', variant: 'chest', material: 'wood', position: { x: cx, y: 0, z: northZ }, rotationY: 0 },
+    );
+  }
+
+  return props;
+}
+
+export function buildSemanticGridScene(options: SemanticLayoutOptions): {
+  objects: SceneObject[];
+  environment: SceneEnvironment;
+} {
+  if (options.outdoor || options.theme === 'forest') {
+    const raw = {
+      environment: {
+        backgroundColor: '#101820',
+        fogColor: '#16222c',
+        ambientColor: '#9ab8cc',
+        timeOfDay: 'dusk',
+        weather: 'clear',
+      },
+      objects: [
+        { kind: 'floor', variant: 'terrain', material: 'grass', dimensions: { x: 38, y: 0.12, z: 38 }, position: { x: 0, y: 0, z: 0 } },
+        { kind: 'floor', variant: 'terrain', material: 'dirt', dimensions: { x: 4.5, y: 0.13, z: 32 }, position: { x: 0, y: 0, z: 0 } },
+        ...(options.theme !== 'forest'
+          ? [{ kind: 'furniture', variant: 'house', material: 'stone', position: { x: 0, y: 0, z: -12 }, rotationY: 0 }]
+          : []),
+        { kind: 'vegetation', variant: 'tree', position: { x: -8, y: 0, z: -6 } },
+        { kind: 'vegetation', variant: 'tree', position: { x: 8, y: 0, z: -5 } },
+        { kind: 'vegetation', variant: 'tree', position: { x: -10, y: 0, z: 4 } },
+        { kind: 'vegetation', variant: 'tree', position: { x: 10, y: 0, z: 6 } },
+        { kind: 'vegetation', variant: 'bush', position: { x: -5, y: 0, z: -2 } },
+        { kind: 'vegetation', variant: 'bush', position: { x: 5, y: 0, z: 2 } },
+        { kind: 'asset', assetId: 'rock_moss_set_01', position: { x: -7, y: 0, z: 10 } },
+        { kind: 'asset', assetId: 'street_lamp_01', position: { x: 3.2, y: 0, z: -2 } },
+        { kind: 'light', variant: 'lantern', color: '#ffd089', position: { x: -3.2, y: 0, z: 4 } },
+      ],
+    };
+    const built = buildGeneratedScene(JSON.stringify(raw), new Set(['rock_moss_set_01', 'street_lamp_01']), createLocalId);
+    const validated = validateAndRepairScene(built.objects);
+    return { objects: validated.objects, environment: built.environment };
+  }
+
+  const rooms = options.rooms?.length ? options.rooms : DEFAULT_MANSION_ROOMS;
+  const floorMat = options.theme === 'lab' ? 'tile' : options.theme === 'dungeon' ? 'stone' : 'wood';
+  const wallMat = options.theme === 'lab' ? 'metal' : options.theme === 'dungeon' ? 'stone' : 'plaster';
+
+  // Posiciona em grade 2x2 borda-com-borda para garantir conectividade sem vãos
+  const placedRooms: Array<Record<string, unknown>> = [];
+  const allProps: Array<Record<string, unknown>> = [];
+
+  const coords = [
+    { x: -6, z: -5 },
+    { x: 5, z: -5 },
+    { x: -6, z: 4 },
+    { x: 5, z: 4 },
+  ];
+
+  rooms.slice(0, 4).forEach((room, i) => {
+    const pos = coords[i];
+    const openings: Array<{ side: string; offset: number; width: number; type: string }> = [];
+    if (i === 0) openings.push({ side: 'east', offset: 0, width: 1.6, type: 'door' }, { side: 'south', offset: 0, width: 1.6, type: 'door' });
+    if (i === 1) openings.push({ side: 'west', offset: 0, width: 1.6, type: 'door' }, { side: 'south', offset: 0, width: 1.6, type: 'door' });
+    if (i === 2) openings.push({ side: 'north', offset: 0, width: 1.6, type: 'door' }, { side: 'east', offset: 0, width: 1.6, type: 'door' });
+    if (i === 3) openings.push({ side: 'north', offset: 0, width: 1.6, type: 'door' }, { side: 'west', offset: 0, width: 1.6, type: 'door' });
+
+    placedRooms.push({
+      x: pos.x,
+      z: pos.z,
+      width: room.width,
+      depth: room.depth,
+      height: 3.4,
+      floorMaterial: floorMat,
+      wallMaterial: wallMat,
+      openings,
+    });
+    allProps.push(...propsForRoom(room.role, pos.x, pos.z, room.width, room.depth));
+  });
+
+  const built = buildGeneratedScene(
+    JSON.stringify({ rooms: placedRooms, objects: allProps }),
+    new Set(['wooden_bookshelf_worn', 'WoodenTable_01', 'WoodenChair_01', 'Barrel_01']),
+    createLocalId,
+  );
+  const validated = validateAndRepairScene(built.objects);
+  return { objects: validated.objects, environment: built.environment };
+}
