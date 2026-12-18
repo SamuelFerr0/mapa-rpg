@@ -109,6 +109,7 @@ function PolyHavenModel({
   scale = 1,
   rotationY = 0,
   fitHeight,
+  maxFootprint = 3.2,
 }: {
   asset: string;
   url?: string;
@@ -116,6 +117,7 @@ function PolyHavenModel({
   scale?: number | [number, number, number];
   rotationY?: number;
   fitHeight?: number;
+  maxFootprint?: number;
 }) {
   const { scene } = useGLTF(url || `${ASSETS}/models/${asset}/${asset}_1k.gltf`);
   const normalized = useMemo(() => {
@@ -131,8 +133,12 @@ function PolyHavenModel({
       const box = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       box.getSize(size);
-      if (size.y > 0.001) {
-        model.scale.multiplyScalar(fitHeight / size.y);
+      const heightFactor = size.y > 0.001 ? fitHeight / size.y : 1;
+      const horizontalMax = Math.max(size.x, size.z);
+      const footprintFactor = horizontalMax > 0.001 ? maxFootprint / horizontalMax : heightFactor;
+      const safeScale = Math.min(heightFactor, footprintFactor);
+      if (Number.isFinite(safeScale) && safeScale > 0) {
+        model.scale.multiplyScalar(safeScale);
       }
       const fittedBox = new THREE.Box3().setFromObject(model);
       const center = new THREE.Vector3();
@@ -141,7 +147,7 @@ function PolyHavenModel({
     }
     wrapper.add(model);
     return wrapper;
-  }, [scene, fitHeight]);
+  }, [scene, fitHeight, maxFootprint]);
 
   return <primitive object={normalized} position={position} rotation={[0, rotationY, 0]} scale={scale} />;
 }

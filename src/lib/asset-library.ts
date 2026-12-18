@@ -16,6 +16,8 @@ export interface AssetCategoryMeta {
   description: string;
 }
 
+export type BiomeType = 'forest' | 'tavern' | 'dungeon' | 'urban' | 'mansion' | 'ruins' | 'lab';
+
 export interface AssetCatalogEntry {
   id: string;
   name: string;
@@ -29,6 +31,14 @@ export interface AssetCatalogEntry {
   defaultColor?: string;
   dimensions?: { x: number; y: number; z: number };
   fitHeight?: number;
+  maxFootprint?: number;
+  recommendedScale?: number;
+  pivot?: 'bottom_center' | 'center';
+  orientation?: 'front_z' | 'omni';
+  collider?: 'box' | 'cylinder' | 'none';
+  biomes?: BiomeType[];
+  usage?: string;
+  interactive?: boolean;
   defaultY?: number;
   tags: string[];
 }
@@ -95,6 +105,14 @@ const POLYHAVEN_ENTRIES: AssetCatalogEntry[] = POLYHAVEN_MODELS.map((m) => ({
   assetId: m.id,
   dimensions: m.dimensions,
   fitHeight: m.fitHeight,
+  maxFootprint: Math.max(m.dimensions.x, m.dimensions.z) * 1.15,
+  recommendedScale: 1,
+  pivot: 'bottom_center',
+  orientation: 'front_z',
+  collider: m.category === 'lighting' && m.defaultY ? 'none' : 'box',
+  biomes: m.category === 'vegetation' ? ['forest', 'ruins'] : ['tavern', 'mansion', 'dungeon', 'urban'],
+  usage: m.tags.slice(0, 3).join(', '),
+  interactive: m.category === 'furniture' || m.category === 'scenario_props',
   defaultY: m.defaultY ?? 0,
   tags: [...m.tags, '3d', 'cc0', 'polyhaven'],
 }));

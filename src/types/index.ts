@@ -37,6 +37,10 @@ export type SceneObjectKind = 'wall' | 'door' | 'window' | 'floor' | 'ceiling' |
 export interface SceneObject {
   id: string;
   kind: SceneObjectKind;
+  label?: string;
+  open?: boolean;
+  locked?: boolean;
+  spriteUrl?: string;
   assetId?: string;
   assetName?: string;
   variant?: string;
