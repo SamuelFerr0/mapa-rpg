@@ -160,7 +160,7 @@ export async function generateMapScene(description: string, variation = 0): Prom
       'map',
     );
     const built = buildGeneratedScene(aiResponse, REAL_ASSET_IDS, createLocalId);
-    if (built.objects.length > 0) {
+    if (built.objects.length >= 5) {
       const validated = validateAndRepairScene(built.objects);
       return { objects: validated.objects, environment: built.environment };
     }
@@ -169,6 +169,10 @@ export async function generateMapScene(description: string, variation = 0): Prom
   }
 
   const lower = trimmedDescription.toLowerCase();
+  if (/vila|vilarejo|aldeia|viking|n[oó]rdic/.test(lower)) {
+    const { buildSemanticGridScene } = await import('@/lib/procedural-layout');
+    return buildSemanticGridScene({ theme: 'village', outdoor: true });
+  }
   if (/sai|lado de fora|exterior|jardim|floresta|bosque/.test(lower)) {
     const { buildSemanticGridScene } = await import('@/lib/procedural-layout');
     return buildSemanticGridScene({ theme: /floresta|bosque/.test(lower) ? 'forest' : 'mansion', outdoor: true });

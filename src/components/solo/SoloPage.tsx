@@ -2232,7 +2232,32 @@ export default function SoloPage() {
                           ? 'border border-amber-900/45 bg-amber-950/20 text-center text-xs leading-5 text-amber-200/90'
                           : 'border-l-2 border-[#7a4425] bg-[#140907]/85 text-[#eadbc7]'
                   }`}>
-                    {message.content.split('\n').map((line, index) => <div key={index} className="whitespace-pre-line">{line || '\u00a0'}</div>)}
+                    {message.content.split('\n').map((line, index) => {
+                      const trimmed = line.trim();
+                      if (!trimmed) return <div key={index} className="h-2" />;
+                      const isHeading = /^#{1,3}\s+/.test(trimmed);
+                      const isBullet = /^[-*•]\s+/.test(trimmed);
+                      const cleanLine = trimmed.replace(/^#{1,3}\s+/, '').replace(/^[-*•]\s+/, '');
+                      const parts = cleanLine.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g).map((part, i) => {
+                        if (part.startsWith('**') && part.endsWith('**')) {
+                          return <strong key={i} className="font-semibold text-amber-100">{part.slice(2, -2)}</strong>;
+                        }
+                        if (part.startsWith('*') && part.endsWith('*')) {
+                          return <em key={i} className="italic text-[#f0dcc2]">{part.slice(1, -1)}</em>;
+                        }
+                        if (part.startsWith('`') && part.endsWith('`')) {
+                          return <code key={i} className="rounded bg-black/40 px-1 py-0.5 text-xs text-amber-200">{part.slice(1, -1)}</code>;
+                        }
+                        return part;
+                      });
+                      if (isHeading) {
+                        return <div key={index} className="mt-1.5 font-semibold tracking-wide text-amber-200">{parts}</div>;
+                      }
+                      if (isBullet) {
+                        return <div key={index} className="flex gap-1.5 pl-1"><span className="text-amber-400">•</span><span>{parts}</span></div>;
+                      }
+                      return <div key={index} className="whitespace-pre-line">{parts}</div>;
+                    })}
                     {warnings.length > 0 && (
                       <p className="mt-2 border-t border-amber-800/40 pt-1.5 text-[10px] text-amber-300/90" title={warnings.map((w) => w.reason).join(' | ')}>
                         ⚠️ Alerta de autonomia: a narrativa pode ter presumido postura/decisão não declarada ({warnings[0].pattern}). Você decide suas ações!

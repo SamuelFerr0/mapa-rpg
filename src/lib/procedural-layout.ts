@@ -23,7 +23,7 @@ export interface SemanticRoomSpec {
 }
 
 export interface SemanticLayoutOptions {
-  theme: 'mansion' | 'tavern' | 'dungeon' | 'forest' | 'lab' | 'city';
+  theme: 'mansion' | 'tavern' | 'dungeon' | 'forest' | 'lab' | 'city' | 'village';
   outdoor?: boolean;
   rooms?: SemanticRoomSpec[];
 }
@@ -80,7 +80,8 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
   objects: SceneObject[];
   environment: SceneEnvironment;
 } {
-  if (options.outdoor || options.theme === 'forest') {
+  if (options.outdoor || options.theme === 'forest' || options.theme === 'village') {
+    const isVillage = options.theme === 'village';
     const raw = {
       environment: {
         backgroundColor: '#101820',
@@ -89,24 +90,49 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
         timeOfDay: 'dusk',
         weather: 'clear',
       },
-      objects: [
-        { kind: 'floor', variant: 'terrain', material: 'grass', dimensions: { x: 38, y: 0.12, z: 38 }, position: { x: 0, y: 0, z: 0 } },
-        { kind: 'floor', variant: 'terrain', material: 'dirt', dimensions: { x: 4.5, y: 0.13, z: 32 }, position: { x: 0, y: 0, z: 0 } },
-        ...(options.theme !== 'forest'
-          ? [{ kind: 'furniture', variant: 'house', material: 'stone', position: { x: 0, y: 0, z: -12 }, rotationY: 0 }]
-          : []),
-        { kind: 'vegetation', variant: 'tree', position: { x: -8, y: 0, z: -6 } },
-        { kind: 'vegetation', variant: 'tree', position: { x: 8, y: 0, z: -5 } },
-        { kind: 'vegetation', variant: 'tree', position: { x: -10, y: 0, z: 4 } },
-        { kind: 'vegetation', variant: 'tree', position: { x: 10, y: 0, z: 6 } },
-        { kind: 'vegetation', variant: 'bush', position: { x: -5, y: 0, z: -2 } },
-        { kind: 'vegetation', variant: 'bush', position: { x: 5, y: 0, z: 2 } },
-        { kind: 'asset', assetId: 'rock_moss_set_01', position: { x: -7, y: 0, z: 10 } },
-        { kind: 'asset', assetId: 'street_lamp_01', position: { x: 3.2, y: 0, z: -2 } },
-        { kind: 'light', variant: 'lantern', color: '#ffd089', position: { x: -3.2, y: 0, z: 4 } },
-      ],
+      objects: isVillage
+        ? [
+            { kind: 'floor', variant: 'terrain', material: 'grass', dimensions: { x: 40, y: 0.12, z: 40 }, position: { x: 0, y: 0, z: 0 } },
+            { kind: 'floor', variant: 'terrain', material: 'dirt', dimensions: { x: 5.5, y: 0.13, z: 36 }, position: { x: 0, y: 0, z: 0 } },
+            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: -8.5, y: 0, z: -8 }, rotationY: Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: 8.5, y: 0, z: -8 }, rotationY: -Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: -8.5, y: 0, z: 5 }, rotationY: Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: 8.5, y: 0, z: 5 }, rotationY: -Math.PI / 2 },
+            { kind: 'furniture', variant: 'well', material: 'stone', position: { x: 0, y: 0, z: -2 }, rotationY: 0 },
+            { kind: 'asset', assetId: 'Barrel_01', position: { x: -4.5, y: 0, z: -6 } },
+            { kind: 'asset', assetId: 'wooden_crate_01', position: { x: 4.5, y: 0, z: 3 } },
+            { kind: 'light', variant: 'torch', color: '#ffb86b', position: { x: -3.2, y: 0, z: -5 } },
+            { kind: 'light', variant: 'torch', color: '#ffb86b', position: { x: 3.2, y: 0, z: -5 } },
+            { kind: 'light', variant: 'campfire', color: '#ff9d47', position: { x: 0, y: 0, z: -8 } },
+            { kind: 'vegetation', variant: 'tree', position: { x: -14, y: 0, z: -13 } },
+            { kind: 'vegetation', variant: 'tree', position: { x: 14, y: 0, z: -13 } },
+            { kind: 'vegetation', variant: 'tree', position: { x: -14, y: 0, z: 12 } },
+            { kind: 'vegetation', variant: 'tree', position: { x: 14, y: 0, z: 12 } },
+            { kind: 'vegetation', variant: 'bush', position: { x: -5, y: 0, z: 10 } },
+            { kind: 'asset', assetId: 'rock_moss_set_01', position: { x: 6, y: 0, z: 11 } },
+          ]
+        : [
+            { kind: 'floor', variant: 'terrain', material: 'grass', dimensions: { x: 38, y: 0.12, z: 38 }, position: { x: 0, y: 0, z: 0 } },
+            { kind: 'floor', variant: 'terrain', material: 'dirt', dimensions: { x: 4.5, y: 0.13, z: 32 }, position: { x: 0, y: 0, z: 0 } },
+            ...(options.theme !== 'forest'
+              ? [{ kind: 'furniture', variant: 'house', material: 'stone', position: { x: 0, y: 0, z: -12 }, rotationY: 0 }]
+              : []),
+            { kind: 'vegetation', variant: 'tree', position: { x: -8, y: 0, z: -6 } },
+            { kind: 'vegetation', variant: 'tree', position: { x: 8, y: 0, z: -5 } },
+            { kind: 'vegetation', variant: 'tree', position: { x: -10, y: 0, z: 4 } },
+            { kind: 'vegetation', variant: 'tree', position: { x: 10, y: 0, z: 6 } },
+            { kind: 'vegetation', variant: 'bush', position: { x: -5, y: 0, z: -2 } },
+            { kind: 'vegetation', variant: 'bush', position: { x: 5, y: 0, z: 2 } },
+            { kind: 'asset', assetId: 'rock_moss_set_01', position: { x: -7, y: 0, z: 10 } },
+            { kind: 'asset', assetId: 'street_lamp_01', position: { x: 3.2, y: 0, z: -2 } },
+            { kind: 'light', variant: 'lantern', color: '#ffd089', position: { x: -3.2, y: 0, z: 4 } },
+          ],
     };
-    const built = buildGeneratedScene(JSON.stringify(raw), new Set(['rock_moss_set_01', 'street_lamp_01']), createLocalId);
+    const built = buildGeneratedScene(
+      JSON.stringify(raw),
+      new Set(['rock_moss_set_01', 'street_lamp_01', 'Barrel_01', 'wooden_crate_01']),
+      createLocalId,
+    );
     const validated = validateAndRepairScene(built.objects);
     return { objects: validated.objects, environment: built.environment };
   }
