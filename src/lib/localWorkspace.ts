@@ -1,4 +1,5 @@
 import type { SceneObject } from '@/types';
+import type { CharacterVisualProfile } from '@/lib/character-visuals';
 
 export interface LocalMap {
   id: string;
@@ -19,6 +20,7 @@ export interface LocalCharacter {
   name: string;
   archetype: string;
   description: string;
+  visual?: CharacterVisualProfile;
   createdAt: string;
 }
 
@@ -63,7 +65,8 @@ export const localWorkspace = {
   characters: {
     list: () => readList<LocalCharacter>('forja.characters'),
     save: (character: LocalCharacter) => {
-      const next = [character, ...readList<LocalCharacter>('forja.characters')];
+      const list = readList<LocalCharacter>('forja.characters');
+      const next = [character, ...list.filter((item) => item.id !== character.id)];
       writeList('forja.characters', next);
       return next;
     },

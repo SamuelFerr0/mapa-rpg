@@ -1,6 +1,8 @@
 import { getSupabase } from '@/lib/supabase';
+import { normalizeCharacterProgression } from '@/lib/progression';
+import { normalizeCampaignRules } from '@/lib/roll-engine';
 import { createSoloCampaign } from '@/lib/solo-engine';
-import type { SoloCampaign, SoloChapter, SoloMemory, SoloMessage, SoloRollRecord } from '@/lib/solo-engine';
+import type { SoloCampaign, SoloChapter, SoloMemory, SoloMessage, SoloRollRecord, SoloRollRequest } from '@/lib/solo-engine';
 
 type SyncState = { messages: Set<string>; rolls: Set<string>; chapters: Set<string>; maxSequence: number };
 const syncStates = new Map<string, SyncState>();
@@ -38,13 +40,17 @@ function chapterFromRow(row: any): SoloChapter {
 }
 
 function rollFromRow(row: any): SoloRollRecord {
+  const rawReq = row.request && typeof row.request === 'object' ? { ...row.request } : {};
+  const outcome = rawReq.__outcome;
+  delete rawReq.__outcome;
   return {
     id: row.id,
-    request: row.request,
+    request: rawReq,
     formula: row.formula,
     rolls: Array.isArray(row.rolls) ? row.rolls : [],
     total: row.total,
     createdAt: row.created_at,
+    ...(outcome ? { outcome } : {}),
   };
 }
 
@@ -103,25 +109,60 @@ export const supabaseSoloCampaignStore = {
     });
 
     const fallback = createSoloCampaign(campaign.title);
+    const rawCharData = campaign.character_data && typeof campaign.character_data === 'object'
+      ? { ...campaign.character_data }
+      : {};
+    const campaignMeta = rawCharData.__campaignMeta && typeof rawCharData.__campaignMeta === 'object'
+      ? rawCharData.__campaignMeta
+      : null;
+    delete rawCharData.__campaignMeta;
+
+    const rawPending = campaign.pending_roll && typeof campaign.pending_roll === 'object'
+      ? { ...campaign.pending_roll }
+      : null;
+    let pendingRolls: SoloRollRequest[] = [];
+    let pendingRoll: SoloRollRequest | null = null;
+    if (rawPending) {
+      if (Array.isArray(rawPending.__queue)) {
+        pendingRolls = rawPending.__queue as SoloRollRequest[];
+      }
+      delete rawPending.__queue;
+      if (typeof rawPending.diceType === 'string') {
+        pendingRoll = rawPending as SoloRollRequest;
+      }
+      if (!pendingRolls.length && pendingRoll) {
+        pendingRolls = [pendingRoll];
+      }
+      if (!pendingRoll && pendingRolls.length) {
+        pendingRoll = pendingRolls[0];
+      }
+    }
+
+    const oocIdSet = new Set<string>(Array.isArray(campaignMeta?.oocMessageIds) ? campaignMeta.oocMessageIds : []);
+    const messagesWithChannel = messages.map((msg) => (oocIdSet.has(msg.id) ? { ...msg, channel: 'ooc' as const } : msg));
+
     return {
       ...fallback,
       id: campaign.id,
       title: campaign.title,
       summary: campaign.summary,
-      messages,
+      messages: messagesWithChannel,
       memories: (memoriesResult.data || []).map(memoryFromRow),
       chapters,
       rolls,
-      character: {
+      character: normalizeCharacterProgression({
         ...fallback.character,
-        ...(campaign.character_data || {}),
-        attributes: { ...fallback.character.attributes, ...(campaign.character_data?.attributes || {}) },
-        skills: { ...(fallback.character.skills || {}), ...(campaign.character_data?.skills || {}) },
-        inventory: Array.isArray(campaign.character_data?.inventory) ? campaign.character_data.inventory : fallback.character.inventory,
-      },
+        ...rawCharData,
+        attributes: { ...fallback.character.attributes, ...(rawCharData?.attributes || {}) },
+        skills: { ...(fallback.character.skills || {}), ...(rawCharData?.skills || {}) },
+        inventory: Array.isArray(rawCharData?.inventory) ? rawCharData.inventory : fallback.character.inventory,
+      }),
       map: campaign.current_map || null,
       playerPosition: campaign.player_position || fallback.playerPosition,
-      pendingRoll: campaign.pending_roll || null,
+      pendingRoll,
+      pendingRolls,
+      knowledge: Array.isArray(campaignMeta?.knowledge) ? campaignMeta.knowledge : [],
+      rulesConfig: normalizeCampaignRules(campaignMeta?.rulesConfig),
       revision: Number(campaign.revision || 0),
       createdAt: campaign.created_at,
       updatedAt: campaign.updated_at,
@@ -130,15 +171,31 @@ export const supabaseSoloCampaignStore = {
 
   async save(campaign: SoloCampaign, ownerId: string): Promise<{ ok: boolean; error?: string }> {
     const supabase = getSupabase();
+    const queue = campaign.pendingRolls?.length
+      ? campaign.pendingRolls
+      : campaign.pendingRoll
+        ? [campaign.pendingRoll]
+        : [];
+    const serializedPending = queue.length
+      ? { ...queue[0], ...(queue.length > 1 ? { __queue: queue } : {}) }
+      : null;
+
     const { error: campaignError } = await supabase.from('solo_campaigns').upsert({
       id: campaign.id,
       owner_id: ownerId,
       title: campaign.title,
       summary: campaign.summary,
-      character_data: campaign.character,
+      character_data: {
+        ...campaign.character,
+        __campaignMeta: {
+          knowledge: campaign.knowledge || [],
+          rulesConfig: campaign.rulesConfig,
+          oocMessageIds: campaign.messages.filter((m) => m.channel === 'ooc').map((m) => m.id),
+        },
+      },
       current_map: campaign.map,
       player_position: campaign.playerPosition,
-      pending_roll: campaign.pendingRoll,
+      pending_roll: serializedPending,
       revision: campaign.revision,
       created_at: campaign.createdAt,
       updated_at: campaign.updatedAt,
@@ -171,7 +228,7 @@ export const supabaseSoloCampaignStore = {
       id: roll.id,
       campaign_id: campaign.id,
       owner_id: ownerId,
-      request: roll.request,
+      request: roll.outcome ? { ...roll.request, __outcome: roll.outcome } : roll.request,
       formula: roll.formula,
       rolls: roll.rolls,
       total: roll.total,

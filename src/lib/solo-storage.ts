@@ -1,4 +1,6 @@
 import { localWorkspace } from '@/lib/localWorkspace';
+import { normalizeCharacterProgression } from '@/lib/progression';
+import { normalizeCampaignRules } from '@/lib/roll-engine';
 import { createSoloCampaign } from '@/lib/solo-engine';
 import type { SoloCampaign } from '@/lib/solo-engine';
 
@@ -31,23 +33,35 @@ export const soloCampaignStore: SoloCampaignStore = {
         updatedAt: editedMap.updatedAt,
       } : storedMap;
 
+      const hydratedCharacter = normalizeCharacterProgression({
+        ...fallback.character,
+        ...parsed.character,
+        attributes: { ...fallback.character.attributes, ...parsed.character.attributes },
+        skills: { ...(fallback.character.skills || {}), ...(parsed.character.skills || {}) },
+        inventory: Array.isArray(parsed.character.inventory) ? parsed.character.inventory : fallback.character.inventory,
+      });
+
+      const pendingRolls = Array.isArray(parsed.pendingRolls)
+        ? parsed.pendingRolls
+        : parsed.pendingRoll
+          ? [parsed.pendingRoll]
+          : [];
+
       return {
         ...fallback,
         ...parsed,
-        character: {
-          ...fallback.character,
-          ...parsed.character,
-          attributes: { ...fallback.character.attributes, ...parsed.character.attributes },
-          inventory: Array.isArray(parsed.character.inventory) ? parsed.character.inventory : fallback.character.inventory,
-        },
+        character: hydratedCharacter,
         messages: parsed.messages.filter((item): item is SoloCampaign['messages'][number] => Boolean(item && typeof item.content === 'string')),
         map: reconciledMap,
         memories: Array.isArray(parsed.memories) ? parsed.memories : fallback.memories,
         chapters: Array.isArray(parsed.chapters) ? parsed.chapters : fallback.chapters,
         rolls: Array.isArray(parsed.rolls) ? parsed.rolls : fallback.rolls,
+        knowledge: Array.isArray(parsed.knowledge) ? parsed.knowledge : fallback.knowledge,
+        rulesConfig: normalizeCampaignRules(parsed.rulesConfig),
         revision: Number.isFinite(parsed.revision) ? Number(parsed.revision) : fallback.revision,
         playerPosition: parsed.playerPosition || fallback.playerPosition,
-        pendingRoll: parsed.pendingRoll || null,
+        pendingRoll: pendingRolls[0] ?? parsed.pendingRoll ?? null,
+        pendingRolls,
       };
     } catch {
       return fallback;

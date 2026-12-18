@@ -1,22 +1,54 @@
 import { createLocalId } from '@/lib/localWorkspace';
 import type { SceneEnvironment } from '@/lib/map-generation';
-import { buildSkillsMap, RPG_SETTINGS, type RpgSettingId } from '@/lib/rpg-system';
+import {
+  filterKnowledgeForNarration,
+  type AutonomyViolation,
+  type KnowledgeCategory,
+  type KnowledgeEntry,
+  type KnowledgeLayer,
+  type MessageChannel,
+} from '@/lib/gm-protocol';
+import { buildModularGmGuidance, detectSceneModes } from '@/lib/gm-rules-reference';
+import {
+  createInitialProgression,
+  type CharacterProgression,
+} from '@/lib/progression';
+import {
+  analyzeActionMechanics,
+  DEFAULT_CAMPAIGN_RULES,
+  normalizeCampaignRules,
+  type CampaignRulesConfig,
+  type RollCategory,
+  type SoloRollOutcome,
+} from '@/lib/roll-engine';
+import { buildSkillsMap, findClassDef, RPG_SETTINGS, type AttributeKey, type RpgSettingId } from '@/lib/rpg-system';
+import type { CharacterVisualProfile } from '@/lib/character-visuals';
 import type { SceneObject } from '@/types';
 
 export type SoloMessageRole = 'user' | 'master' | 'system';
 export type SoloDiceType = 'fate' | 'mixed' | `d${number}`;
+
+export interface SoloMessageMetadata {
+  rollOutcomes?: SoloRollOutcome[];
+  autonomyWarnings?: AutonomyViolation[];
+  revealedSecrets?: string[];
+}
 
 export interface SoloMessage {
   id: string;
   role: SoloMessageRole;
   content: string;
   createdAt: string;
+  channel?: MessageChannel;
+  metadata?: SoloMessageMetadata;
 }
 
 export interface SoloCharacter {
   name: string;
   archetype: string;
   origin?: string;
+  description?: string;
+  visual?: CharacterVisualProfile;
   level?: number;
   rpgSetting?: RpgSettingId;
   health: number;
@@ -35,6 +67,7 @@ export interface SoloCharacter {
     vigor: number;
   };
   skills?: Record<string, number>;
+  progression?: CharacterProgression;
 }
 
 export interface SoloMap {
@@ -47,10 +80,23 @@ export interface SoloMap {
 }
 
 export interface SoloRollRequest {
+  id?: string;
   diceType: SoloDiceType;
   quantity: number;
   modifier: number;
   reason: string;
+  category?: RollCategory;
+  skillId?: string;
+  attribute?: AttributeKey;
+  dc?: number;
+  advantage?: boolean;
+  disadvantage?: boolean;
+  formula?: string;
+  actionIndex?: number;
+  actionTotal?: number;
+  damageFormula?: string;
+  resourceCost?: string;
+  secretIdToReveal?: string;
 }
 
 export interface SoloMemory {
@@ -78,6 +124,7 @@ export interface SoloRollRecord {
   rolls: number[];
   total: number;
   createdAt: string;
+  outcome?: SoloRollOutcome;
 }
 
 export interface SoloCampaign {
@@ -92,6 +139,9 @@ export interface SoloCampaign {
   map: SoloMap | null;
   playerPosition: { x: number; y: number; z: number };
   pendingRoll: SoloRollRequest | null;
+  pendingRolls?: SoloRollRequest[];
+  knowledge?: KnowledgeEntry[];
+  rulesConfig?: CampaignRulesConfig;
   revision: number;
   createdAt: string;
   updatedAt: string;
@@ -107,26 +157,38 @@ export interface MasterTurn {
   };
   character: {
     health?: number;
+    xpGain?: number;
     inventoryAdd: string[];
     inventoryRemove: string[];
   };
   roll: SoloRollRequest | null;
+  rolls: SoloRollRequest[];
   playerPosition: { x: number; y: number; z: number } | null;
   memories: Array<Pick<SoloMemory, 'kind' | 'key' | 'value'> & { pinned?: boolean }>;
+  revealSecretIds: string[];
+  newSecrets: Array<Omit<KnowledgeEntry, 'id' | 'createdAt' | 'revealed'>>;
 }
 
-export const SOLO_MASTER_PROMPT = `Você é o Mestre de uma campanha solo de RPG de mesa em português do Brasil. Conduza uma experiência neutra, realista e 100% fiel ao universo escolhido pelo jogador. Responda SOMENTE com um JSON válido, sem Markdown, neste formato:
-{"narrative":"texto da narrativa","summary":"resumo atualizado da campanha","memories":[{"kind":"npc|quest|clue|location|fact","key":"identificador-estavel","value":"fato duradouro e específico","pinned":false}],"map":{"action":"create|keep|none","name":"nome do local","description":"descrição arquitetônica detalhada do local e época"},"character":{"health":10,"inventoryAdd":[],"inventoryRemove":[]},"roll":{"diceType":"d20","quantity":1,"modifier":0,"reason":"motivo do teste"},"playerPosition":{"x":0,"y":0,"z":3}}
+export const SOLO_MASTER_PROMPT = `Você é o Mestre de uma campanha solo de RPG de mesa em português do Brasil. Conduza uma experiência imparcial, imersiva e 100% fiel ao universo escolhido pelo jogador. Responda SOMENTE com um JSON válido, sem Markdown, neste formato:
+{"narrative":"texto da narrativa","summary":"resumo atualizado","memories":[{"kind":"npc|quest|clue|location|fact","key":"id-estavel","value":"fato duradouro","pinned":false}],"newSecrets":[{"title":"título curto","layer":"gm_secret","category":"trap|creature|npc_motive|room_detail|plot|clue","content":"segredo oculto","publicHint":"indício público sutil","revealSkill":"percepcao","revealDc":15,"redactionKeywords":["termo-secreto"]}],"revealSecretIds":[],"map":{"action":"create|keep|none","name":"nome do local","description":"descrição arquitetônica e época"},"character":{"health":10,"xpGain":0,"inventoryAdd":[],"inventoryRemove":[]},"rolls":[{"diceType":"d20","quantity":1,"modifier":0,"reason":"motivo","category":"skill|attack|damage|attribute|saving_throw","skillId":"percepcao","dc":15}],"playerPosition":null}
 Regras OBRIGATÓRIAS:
-- FIDELIDADE ABSOLUTA À ÉPOCA E UNIVERSO DO JOGADOR: O texto do jogador define o universo e a época. Se o jogador mencionar Resident Evil, Umbrella, cidade, laboratório, hospital, delegacia, Ordem Paranormal ou qualquer contexto moderno, TODO o ambiente deve ser contemporâneo/moderno (asfalto, carros, postes elétricos, concreto, prédios, farmácias, viaturas, computadores). É TERMINANTEMENTE PROIBIDO mencionar tavernas, estalagens, aldeões, espadas, tochas ou idade média fora de campanhas explicitamente medievais!
-- PROIBIDO DITAR AÇÕES, SENTIMENTOS OU GANCHOS FORÇADOS: NUNCA decida o que o personagem do jogador pensa, sente ou faz; NUNCA diga que um lugar "convida sua curiosidade" nem empurre o jogador para um prédio/NPC; NUNCA invente que pessoas estão "desconfiadas de você" ou hostis sem que o jogador tenha provocado isso. Descreva de forma objetiva, concreta e realista apenas o ambiente imediato onde o jogador disse estar e deixe 100% da decisão livre para ele.
-- PROIBIDO INVENTAR ALÉM DO QUE ACONTECEU: Não crie inimigos, monstros, sangramentos, ataques surpresa ou saltos no tempo sem construção prévia. narrative deve ter 1 a 2 parágrafos curtos, diretos e sóbrios.
-- TROCA DE CENA IMEDIATA (map.action): Use OBRIGATORIAMENTE map.action="create" na primeira cena E SEMPRE que o jogador declarar que está em um novo local ou mudou de ambiente (ex.: "estou em um laboratório", "comecei no meio da cidade", "entro na delegacia"). Em map.name coloque o nome exato do novo local e em map.description descreva claramente a época (moderna vs. medieval) e a arquitetura do novo ambiente. Use "keep" apenas quando continuar exatamente no mesmo cômodo/local.
-- summary deve preservar fatos importantes, época/universo, locais e objetivo atual de forma enxuta.
-- memories registra apenas fatos duradouros; use [] quando não houver novidade.
-- health é a vida total atual depois da ação, nunca o dano. NUNCA reduza health em exploração comum.
-- Só peça roll quando o jogador tentar uma ação de risco/incerteza real; na abertura de cena ou mudança de local declarada pelo jogador, use roll=null.
-- Use playerPosition=null na maioria dos turnos. Não inclua comentários fora do JSON.`;
+1. FIDELIDADE ABSOLUTA À ÉPOCA E UNIVERSO: Se o jogador citar contexto moderno (Resident Evil, cidade, laboratório, delegacia, Ordem Paranormal), TODO o ambiente deve ser contemporâneo. Nunca mencione elementos medievais fora de campanhas medievais.
+2. AUTONOMIA TOTAL DO JOGADOR: NUNCA decida ou presuma ações, posturas ("você está ajoelhado/sentado/deitado/escondido"), deslocamentos ou decisões que o jogador não declarou explicitamente. Narre apenas o ambiente, NPCs e consequências do que foi declarado.
+3. CONTROLE DE SEGREDOS: NUNCA revele fatos em SEGREDOS BLOQUEADOS antes do teste correspondente passar na DT. Caso crie novos perigos/armadilhas/motivações ocultas, registre em "newSecrets" e descreva apenas o "publicHint" visível.
+4. ROLAGENS, MÚLTIPLOS ATAQUES E DT/CD:
+   - NUNCA invente resultados de dados na narrativa ("você tirou 16"). O sistema rolará os dados separadamente.
+   - Sempre informe "dc" (DT/CD) coerente em testes de habilidade, resistência ou ataque.
+   - Se o jogador declarar N ataques/disparos (ex.: 5 tiros), crie N itens separados em "rolls" respeitando as restrições descritas em ANÁLISE MECÂNICA.
+   - Use "rolls": [] em exploração pacífica ou abertura de cena sem risco imediato.
+5. TROCA DE CENA (map.action): Use "create" na primeira cena e sempre que o jogador mudar de ambiente; "keep" no mesmo local.
+6. health é a vida total após a ação (nunca subtraia em exploração comum). playerPosition deve ser null na maioria dos turnos.`;
+
+export const SOLO_OOC_PROMPT = `Você está respondendo FORA DO JOGO (OOC) ao jogador de RPG em português do Brasil.
+Regras OBRIGATÓRIAS:
+- Responda de forma objetiva, clara e concisa à dúvida sobre regras, DT/CD, modificadores, ficha, ações por turno ou funcionamento da campanha.
+- NÃO avance a história, NÃO narre eventos de cena e NÃO transforme a pergunta técnica em ação do personagem.
+- NUNCA revele o conteúdo secreto interno de itens em SEGREDOS BLOQUEADOS; informe apenas a DT/CD ou o tipo de teste necessário quando pertinente.
+- Responda em texto direto (sem JSON e sem Markdown excessivo).`;
 
 export const SOLO_CHAPTER_PROMPT = `Você organiza a memória canônica de uma campanha de RPG. Resuma o trecho recebido em português, em no máximo 350 palavras. Preserve nomes próprios, relações, motivações, promessas, decisões, ferimentos, itens, pistas, missões, locais visitados e mistérios ainda abertos. Não invente fatos, não narre uma continuação e não use Markdown. O resultado será usado como memória em turnos futuros.`;
 
@@ -136,47 +198,71 @@ const MEMORY_CHAR_BUDGET = 8_000;
 const CHAPTER_CHAR_BUDGET = 8_000;
 const MAX_RELEVANT_MESSAGES = 10;
 
-function message(role: SoloMessageRole, content: string): SoloMessage {
-  return { id: createLocalId(), role, content, createdAt: new Date().toISOString() };
+function message(
+  role: SoloMessageRole,
+  content: string,
+  channel?: MessageChannel,
+  metadata?: SoloMessageMetadata,
+): SoloMessage {
+  return {
+    id: createLocalId(),
+    role,
+    content,
+    createdAt: new Date().toISOString(),
+    ...(channel ? { channel } : {}),
+    ...(metadata ? { metadata } : {}),
+  };
 }
 
-export function createSoloMessage(role: SoloMessageRole, content: string) {
-  return message(role, content);
+export function createSoloMessage(
+  role: SoloMessageRole,
+  content: string,
+  channel?: MessageChannel,
+  metadata?: SoloMessageMetadata,
+) {
+  return message(role, content, channel, metadata);
 }
 
 export function createSoloCampaign(title = 'Campanha solo'): SoloCampaign {
   const now = new Date().toISOString();
+  const baseClass = findClassDef('Investigador');
+  const baseAttributes = { ...baseClass.attributes };
   return {
     id: createLocalId(),
     title,
     summary: 'A campanha acabou de começar. O jogador ainda definirá a cena inicial.',
     messages: [message(
       'master',
-      'Bem-vindo à sua campanha solo. Diga quem é seu personagem e onde a história começa. Eu vou narrar, lembrar dos acontecimentos e criar o mapa quando o primeiro cenário aparecer.'
+      'Bem-vindo à sua campanha solo. Diga quem é seu personagem e onde a história começa. Eu vou narrar, lembrar dos acontecimentos e criar o mapa quando o primeiro cenário aparecer.',
+      'ic',
     )],
     memories: [],
     chapters: [],
     rolls: [],
     character: {
       name: 'Agente',
-      archetype: 'Investigador',
+      archetype: baseClass.name,
       origin: 'Definido na Campanha',
       level: 1,
       rpgSetting: 'auto',
-      health: 15,
-      maxHealth: 15,
-      energy: 10,
-      maxEnergy: 10,
-      sanity: 14,
-      maxSanity: 14,
-      armorClass: 13,
-      inventory: ['Lanterna Tática', 'Mochila', 'Kit de Primeiros Socorros'],
-      attributes: { forca: 2, agilidade: 3, intelecto: 3, presenca: 2, vigor: 2 },
-      skills: buildSkillsMap(['investigacao', 'percepcao', 'furtividade']),
+      health: baseClass.maxHealth,
+      maxHealth: baseClass.maxHealth,
+      energy: baseClass.maxEnergy,
+      maxEnergy: baseClass.maxEnergy,
+      sanity: baseClass.maxSanity,
+      maxSanity: baseClass.maxSanity,
+      armorClass: baseClass.armorClass,
+      inventory: [...baseClass.starterGear],
+      attributes: baseAttributes,
+      skills: buildSkillsMap(baseClass.trainedSkills),
+      progression: createInitialProgression(baseAttributes),
     },
     map: null,
     playerPosition: { x: 0, y: 0, z: 3 },
     pendingRoll: null,
+    pendingRolls: [],
+    knowledge: [],
+    rulesConfig: { ...DEFAULT_CAMPAIGN_RULES },
     revision: 0,
     createdAt: now,
     updatedAt: now,
@@ -210,7 +296,7 @@ export function findRelevantOlderMessages(campaign: SoloCampaign, action: string
   if (!keywords.length) return [];
 
   return campaign.messages
-    .filter((item) => !recentIds.has(item.id) && item.role !== 'system')
+    .filter((item) => !recentIds.has(item.id) && item.role !== 'system' && item.channel !== 'ooc')
     .map((item) => {
       const content = normalizePromptText(item.content);
       const score = keywords.reduce((total, keyword) => total + (content.includes(keyword) ? 1 : 0), 0);
@@ -228,6 +314,7 @@ function recentMessages(campaign: SoloCampaign) {
   let characters = 0;
   for (let index = campaign.messages.length - 1; index >= 0; index--) {
     const item = campaign.messages[index];
+    if (item.channel === 'ooc') continue;
     if (selected.length >= 30 || characters + item.content.length > RECENT_CHAR_BUDGET) break;
     selected.unshift(item);
     characters += item.content.length;
@@ -327,7 +414,9 @@ export function buildMasterPrompt(campaign: SoloCampaign, action: string, semant
   const recentIds = new Set(recent.map((item) => item.id));
   const lexical = findRelevantOlderMessages(adapted, action, recent).slice(0, 5);
   const lexicalIds = new Set(lexical.map((item) => item.id));
-  const semantic = semanticMessages.filter((item) => !recentIds.has(item.id) && !lexicalIds.has(item.id)).slice(0, 4);
+  const semantic = semanticMessages
+    .filter((item) => item.channel !== 'ooc' && !recentIds.has(item.id) && !lexicalIds.has(item.id))
+    .slice(0, 4);
   const relevant = [...semantic, ...lexical]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((item) => formatPromptMessage(item, 800))
@@ -335,25 +424,59 @@ export function buildMasterPrompt(campaign: SoloCampaign, action: string, semant
 
   const effectiveSettingId = inferSettingFromText(`${action} ${adapted.summary}`) ?? adapted.character.rpgSetting ?? 'auto';
   const setting = RPG_SETTINGS.find((item) => item.id === effectiveSettingId) ?? RPG_SETTINGS[0];
+  const modes = detectSceneModes(action, adapted);
+  const guidance = buildModularGmGuidance(modes, effectiveSettingId);
+  const knowledgeCtx = filterKnowledgeForNarration(adapted.knowledge || []);
+  const rules = normalizeCampaignRules(adapted.rulesConfig);
+  const mechanics = analyzeActionMechanics(action, adapted.character, rules);
+
+  const trainedSkills = Object.fromEntries(
+    Object.entries(adapted.character.skills || {}).filter(([, value]) => Number(value) > 0),
+  );
+  const activePendingRolls = adapted.pendingRolls?.length
+    ? adapted.pendingRolls
+    : adapted.pendingRoll
+      ? [adapted.pendingRoll]
+      : [];
 
   return `CENÁRIO E ÉPOCA OBRIGATÓRIOS:
 ${setting.label} — ${setting.promptRule}
 
+ORIENTAÇÕES MODULARES DO MESTRE:
+${guidance}
+
 ESTADO ENXUTO DA CAMPANHA:
 ${JSON.stringify({
     title: adapted.title,
-    summary: adapted.summary.slice(-1800),
+    summary: adapted.summary.slice(-1600),
     character: {
       name: adapted.character.name,
       archetype: adapted.character.archetype,
+      level: adapted.character.level ?? 1,
       health: adapted.character.health,
       maxHealth: adapted.character.maxHealth,
+      energy: adapted.character.energy,
+      sanity: adapted.character.sanity,
+      armorClass: adapted.character.armorClass,
       inventory: adapted.character.inventory,
       attributes: adapted.character.attributes,
+      trainedSkills,
+    },
+    rulesConfig: {
+      actionEconomyMode: rules.actionEconomyMode,
+      maxAttacksPerTurn: rules.maxAttacksPerTurn,
+      multiAttackPenaltyStep: rules.multiAttackPenaltyStep,
+      defaultDcs: { easy: rules.defaultDcEasy, medium: rules.defaultDcMedium, hard: rules.defaultDcHard },
     },
     currentMap: adapted.map ? { name: adapted.map.name, description: adapted.map.description.slice(0, 400) } : null,
-    pendingRoll: adapted.pendingRoll,
+    pendingRolls: activePendingRolls,
   })}
+
+${mechanics.isAttackAction || mechanics.declaredActionCount > 1 ? `ANÁLISE MECÂNICA DA AÇÃO:\n${JSON.stringify(mechanics)}\n\n` : ''}CONHECIMENTO CONHECIDO / DESCOBERTO:
+${JSON.stringify(knowledgeCtx.visibleFacts.slice(-20))}
+
+SEGREDOS BLOQUEADOS (NÃO REVELE DETALHES OCULTOS SEM TESTE):
+${JSON.stringify(knowledgeCtx.lockedHooks.slice(-15))}
 
 MEMÓRIA CANÔNICA:
 ${JSON.stringify(campaignMemories(adapted, action).slice(-18).map((m) => ({ kind: m.kind, key: m.key, value: m.value })))}
@@ -364,19 +487,58 @@ ${JSON.stringify(chaptersWithinBudget(relevantChapters(adapted, action)).slice(-
 EVENTOS ANTIGOS RELEVANTES:
 ${relevant || 'Nenhum.'}
 
-HISTÓRICO RECENTE:
-${recent.map((item) => formatPromptMessage(item, 900)).join('\n\n') || 'Início da campanha.'}
+HISTÓRICO RECENTE (DENTRO DO JOGO):
+${recent.map((item) => formatPromptMessage(item, 850)).join('\n\n') || 'Início da campanha.'}
 
 AÇÃO / DECLARAÇÃO ATUAL DO JOGADOR:
 ${action}
 
-Responda respeitando estritamente a época/universo do jogador, sem ditar o que ele faz ou sente, e use map.action="create" se o jogador declarou ou mudou de local.`;
+Responda respeitando estritamente a época/universo do jogador, sem presumir ações/posturas não declaradas, sem revelar segredos bloqueados, e use map.action="create" se o jogador declarou ou mudou de local.`;
+}
+
+export function buildOocPrompt(campaign: SoloCampaign, question: string): string {
+  const rules = normalizeCampaignRules(campaign.rulesConfig);
+  const knowledgeCtx = filterKnowledgeForNarration(campaign.knowledge || []);
+  const pending = campaign.pendingRolls?.length
+    ? campaign.pendingRolls
+    : campaign.pendingRoll
+      ? [campaign.pendingRoll]
+      : [];
+
+  return `CONTEXTO TÉCNICO DA CAMPANHA (FORA DO JOGO / OOC):
+${JSON.stringify({
+    character: {
+      name: campaign.character.name,
+      archetype: campaign.character.archetype,
+      level: campaign.character.level ?? 1,
+      health: campaign.character.health,
+      maxHealth: campaign.character.maxHealth,
+      energy: campaign.character.energy,
+      sanity: campaign.character.sanity,
+      armorClass: campaign.character.armorClass,
+      attributes: campaign.character.attributes,
+      skills: campaign.character.skills,
+      inventory: campaign.character.inventory,
+      availablePoints: campaign.character.progression?.availablePoints ?? 0,
+    },
+    rulesConfig: rules,
+    pendingRolls: pending,
+    visibleFacts: knowledgeCtx.visibleFacts.slice(-10),
+    lockedChallengeHooks: knowledgeCtx.lockedHooks.slice(-10),
+    currentLocation: campaign.map?.name || 'Ainda não definido',
+    summary: campaign.summary.slice(-600),
+  })}
+
+PERGUNTA FORA DO JOGO (OOC) DO JOGADOR:
+${question}
+
+Responda objetivamente em português do Brasil sem avançar a narrativa nem revelar segredos fechados.`;
 }
 
 export function getChapterToSummarize(campaign: SoloCampaign) {
   const playable = campaign.messages
     .map((item, sequence) => ({ item, sequence }))
-    .filter(({ item }) => item.role !== 'system');
+    .filter(({ item }) => item.role !== 'system' && item.channel !== 'ooc');
   const summarizedCount = campaign.chapters.length ? playable.filter(({ sequence }) => sequence <= Math.max(...campaign.chapters.map((chapter) => chapter.endSequence))).length : 0;
   const start = summarizedCount;
   if (playable.length - 8 - start < CHAPTER_SIZE) return null;
@@ -416,6 +578,10 @@ function finiteNumber(value: unknown, fallback: number) {
 }
 
 const MEMORY_KINDS = new Set<SoloMemory['kind']>(['npc', 'quest', 'clue', 'location', 'fact']);
+const KNOWLEDGE_CATEGORIES = new Set<KnowledgeCategory>(['creature', 'trap', 'npc_motive', 'room_detail', 'plot', 'clue']);
+const KNOWLEDGE_LAYERS = new Set<KnowledgeLayer>(['world_truth', 'gm_secret', 'character_known', 'player_known', 'discovered']);
+const ROLL_CATEGORIES = new Set<RollCategory>(['attack', 'damage', 'skill', 'attribute', 'saving_throw', 'custom']);
+const VALID_ATTRIBUTES = new Set<AttributeKey>(['forca', 'agilidade', 'intelecto', 'presenca', 'vigor']);
 
 function parseMemoryList(value: unknown): MasterTurn['memories'] {
   if (!Array.isArray(value)) return [];
@@ -430,11 +596,69 @@ function parseMemoryList(value: unknown): MasterTurn['memories'] {
   }).slice(0, 20);
 }
 
+function parseNewSecrets(value: unknown): MasterTurn['newSecrets'] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const item = entry as Record<string, unknown>;
+    if (typeof item.title !== 'string' || typeof item.content !== 'string') return [];
+    const title = item.title.trim().slice(0, 120);
+    const content = item.content.trim().slice(0, 1000);
+    if (!title || !content) return [];
+    const layer = KNOWLEDGE_LAYERS.has(item.layer as KnowledgeLayer) ? (item.layer as KnowledgeLayer) : 'gm_secret';
+    const category = KNOWLEDGE_CATEGORIES.has(item.category as KnowledgeCategory) ? (item.category as KnowledgeCategory) : 'clue';
+    const revealDc = item.revealDc !== undefined ? Math.round(finiteNumber(item.revealDc, 15)) : undefined;
+    return [{
+      title,
+      layer,
+      category,
+      content,
+      ...(typeof item.publicHint === 'string' && item.publicHint.trim() ? { publicHint: item.publicHint.trim().slice(0, 400) } : {}),
+      ...(typeof item.revealCondition === 'string' && item.revealCondition.trim() ? { revealCondition: item.revealCondition.trim().slice(0, 250) } : {}),
+      ...(typeof item.revealSkill === 'string' && item.revealSkill.trim() ? { revealSkill: item.revealSkill.trim().slice(0, 40) } : {}),
+      ...(revealDc !== undefined && revealDc >= 1 && revealDc <= 60 ? { revealDc } : {}),
+      ...(Array.isArray(item.redactionKeywords) ? { redactionKeywords: stringList(item.redactionKeywords) } : {}),
+    }];
+  }).slice(0, 8);
+}
+
 function validDiceType(value: unknown): SoloDiceType | null {
-  if (value === 'fate') return 'fate';
+  if (value === 'fate' || value === 'mixed') return value;
   if (typeof value !== 'string' || !/^d\d{1,4}$/i.test(value)) return null;
   const faces = Number(value.slice(1));
   return faces >= 2 && faces <= 1000 ? `d${faces}` : null;
+}
+
+function parseSingleRoll(raw: unknown): SoloRollRequest | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const formula = typeof item.formula === 'string' && item.formula.trim() ? item.formula.trim().slice(0, 80) : undefined;
+  const diceType = validDiceType(item.diceType) || (formula ? 'mixed' : null);
+  if (!diceType) return null;
+
+  const rawDc = item.dc ?? item.dt ?? item.cd;
+  const parsedDc = rawDc !== undefined && rawDc !== null && rawDc !== '' ? Math.round(finiteNumber(rawDc, 0)) : undefined;
+  const category = ROLL_CATEGORIES.has(item.category as RollCategory) ? (item.category as RollCategory) : undefined;
+  const attribute = VALID_ATTRIBUTES.has(item.attribute as AttributeKey) ? (item.attribute as AttributeKey) : undefined;
+
+  return {
+    diceType,
+    quantity: Math.min(100, Math.max(1, Math.round(finiteNumber(item.quantity, 1)))),
+    modifier: Math.min(1000, Math.max(-1000, Math.round(finiteNumber(item.modifier, 0)))),
+    reason: typeof item.reason === 'string' && item.reason.trim() ? item.reason.trim().slice(0, 300) : 'Teste de habilidade',
+    ...(category ? { category } : {}),
+    ...(typeof item.skillId === 'string' && item.skillId.trim() ? { skillId: item.skillId.trim().slice(0, 40) } : {}),
+    ...(attribute ? { attribute } : {}),
+    ...(parsedDc !== undefined && parsedDc >= 1 && parsedDc <= 60 ? { dc: parsedDc } : {}),
+    ...(item.advantage === true ? { advantage: true } : {}),
+    ...(item.disadvantage === true && item.advantage !== true ? { disadvantage: true } : {}),
+    ...(formula ? { formula } : {}),
+    ...(typeof item.actionIndex === 'number' && Number.isFinite(item.actionIndex) ? { actionIndex: Math.max(1, Math.round(item.actionIndex)) } : {}),
+    ...(typeof item.actionTotal === 'number' && Number.isFinite(item.actionTotal) ? { actionTotal: Math.max(1, Math.round(item.actionTotal)) } : {}),
+    ...(typeof item.damageFormula === 'string' && item.damageFormula.trim() ? { damageFormula: item.damageFormula.trim().slice(0, 60) } : {}),
+    ...(typeof item.resourceCost === 'string' && item.resourceCost.trim() ? { resourceCost: item.resourceCost.trim().slice(0, 80) } : {}),
+    ...(typeof item.secretIdToReveal === 'string' && item.secretIdToReveal.trim() ? { secretIdToReveal: item.secretIdToReveal.trim().slice(0, 80) } : {}),
+  };
 }
 
 export function parseMasterTurn(response: string): MasterTurn {
@@ -446,8 +670,11 @@ export function parseMasterTurn(response: string): MasterTurn {
       map: { action: 'none', name: '', description: '' },
       character: { inventoryAdd: [], inventoryRemove: [] },
       roll: null,
+      rolls: [],
       playerPosition: null,
       memories: [],
+      revealSecretIds: [],
+      newSecrets: [],
     };
   }
 
@@ -458,11 +685,21 @@ export function parseMasterTurn(response: string): MasterTurn {
   const rawCharacter = parsed.character && typeof parsed.character === 'object'
     ? parsed.character as Record<string, unknown>
     : {};
-  const rawRoll = parsed.roll && typeof parsed.roll === 'object' ? parsed.roll as Record<string, unknown> : null;
-  const diceType = validDiceType(rawRoll?.diceType);
+
+  const parsedRollsArray = Array.isArray(parsed.rolls)
+    ? parsed.rolls.map(parseSingleRoll).filter((item): item is SoloRollRequest => item !== null).slice(0, 20)
+    : [];
+  const legacySingleRoll = parseSingleRoll(parsed.roll);
+  const rolls = parsedRollsArray.length ? parsedRollsArray : (legacySingleRoll ? [legacySingleRoll] : []);
+
   const rawPosition = parsed.playerPosition && typeof parsed.playerPosition === 'object'
     ? parsed.playerPosition as Record<string, unknown>
     : null;
+
+  const xpGain =
+    typeof rawCharacter.xpGain === 'number' && Number.isFinite(rawCharacter.xpGain)
+      ? Math.min(500, Math.max(0, Math.round(rawCharacter.xpGain)))
+      : undefined;
 
   return {
     narrative: typeof parsed.narrative === 'string' && parsed.narrative.trim()
@@ -476,20 +713,19 @@ export function parseMasterTurn(response: string): MasterTurn {
     },
     character: {
       ...(typeof rawCharacter.health === 'number' && Number.isFinite(rawCharacter.health) ? { health: rawCharacter.health } : {}),
+      ...(xpGain && xpGain > 0 ? { xpGain } : {}),
       inventoryAdd: stringList(rawCharacter.inventoryAdd),
       inventoryRemove: stringList(rawCharacter.inventoryRemove),
     },
-    roll: rawRoll && diceType ? {
-      diceType,
-      quantity: Math.min(100, Math.max(1, Math.round(finiteNumber(rawRoll.quantity, 1)))),
-      modifier: Math.min(1000, Math.max(-1000, Math.round(finiteNumber(rawRoll.modifier, 0)))),
-      reason: typeof rawRoll.reason === 'string' && rawRoll.reason.trim() ? rawRoll.reason.trim().slice(0, 300) : 'Teste de habilidade',
-    } : null,
+    roll: rolls[0] ?? null,
+    rolls,
     playerPosition: rawPosition ? {
       x: Math.min(50, Math.max(-50, finiteNumber(rawPosition.x, 0))),
       y: Math.min(10, Math.max(0, finiteNumber(rawPosition.y, 0))),
       z: Math.min(50, Math.max(-50, finiteNumber(rawPosition.z, 3))),
     } : null,
     memories: parseMemoryList(parsed.memories),
+    revealSecretIds: stringList(parsed.revealSecretIds),
+    newSecrets: parseNewSecrets(parsed.newSecrets),
   };
 }

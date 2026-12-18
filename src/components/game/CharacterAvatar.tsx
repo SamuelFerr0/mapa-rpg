@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Character } from '@/types';
 import { getStandeeTexture } from './standeeArt';
+import { parseVisualFromAttributes, renderFramedStandeeCanvas, resolveCharacterMapTokenMode } from '@/lib/character-visuals';
 
 /**
  * Standee 2.5D ilustrado frente-e-verso em base circular forjada (estilo A Vigília):
@@ -11,12 +12,17 @@ import { getStandeeTexture } from './standeeArt';
 export default function CharacterAvatar({ character }: { character: Character }) {
   const standeeRef = useRef<THREE.Group>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [customTexture, setCustomTexture] = useState<THREE.Texture | null>(null);
+  const [customTextures, setCustomTextures] = useState<{ front: THREE.Texture; back: THREE.Texture } | null>(null);
+
+  const tokenInfo = useMemo(() => resolveCharacterMapTokenMode(character), [character]);
+  const visual = useMemo(() => parseVisualFromAttributes(character.attributes), [character.attributes]);
+  const ringColor = visual?.framing.ringColor || (character.is_npc ? '#9e3838' : '#d9933b');
+  const framingKey = JSON.stringify(tokenInfo.framing);
 
   const frontProcedural = useMemo(() => getStandeeTexture(character, 'front'), [character]);
   const backProcedural = useMemo(() => getStandeeTexture(character, 'back'), [character]);
-  const frontTexture = customTexture ?? frontProcedural;
-  const backTexture = customTexture ?? backProcedural;
+  const frontTexture = customTextures?.front ?? frontProcedural;
+  const backTexture = customTextures?.back ?? backProcedural;
 
   const depthMaterial = useMemo(() => new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
@@ -38,37 +44,41 @@ export default function CharacterAvatar({ character }: { character: Character })
 
   useEffect(() => {
     let active = true;
-    let loaded: THREE.Texture | null = null;
-    if (!character.portrait_url) {
-      setCustomTexture(null);
+    let frontTex: THREE.CanvasTexture | null = null;
+    let backTex: THREE.CanvasTexture | null = null;
+    const sourceUrl = tokenInfo.referenceImageUrl;
+    if (!sourceUrl) {
+      setCustomTextures(null);
       return;
     }
 
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin('anonymous');
-    loader.load(
-      character.portrait_url,
-      (texture) => {
-        if (!active) {
-          texture.dispose();
-          return;
-        }
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = 4;
-        loaded = texture;
-        setCustomTexture(texture);
-      },
-      undefined,
-      () => {
-        if (active) setCustomTexture(null);
-      },
-    );
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (!active) return;
+      const frontCanvas = renderFramedStandeeCanvas(img, tokenInfo.framing, 'front', ringColor);
+      const backCanvas = renderFramedStandeeCanvas(img, tokenInfo.framing, 'back', ringColor);
+      frontTex = new THREE.CanvasTexture(frontCanvas);
+      backTex = new THREE.CanvasTexture(backCanvas);
+      frontTex.colorSpace = THREE.SRGBColorSpace;
+      backTex.colorSpace = THREE.SRGBColorSpace;
+      frontTex.anisotropy = 4;
+      backTex.anisotropy = 4;
+      frontTex.needsUpdate = true;
+      backTex.needsUpdate = true;
+      setCustomTextures({ front: frontTex, back: backTex });
+    };
+    img.onerror = () => {
+      if (active) setCustomTextures(null);
+    };
+    img.src = sourceUrl;
 
     return () => {
       active = false;
-      loaded?.dispose();
+      frontTex?.dispose();
+      backTex?.dispose();
     };
-  }, [character.portrait_url]);
+  }, [tokenInfo.referenceImageUrl, framingKey, ringColor]);
 
   useFrame(({ clock }) => {
     if (!reducedMotion && standeeRef.current) {
@@ -76,8 +86,6 @@ export default function CharacterAvatar({ character }: { character: Character })
       standeeRef.current.position.y = 1.01 + Math.sin(time * 1.9 + character.position.x) * 0.008;
     }
   });
-
-  const ringColor = character.is_npc ? '#9e3838' : '#d9933b';
 
   return (
     <group position={[character.position.x, character.position.y || 0, character.position.z]} rotation={[0, character.rotation.y || 0, 0]}>

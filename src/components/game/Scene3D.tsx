@@ -5,7 +5,14 @@ import { ProceduralFloor, ProceduralFurniture, ProceduralLight, ProceduralVegeta
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Character, SceneObject } from '@/types';
 import type { SceneEnvironment } from '@/lib/scene-builder';
+import {
+  type CameraGroundBasis,
+  computeCameraGroundBasis,
+  computeRelativeMoveVector,
+  DEFAULT_CAMERA_GROUND_BASIS,
+} from '@/lib/camera-movement';
 import CharacterAvatar from './CharacterAvatar';
+import { POLYHAVEN_FIT_HEIGHTS } from '@/lib/asset-library';
 
 const ASSETS = '/assets/polyhaven';
 const MATERIALS = `${ASSETS}/textures`;
@@ -286,8 +293,30 @@ function ManorProps() {
   );
 }
 
+function CameraBasisSync({ basisRef }: { basisRef?: React.MutableRefObject<CameraGroundBasis> }) {
+  const { camera } = useThree();
+  const forwardVec = useMemo(() => new THREE.Vector3(), []);
+  const upVec = useMemo(() => new THREE.Vector3(), []);
+  const lastAzimuth = useRef(DEFAULT_CAMERA_GROUND_BASIS.azimuth);
+
+  useFrame(() => {
+    if (!basisRef) return;
+    camera.getWorldDirection(forwardVec);
+    upVec.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    const next = computeCameraGroundBasis(forwardVec, upVec, lastAzimuth.current);
+    lastAzimuth.current = next.azimuth;
+    basisRef.current = next;
+  });
+
+  return null;
+}
+
 function CameraKeyboard({ controlsRef }: { controlsRef: React.RefObject<any> }) {
   const { camera } = useThree();
+  const pressedKeys = useRef(new Set<string>());
+  const forwardVec = useMemo(() => new THREE.Vector3(), []);
+  const upVec = useMemo(() => new THREE.Vector3(), []);
+  const lastAzimuth = useRef(DEFAULT_CAMERA_GROUND_BASIS.azimuth);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -295,32 +324,54 @@ function CameraKeyboard({ controlsRef }: { controlsRef: React.RefObject<any> }) 
       if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
 
       const key = event.key.toLowerCase();
-      if (!['w', 'a', 's', 'd'].includes(key)) return;
-      event.preventDefault();
-
-      const forward = camera.getWorldDirection(new THREE.Vector3());
-      forward.y = 0;
-      forward.normalize();
-      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-      const step = event.shiftKey ? 1.1 : 0.45;
-      const movement = new THREE.Vector3();
-
-      if (key === 'w') movement.addScaledVector(forward, step);
-      if (key === 's') movement.addScaledVector(forward, -step);
-      if (key === 'a') movement.addScaledVector(right, -step);
-      if (key === 'd') movement.addScaledVector(right, step);
-
-      camera.position.add(movement);
-      const controls = controlsRef.current;
-      if (controls) {
-        controls.target.add(movement);
-        controls.update();
+      if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
+        if (key !== 'shift') event.preventDefault();
+        pressedKeys.current.add(key);
       }
     };
 
+    const onKeyUp = (event: KeyboardEvent) => {
+      pressedKeys.current.delete(event.key.toLowerCase());
+    };
+
+    const clearKeys = () => {
+      pressedKeys.current.clear();
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [camera, controlsRef]);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearKeys);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearKeys);
+    };
+  }, []);
+
+  useFrame((_, delta) => {
+    const keys = pressedKeys.current;
+    const forward = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
+    const right = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+    if (forward === 0 && right === 0) return;
+
+    camera.getWorldDirection(forwardVec);
+    upVec.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    const basis = computeCameraGroundBasis(forwardVec, upVec, lastAzimuth.current);
+    lastAzimuth.current = basis.azimuth;
+
+    const speed = (keys.has('shift') ? 15 : 7.5) * Math.min(delta, 0.1);
+    const move = computeRelativeMoveVector({ forward, right }, basis, speed);
+    if (move.magnitude <= 0) return;
+
+    camera.position.x += move.dx;
+    camera.position.z += move.dz;
+    const controls = controlsRef.current;
+    if (controls) {
+      controls.target.x += move.dx;
+      controls.target.z += move.dz;
+      controls.update();
+    }
+  });
 
   return null;
 }
@@ -719,15 +770,26 @@ function SceneObjectMesh({
 
   if (object.kind === 'asset' && object.assetId) {
     const modelId = object.assetId.startsWith('local:') ? 'local-upload' : object.assetId;
+    const fitHeight = modelId === 'local-upload' ? undefined : (POLYHAVEN_FIT_HEIGHTS[modelId] ?? 1.0);
     return (
       <group ref={groupRef} position={[x, y, z]} rotation={rotation} scale={scale} onClick={handleClick}>
-        <PolyHavenModel
-          asset={modelId}
-          url={object.assetUrl}
-          position={[0, 0, 0]}
-          scale={1.4}
-          rotationY={0}
-        />
+        <Suspense
+          fallback={
+            <mesh position={[0, 0.45, 0]}>
+              <boxGeometry args={[0.6, 0.9, 0.6]} />
+              <meshStandardMaterial color="#475569" roughness={0.85} />
+            </mesh>
+          }
+        >
+          <PolyHavenModel
+            asset={modelId}
+            url={object.assetUrl}
+            position={[0, 0, 0]}
+            scale={fitHeight ? 1 : 1.4}
+            fitHeight={fitHeight}
+            rotationY={0}
+          />
+        </Suspense>
       </group>
     );
   }
@@ -1022,6 +1084,8 @@ export function GameScene({
   onNpcClick,
   embedded = false,
   environment,
+  cameraBasisRef,
+  cameraKeyboardEnabled = true,
 }: {
   characters: Character[];
   objects?: SceneObject[];
@@ -1036,6 +1100,8 @@ export function GameScene({
   onNpcClick?: (npc: SceneObject) => void;
   embedded?: boolean;
   environment?: SceneEnvironment;
+  cameraBasisRef?: React.MutableRefObject<CameraGroundBasis>;
+  cameraKeyboardEnabled?: boolean;
 }) {
   const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.25) : Math.min(pixelRatio, 1.75);
@@ -1139,7 +1205,8 @@ export function GameScene({
       />
       <pointLight intensity={isMoody ? 0.42 : 0.6} color="#e29b58" position={[10, 8, 9]} />
       <OrbitControls ref={controlsRef} target={[0, 0.6, 0]} enablePan enableRotate enableZoom minDistance={4} maxDistance={66} maxPolarAngle={Math.PI / 2 - 0.05} />
-      <CameraKeyboard controlsRef={controlsRef} />
+      <CameraBasisSync basisRef={cameraBasisRef} />
+      {cameraKeyboardEnabled && <CameraKeyboard controlsRef={controlsRef} />}
       <SelectedObjectTracker
         selectedObjectId={selectedObjectId}
         selectedMeshRef={selectedMeshRef}

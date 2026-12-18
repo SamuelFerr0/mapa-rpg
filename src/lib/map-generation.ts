@@ -9,16 +9,17 @@ import {
 } from '@/lib/scene-builder';
 import type { SceneEnvironment } from '@/lib/scene-builder';
 import { buildArchitecturalScene, classifySceneArchetype } from '@/lib/architectural-blueprints';
+import { ASSET_CATEGORIES, POLYHAVEN_MODELS } from '@/lib/asset-library';
 
 export type { SceneEnvironment } from '@/lib/scene-builder';
 
-export const REAL_ASSETS = [
-  { id: 'ArmChair_01', name: 'Poltrona vitoriana', group: 'Móveis' },
-  { id: 'GothicCabinet_01', name: 'Armário gótico', group: 'Móveis' },
-  { id: 'WoodenTable_01', name: 'Mesa de madeira', group: 'Móveis' },
-  { id: 'Lantern_01', name: 'Lanterna antiga', group: 'Iluminação' },
-  { id: 'Chandelier_02', name: 'Lustre antigo', group: 'Iluminação' },
-] as const;
+const CATEGORY_LABEL_MAP = new Map(ASSET_CATEGORIES.map((c) => [c.id, c.label]));
+
+export const REAL_ASSETS = POLYHAVEN_MODELS.map((asset) => ({
+  id: asset.id,
+  name: asset.name,
+  group: CATEGORY_LABEL_MAP.get(asset.category) ?? 'Objetos de Cenário',
+}));
 
 export const PROCEDURAL_ASSETS: Array<{ variant: string; kind: SceneObjectKind; name: string; group: string }> = [
   { variant: 'table', kind: 'furniture', name: 'Mesa', group: 'Mobiliário' },

@@ -169,7 +169,8 @@ export class AIClient {
     prompt: string,
     systemOverride?: string,
     json = false,
-    task: 'master' | 'map' | 'summary' = 'master'
+    task: 'master' | 'map' | 'summary' | 'ooc' = 'master',
+    options?: { redactionTerms?: string[]; imageDataUrl?: string },
   ): Promise<AIRoute & { text: string }> {
     if (!isSupabaseConfigured) throw new Error('Supabase não configurado.');
     const { data, error } = await getSupabase().functions.invoke('ai-router', {
@@ -179,6 +180,8 @@ export class AIClient {
         prompt,
         ...(systemOverride ? { system: systemOverride } : {}),
         json,
+        ...(options?.redactionTerms?.length ? { redactionTerms: options.redactionTerms.slice(0, 40) } : {}),
+        ...(options?.imageDataUrl ? { imageDataUrl: options.imageDataUrl } : {}),
       },
     });
     if (error) throw error;
@@ -208,12 +211,13 @@ export class AIClient {
     _context?: number[],
     systemOverride?: string,
     json = false,
-    task: 'master' | 'map' | 'summary' = 'master'
+    task: 'master' | 'map' | 'summary' | 'ooc' = 'master',
+    options?: { redactionTerms?: string[]; imageDataUrl?: string },
   ): Promise<string> {
     this.lastCloudError = null;
     if (this.provider === 'auto') {
       try {
-        const result = await this.requestCloud(prompt, systemOverride, json, task);
+        const result = await this.requestCloud(prompt, systemOverride, json, task, options);
         this.lastRoute = {
           connection: result.connection,
           provider: result.provider,
@@ -236,7 +240,7 @@ export class AIClient {
           { role: 'system', content: systemOverride || 'Você é um Mestre de RPG experiente. Responda em português do Brasil.' },
           { role: 'user', content: prompt },
         ],
-        temperature: task === 'map' ? 0.35 : 0.65,
+        temperature: task === 'map' ? 0.35 : task === 'ooc' ? 0.4 : 0.65,
         max_tokens: json ? 4096 : 1500,
         ...(json ? { response_format: { type: 'json_object' } } : {}),
       });

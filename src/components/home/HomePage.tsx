@@ -1,6 +1,19 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Play, MapPin, Image, User, Settings, History, BookOpen, ArrowRight, LogIn, Heart, ShieldAlert, Map as MapIcon, Cloud, LogOut } from 'lucide-react';
+import {
+  Play,
+  Image,
+  User,
+  Settings,
+  BookOpen,
+  ArrowRight,
+  LogIn,
+  ShieldAlert,
+  Map as MapIcon,
+  Cloud,
+  LogOut,
+  Clock3,
+} from 'lucide-react';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
 
@@ -10,20 +23,38 @@ export default function HomePage() {
   const [roomCode, setRoomCode] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
 
-  const focusJoin = () => {
-    document.getElementById('room-code')?.focus();
-    document.getElementById('room-code')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
-
-  const actions = [
-    { icon: Plus, label: 'Criar campanha', description: 'Registre sua campanha e comece um mapa.', action: () => navigate('/campaigns'), accent: true },
-    { icon: Play, label: 'Continuar campanha', description: 'Abra uma campanha salva na sua conta.', action: () => navigate('/campaigns') },
-    { icon: MapPin, label: 'Entrar na sala', description: 'Digite o código de convite no painel ao lado.', action: focusJoin },
-    { icon: Image, label: 'Meus mapas', description: 'Abra, edite ou remova mapas da sua conta.', action: () => navigate('/maps') },
-    { icon: User, label: 'Meus personagens', description: 'Crie e organize fichas na sua conta.', action: () => navigate('/characters') },
-    { icon: BookOpen, label: 'Biblioteca de cenários', description: 'Comece de um modelo editável.', action: () => navigate('/library') },
-    { icon: History, label: 'Histórico de campanhas', description: 'Consulte as campanhas salvas.', action: () => navigate('/campaigns/history') },
-    { icon: Settings, label: 'Configurações', description: 'Preferências gráficas deste navegador.', action: () => navigate('/settings') },
+  const destinations = [
+    {
+      icon: Clock3,
+      label: 'Campanhas & Histórico',
+      description: 'Crie, retome ou revise suas campanhas salvas na conta.',
+      action: () => navigate('/campaigns'),
+      accent: true,
+    },
+    {
+      icon: Image,
+      label: 'Meus Mapas',
+      description: 'Gerencie cenários 3D, plantas e rascunhos importados.',
+      action: () => navigate('/maps'),
+    },
+    {
+      icon: User,
+      label: 'Meus Personagens',
+      description: 'Configure fichas, retratos, aparência e tokens do mapa.',
+      action: () => navigate('/characters'),
+    },
+    {
+      icon: BookOpen,
+      label: 'Biblioteca de Cenários',
+      description: 'Parta de um modelo pronto e personalize no editor.',
+      action: () => navigate('/library'),
+    },
+    {
+      icon: Settings,
+      label: 'Configurações',
+      description: 'Ajuste qualidade gráfica e preferências deste dispositivo.',
+      action: () => navigate('/settings'),
+    },
   ];
 
   const handleJoinRoom = (event: React.FormEvent) => {
@@ -34,7 +65,7 @@ export default function HomePage() {
       return;
     }
     if (!isSupabaseConfigured) {
-      setStatusMessage('As salas online não estão disponíveis: configure o Supabase e o fluxo de autenticação. Seus mapas locais continuam funcionando.');
+      setStatusMessage('Salas online indisponíveis: configure o Supabase. Seus mapas locais continuam funcionando.');
       return;
     }
     navigate(`/room/${encodeURIComponent(code)}`);
@@ -48,11 +79,14 @@ export default function HomePage() {
           <span className="font-serif text-xl font-bold tracking-wide text-[#f7ebd9]">FORJA DE MAPAS</span>
         </Link>
         <nav className="flex flex-wrap items-center gap-2">
-          <span className="hidden items-center gap-2 text-xs text-[#b09884] md:flex"><Cloud size={14} className="text-accent-300" /> {user?.email}</span>
-          <Link to="/solo" className="glass-btn-primary"><Heart size={16} /> Jogar Solo</Link>
-          <Link to="/editor" className="glass-btn"><Plus size={17} /> Novo mapa</Link>
-          <Link to="/room/new" className="glass-btn"><Play size={17} /> Criar sala</Link>
-          <button onClick={() => void signOut()} className="glass-btn px-3" title="Sair da conta" aria-label="Sair da conta"><LogOut size={16} /></button>
+          <span className="hidden items-center gap-2 text-xs text-[#b09884] md:flex">
+            <Cloud size={14} className="text-accent-300" /> {user?.email}
+          </span>
+          <Link to="/solo" className="glass-btn-primary px-4 py-2 text-xs"><Play size={15} /> Jogar Solo</Link>
+          <Link to="/editor" className="glass-btn px-4 py-2 text-xs"><MapIcon size={15} /> Editor 3D</Link>
+          <button onClick={() => void signOut()} className="glass-btn px-3 py-2" title="Sair da conta" aria-label="Sair da conta">
+            <LogOut size={15} />
+          </button>
         </nav>
       </header>
 
@@ -61,7 +95,7 @@ export default function HomePage() {
           <div className="mb-6 rounded-xl border border-amber-900/50 bg-amber-950/25 px-4 py-3 text-sm text-amber-100/90">
             <div className="flex items-start gap-3">
               <ShieldAlert className="mt-0.5 shrink-0 text-amber-400" size={18} />
-              <p>Supabase não configurado: defina as variáveis do projeto para liberar login e sincronização. O cache local não substitui o backup da sua conta.</p>
+              <p>Supabase não configurado: defina as variáveis do projeto para liberar login e sincronização.</p>
             </div>
           </div>
         )}
@@ -79,16 +113,23 @@ export default function HomePage() {
               <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_20%,rgba(232,106,40,0.22),transparent_55%)]" />
               <p className="relative mb-2 text-xs font-semibold uppercase tracking-[0.26em] text-accent-300">Crônicas & Tabuleiros 3D</p>
               <h1 className="relative font-serif text-3xl font-bold tracking-wide text-[#fbf0df] md:text-5xl">FORJE SEU MUNDO. VIVA A AVENTURA.</h1>
-              <p className="relative mt-4 max-w-2xl text-sm leading-6 text-[#c9b29d]">Crie seu personagem com classe, atributos e perícias, explore cenários 3D atmosféricos e conduza campanhas solo ou em grupo com tudo salvo na sua conta.</p>
+              <p className="relative mt-4 max-w-2xl text-sm leading-6 text-[#c9b29d]">
+                Personagens com progressão e token personalizado, mapas 3D a partir de rascunhos e Mestre IA com separação IC/OOC, autonomia respeitada e cofre de segredos.
+              </p>
               <div className="relative mt-6 flex flex-wrap gap-3">
-                <Link to="/solo" className="glass-btn-primary px-6 py-3 uppercase tracking-wider text-xs"><Play size={15} /> Iniciar Campanha</Link>
-                <Link to="/editor" className="glass-btn px-5 py-3 uppercase tracking-wider text-xs"><MapIcon size={15} /> Editor de Mapas</Link>
+                <Link to="/solo" className="glass-btn-primary px-6 py-3 text-xs uppercase tracking-wider"><Play size={15} /> Iniciar Campanha</Link>
+                <Link to="/editor" className="glass-btn px-5 py-3 text-xs uppercase tracking-wider"><MapIcon size={15} /> Editor de Mapas</Link>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {actions.map(({ icon: Icon, label, description, action, accent }) => (
-                <button key={label} type="button" onClick={action} className={`glass-btn min-h-[76px] w-full justify-between px-4 py-4 text-left ${accent ? 'border-accent-300/45 bg-accent-500/15' : ''}`}>
+              {destinations.map(({ icon: Icon, label, description, action, accent }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={action}
+                  className={`glass-btn min-h-[76px] w-full justify-between px-4 py-4 text-left ${accent ? 'border-accent-300/45 bg-accent-500/15 sm:col-span-2' : ''}`}
+                >
                   <span className="flex min-w-0 items-start gap-3">
                     <Icon className="mt-0.5 shrink-0 text-accent-300" size={19} />
                     <span className="min-w-0">
@@ -104,26 +145,32 @@ export default function HomePage() {
 
           <aside className="space-y-4 lg:col-span-4">
             <section className="glass-panel p-5">
-              <div className="mb-4 flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-slate-500" />
-                <h2 className="text-sm font-semibold text-slate-200">Entrar em uma sala</h2>
-              </div>
-              <form onSubmit={handleJoinRoom} className="space-y-3">
-                <div className="flex gap-2">
-                  <input id="room-code" type="text" maxLength={12} autoCapitalize="characters" spellCheck={false} value={roomCode} onChange={(event) => setRoomCode(event.target.value)} placeholder="Código de convite" className="input-field min-w-0 flex-1 text-center uppercase tracking-widest" />
-                  <button type="submit" className="glass-btn-primary px-4" aria-label="Entrar usando código"><LogIn size={18} /></button>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-amber-500/70" />
+                  <h2 className="text-sm font-semibold text-slate-200">Multiplayer em breve</h2>
                 </div>
-                <p className="text-center text-xs text-slate-500">O código só funciona quando salas online estiverem habilitadas.</p>
-              </form>
-            </section>
-
-            <section className="glass-panel p-5">
-              <h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Comece por aqui</h2>
-              <div className="space-y-2">
-                <Link to="/editor" className="flex items-center justify-between rounded-lg border border-[#1f232a] bg-[#0b0c10]/50 px-3 py-3 text-sm text-slate-300 hover:border-accent-500/40 hover:text-white"><span className="flex items-center gap-2"><MapIcon size={16} className="text-accent-300" /> Abrir editor local</span><ArrowRight size={15} /></Link>
-                <Link to="/library" className="flex items-center justify-between rounded-lg border border-[#1f232a] bg-[#0b0c10]/50 px-3 py-3 text-sm text-slate-300 hover:border-accent-500/40 hover:text-white"><span className="flex items-center gap-2"><BookOpen size={16} className="text-accent-300" /> Usar cenário inicial</span><ArrowRight size={15} /></Link>
-                <Link to="/solo" className="flex items-center justify-between rounded-lg border border-[#1f232a] bg-[#0b0c10]/50 px-3 py-3 text-sm text-slate-300 hover:border-accent-500/40 hover:text-white"><span className="flex items-center gap-2"><Heart size={16} className="text-accent-300" /> Jogar solo com Mestre IA</span><ArrowRight size={15} /></Link>
+                <span className="rounded border border-amber-800/60 bg-amber-950/40 px-1.5 py-0.5 text-[10px] text-amber-300">Status</span>
               </div>
+              <p className="mb-3 text-xs leading-5 text-slate-400">
+                Salas em tempo real ainda estão em desenvolvimento. Você já pode testar um código de convite ou usar o modo solo completo.
+              </p>
+              <form onSubmit={handleJoinRoom} className="space-y-2.5">
+                <div className="flex gap-2">
+                  <input
+                    id="room-code"
+                    type="text"
+                    maxLength={12}
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    value={roomCode}
+                    onChange={(event) => setRoomCode(event.target.value)}
+                    placeholder="Código de convite"
+                    className="input-field min-w-0 flex-1 text-center uppercase tracking-widest"
+                  />
+                  <button type="submit" className="glass-btn px-3.5" aria-label="Verificar sala"><LogIn size={17} /></button>
+                </div>
+              </form>
             </section>
           </aside>
         </div>

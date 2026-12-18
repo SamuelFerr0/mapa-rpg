@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Check, ChevronRight, Clock3, Cloud, Map, Plus, Settings, ShieldAlert, Trash2, UserRound } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, ChevronRight, Clock3, Cloud, ImagePlus, Map, Plus, Settings, ShieldAlert, Sparkles, Trash2, UserRound } from 'lucide-react';
 import { useStore } from '@/store/gameStore';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
 import { createSoloCampaign } from '@/lib/solo-engine';
@@ -11,8 +11,18 @@ import type { SoloCampaignListItem } from '@/lib/supabaseSolo';
 import { supabaseMaps } from '@/lib/supabaseMaps';
 import { supabaseWorkspace } from '@/lib/supabaseWorkspace';
 import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
+import {
+  buildCharacterImagePrompt,
+  clampTokenFraming,
+  createCharacterVisualProfile,
+  DEFAULT_TOKEN_FRAMING,
+  prepareUploadedReferenceImage,
+  serializeVisualToAttributes,
+  type TokenFraming,
+} from '@/lib/character-visuals';
+import { renderOriginalPortraitDataUrl } from '@/components/game/standeeArt';
 import type { LocalCharacter, LocalMap } from '@/lib/localWorkspace';
-import type { SceneObject, SceneObjectKind } from '@/types';
+import type { Character, SceneObject, SceneObjectKind } from '@/types';
 
 const templates: { name: string; description: string; kind: SceneObjectKind[] }[] = [
   { name: 'Casa abandonada', description: 'Um interior pequeno, mobiliado e pronto para expandir.', kind: ['floor', 'wall', 'wall', 'door', 'window', 'furniture', 'light'] },
@@ -66,9 +76,40 @@ export default function WorkspacePage() {
   const [characterName, setCharacterName] = useState('');
   const [characterArchetype, setCharacterArchetype] = useState('Investigador');
   const [characterDescription, setCharacterDescription] = useState('');
+  const [visualMode, setVisualMode] = useState<'original' | 'uploaded'>('original');
+  const [referenceImageUrl, setReferenceImageUrl] = useState('');
+  const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [tokenFraming, setTokenFraming] = useState<TokenFraming>(DEFAULT_TOKEN_FRAMING);
+  const [promptCopied, setPromptCopied] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [loading, setLoading] = useState(false);
   const pathname = location.pathname;
+
+  const previewProfile = createCharacterVisualProfile(characterDescription, characterArchetype, {
+    mode: visualMode,
+    referenceImageUrl: visualMode === 'uploaded' ? referenceImageUrl : undefined,
+    rightsConfirmed,
+    framing: tokenFraming,
+  });
+
+  const originalPreviewUrl = (() => {
+    if (pathname !== '/characters' || visualMode !== 'original') return null;
+    const mockChar: Character = {
+      id: 'preview',
+      owner_id: userId || 'local',
+      name: characterName || 'Herói',
+      description: `${characterArchetype} ${characterDescription}`,
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      attributes: serializeVisualToAttributes({}, previewProfile),
+      inventory: [],
+      is_npc: characterArchetype === 'NPC',
+      is_visible: true,
+      created_at: '',
+      updated_at: '',
+    };
+    return renderOriginalPortraitDataUrl(mockChar);
+  })();
 
   const loadAccountData = useCallback(async () => {
     if (!userId) return;
@@ -84,7 +125,16 @@ export default function WorkspacePage() {
       const localOnly = localWorkspace.maps.list().filter((local) => !cloudMaps.some((cloud) => cloud.id === local.id));
       setMaps([...cloudMaps, ...localOnly]);
     }
-    if (characterResult.status === 'fulfilled') setCharacters(characterResult.value);
+    if (characterResult.status === 'fulfilled') {
+      const localList = localWorkspace.characters.list();
+      const localById = new globalThis.Map(localList.map((c) => [c.id, c]));
+      const merged = characterResult.value.map((cloud) => ({
+        ...cloud,
+        visual: cloud.visual ?? localById.get(cloud.id)?.visual,
+      }));
+      const localOnly = localList.filter((loc) => !merged.some((c) => c.id === loc.id));
+      setCharacters([...merged, ...localOnly]);
+    }
     if ([campaignResult, mapResult, characterResult].some((result) => result.status === 'rejected')) {
       setToast({ message: 'Alguns dados da nuvem não puderam ser carregados; as cópias locais continuam disponíveis.', type: 'error' });
     }
@@ -92,6 +142,31 @@ export default function WorkspacePage() {
   }, [setToast, userId]);
 
   useEffect(() => { void loadAccountData(); }, [loadAccountData]);
+
+  const handleReferenceUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await prepareUploadedReferenceImage(file, 768);
+      setReferenceImageUrl(dataUrl);
+      setVisualMode('uploaded');
+      setToast({ message: 'Imagem de referência carregada. Confirme os direitos de uso e ajuste o enquadramento.', type: 'success' });
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : 'Falha ao ler imagem.', type: 'error' });
+    }
+  };
+
+  const copyVisualPrompt = async () => {
+    const prompt = buildCharacterImagePrompt(characterName, characterArchetype, characterDescription, previewProfile.appearance);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setPromptCopied(true);
+      window.setTimeout(() => setPromptCopied(false), 1800);
+    } catch {
+      setToast({ message: prompt, type: 'success' });
+    }
+  };
 
   const createCampaign = async (event: FormEvent) => {
     event.preventDefault();
@@ -122,25 +197,47 @@ export default function WorkspacePage() {
 
   const createCharacter = async (event: FormEvent) => {
     event.preventDefault();
-    if (!characterName.trim() || !userId) return;
+    if (!characterName.trim()) return;
+    if (visualMode === 'uploaded' && referenceImageUrl && !rightsConfirmed) {
+      setToast({ message: 'Confirme que você possui permissão de uso para a imagem enviada.', type: 'error' });
+      return;
+    }
+    const visual = createCharacterVisualProfile(characterDescription.trim(), characterArchetype, {
+      mode: visualMode,
+      referenceImageUrl: visualMode === 'uploaded' ? referenceImageUrl : undefined,
+      rightsConfirmed: visualMode === 'uploaded' ? rightsConfirmed : undefined,
+      framing: clampTokenFraming(tokenFraming),
+    });
     const character: LocalCharacter = {
-      id: createLocalId(), name: characterName.trim(), archetype: characterArchetype,
-      description: characterDescription.trim(), createdAt: new Date().toISOString(),
+      id: createLocalId(),
+      name: characterName.trim(),
+      archetype: characterArchetype,
+      description: characterDescription.trim(),
+      visual,
+      createdAt: new Date().toISOString(),
     };
-    setCharacters((current) => [character, ...current]);
-    localWorkspace.characters.save(character);
-    setCharacterName(''); setCharacterDescription('');
+    const next = localWorkspace.characters.save(character);
+    setCharacters(next);
+    setCharacterName('');
+    setCharacterDescription('');
+    setReferenceImageUrl('');
+    setRightsConfirmed(false);
+    setTokenFraming(DEFAULT_TOKEN_FRAMING);
+    if (!userId) {
+      setToast({ message: 'Personagem salvo localmente.', type: 'success' });
+      return;
+    }
     try {
       await supabaseWorkspace.saveCharacter(character, userId);
-      setToast({ message: 'Personagem salvo na sua conta.', type: 'success' });
+      setToast({ message: 'Personagem e perfil visual salvos na sua conta.', type: 'success' });
     } catch {
       setToast({ message: 'Personagem salvo localmente; a sincronização falhou.', type: 'error' });
     }
   };
 
   const removeCharacter = async (id: string) => {
-    if (!userId) return;
     setCharacters(localWorkspace.characters.remove(id));
+    if (!userId) return;
     try { await supabaseWorkspace.removeCharacter(id, userId); } catch {
       setToast({ message: 'O personagem foi removido localmente, mas não na nuvem.', type: 'error' });
     }
@@ -215,18 +312,131 @@ export default function WorkspacePage() {
 
   if (pathname === '/characters') {
     return (
-      <PageShell title="Meus personagens" subtitle="Fichas organizadas na sua conta" icon={UserRound}>
-        <form onSubmit={createCharacter} className="glass-panel mb-6 grid gap-3 p-5 md:grid-cols-2">
-          <label className="text-xs text-slate-400">Nome<input value={characterName} onChange={(e) => setCharacterName(e.target.value)} className="input-field mt-1" placeholder="Nome do personagem" required /></label>
-          <label className="text-xs text-slate-400">Conceito<select value={characterArchetype} onChange={(e) => setCharacterArchetype(e.target.value)} className="input-field mt-1"><option>Investigador</option><option>Ocultista</option><option>Sobrevivente</option><option>NPC</option><option>Outro</option></select></label>
-          <label className="text-xs text-slate-400 md:col-span-2">Descrição<textarea value={characterDescription} onChange={(e) => setCharacterDescription(e.target.value)} className="input-field mt-1" rows={2} placeholder="História, aparência ou observações" /></label>
-          <button className="glass-btn-primary md:col-span-2 md:justify-self-start"><Plus size={16} /> Salvar personagem</button>
+      <PageShell title="Meus personagens" subtitle="Fichas com aparência procedural ou imagem de referência vinculadas ao mapa" icon={UserRound}>
+        <form onSubmit={createCharacter} className="glass-panel mb-6 grid gap-4 p-5 md:grid-cols-[1fr_220px]">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="flex flex-wrap gap-2 md:col-span-2">
+              <button
+                type="button"
+                onClick={() => setVisualMode('original')}
+                className={visualMode === 'original' ? 'glass-btn-primary px-3 py-1.5 text-xs' : 'glass-btn px-3 py-1.5 text-xs'}
+              >
+                <Sparkles size={14} /> Personagem Original (Descrição)
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisualMode('uploaded')}
+                className={visualMode === 'uploaded' ? 'glass-btn-primary px-3 py-1.5 text-xs' : 'glass-btn px-3 py-1.5 text-xs'}
+              >
+                <ImagePlus size={14} /> Imagem Existente (Referência)
+              </button>
+            </div>
+            <label className="text-xs text-slate-400">Nome<input value={characterName} onChange={(e) => setCharacterName(e.target.value)} className="input-field mt-1" placeholder="Nome do personagem" required /></label>
+            <label className="text-xs text-slate-400">Conceito<select value={characterArchetype} onChange={(e) => setCharacterArchetype(e.target.value)} className="input-field mt-1"><option>Investigador</option><option>Ocultista</option><option>Combatente</option><option>Médico</option><option>Sobrevivente</option><option>Guerreiro</option><option>Paladino</option><option>Ladino</option><option>Arqueiro</option><option>Mago</option><option>NPC</option><option>Outro</option></select></label>
+            <label className="text-xs text-slate-400 md:col-span-2">
+              Descrição física e história
+              <textarea value={characterDescription} onChange={(e) => setCharacterDescription(e.target.value)} className="input-field mt-1" rows={2} placeholder="Ex.: Elfa de cabelos prateados longos, olhos verdes, manto verde, arco e cicatriz..." />
+            </label>
+
+            {visualMode === 'original' ? (
+              <div className="space-y-2 rounded-lg border border-[#1f232a] bg-[#0b0c10]/60 p-3 text-xs md:col-span-2">
+                <p className="text-slate-300">
+                  Traços detectados: <b>{previewProfile.appearance.species}</b> · idade <b>{previewProfile.appearance.apparentAge}</b> · cabelo <b>{previewProfile.appearance.hairStyle}</b>
+                  {previewProfile.appearance.specialTraits.length ? ` · ${previewProfile.appearance.specialTraits.join(', ')}` : ''}
+                </p>
+                <button type="button" onClick={() => void copyVisualPrompt()} className="glass-btn px-2.5 py-1 text-[11px]">
+                  <Sparkles size={12} /> {promptCopied ? 'Prompt copiado!' : 'Copiar prompt detalhado para gerador externo gratuito'}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-lg border border-[#1f232a] bg-[#0b0c10]/60 p-3 md:col-span-2">
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-accent-500/40 bg-accent-500/5 px-3 py-2 text-xs text-accent-200 hover:bg-accent-500/10">
+                  <input type="file" accept="image/*" className="sr-only" onChange={(e) => void handleReferenceUpload(e)} />
+                  <ImagePlus size={14} /> {referenceImageUrl ? 'Trocar imagem de referência' : 'Enviar imagem (PNG / JPG / WebP)'}
+                </label>
+                <label className="flex items-start gap-2 text-[11px] text-slate-300">
+                  <input type="checkbox" checked={rightsConfirmed} onChange={(e) => setRightsConfirmed(e.target.checked)} className="mt-0.5 accent-amber-500" />
+                  <span>Confirmo que possuo direito ou permissão de uso desta imagem na minha mesa.</span>
+                </label>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="text-[11px] text-slate-400">
+                    Formato do token
+                    <select value={tokenFraming.shape} onChange={(e) => setTokenFraming((f) => ({ ...f, shape: e.target.value as 'standee' | 'medallion' }))} className="input-field mt-1 py-1 text-xs">
+                      <option value="standee">Standee 2.5D (Retrato inteiro)</option>
+                      <option value="medallion">Medalhão Circular</option>
+                    </select>
+                  </label>
+                  <label className="text-[11px] text-slate-400">
+                    Zoom ({tokenFraming.zoom.toFixed(2)}x)
+                    <input type="range" min="0.6" max="2.5" step="0.05" value={tokenFraming.zoom} onChange={(e) => setTokenFraming((f) => ({ ...f, zoom: Number(e.target.value) }))} className="mt-2 w-full accent-amber-500" />
+                  </label>
+                  <label className="text-[11px] text-slate-400">
+                    Enquadramento X ({tokenFraming.offsetX.toFixed(2)})
+                    <input type="range" min="-1" max="1" step="0.05" value={tokenFraming.offsetX} onChange={(e) => setTokenFraming((f) => ({ ...f, offsetX: Number(e.target.value) }))} className="mt-1 w-full accent-amber-500" />
+                  </label>
+                  <label className="text-[11px] text-slate-400">
+                    Enquadramento Y ({tokenFraming.offsetY.toFixed(2)})
+                    <input type="range" min="-1" max="1" step="0.05" value={tokenFraming.offsetY} onChange={(e) => setTokenFraming((f) => ({ ...f, offsetY: Number(e.target.value) }))} className="mt-1 w-full accent-amber-500" />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            <button className="glass-btn-primary md:col-span-2 md:justify-self-start"><Plus size={16} /> Salvar personagem</button>
+          </div>
+
+          <div className="flex flex-col items-center justify-center rounded-xl border border-[#1f232a] bg-[#0b0c10]/80 p-3">
+            <span className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Prévia no Mapa</span>
+            <div className={`flex h-44 w-36 items-center justify-center overflow-hidden border-2 border-accent-400/50 bg-[#14100f] ${visualMode === 'uploaded' && tokenFraming.shape === 'medallion' ? 'rounded-full h-36 w-36' : 'rounded-xl'}`}>
+              {visualMode === 'uploaded' && referenceImageUrl ? (
+                <img
+                  src={referenceImageUrl}
+                  alt="Prévia da referência"
+                  className="h-full w-full object-cover"
+                  style={{
+                    transform: `translate(${tokenFraming.offsetX * 35}%, ${tokenFraming.offsetY * 30}%) scale(${tokenFraming.zoom})`,
+                  }}
+                />
+              ) : originalPreviewUrl ? (
+                <img src={originalPreviewUrl} alt="Prévia procedural" className="h-full w-full object-cover" />
+              ) : (
+                <UserRound size={42} className="text-slate-600" />
+              )}
+            </div>
+            <p className="mt-2 text-center text-[10px] text-slate-500">
+              {visualMode === 'uploaded' ? 'Imagem de referência + moldura' : 'Standee 2.5D procedural fiel à descrição'}
+            </p>
+          </div>
         </form>
         {characters.length === 0 ? <EmptyState text="Nenhum personagem cadastrado." action="Criar campanha" to="/solo" /> : (
           <div className="grid gap-3 md:grid-cols-2">
-            {characters.map((character) => (
-              <article key={character.id} className="glass-panel flex items-start justify-between gap-4 p-5"><div><h2 className="font-serif text-lg font-semibold">{character.name}</h2><p className="text-xs uppercase tracking-wide text-accent-300">{character.archetype}</p><p className="mt-3 text-sm leading-6 text-slate-400">{character.description || 'Sem descrição.'}</p></div><button onClick={() => void removeCharacter(character.id)} className="glass-btn-danger p-2" aria-label={`Excluir ${character.name}`}><Trash2 size={14} /></button></article>
-            ))}
+            {characters.map((character) => {
+              const imgUrl = character.visual?.mode === 'uploaded' ? character.visual.referenceImageUrl : undefined;
+              return (
+                <article key={character.id} className="glass-panel flex items-start gap-4 p-4">
+                  <div className="flex h-16 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-accent-400/40 bg-[#14100f]">
+                    {imgUrl ? (
+                      <img src={imgUrl} alt={character.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <UserRound size={24} className="text-accent-300/70" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate font-serif text-lg font-semibold">{character.name}</h2>
+                    <p className="text-[11px] uppercase tracking-wide text-accent-300">
+                      {character.archetype} · {imgUrl ? 'Imagem própria' : 'Original procedural'}
+                    </p>
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-400">{character.description || 'Sem descrição.'}</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Link to={`/solo?importCharacter=${encodeURIComponent(character.id)}`} className="glass-btn-primary px-2.5 py-1 text-[11px]">
+                        Importar no mapa <ChevronRight size={13} />
+                      </Link>
+                      <button onClick={() => void removeCharacter(character.id)} className="glass-btn-danger px-2 py-1" aria-label={`Excluir ${character.name}`}><Trash2 size={13} /></button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </PageShell>

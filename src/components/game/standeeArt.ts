@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import type { Character } from '@/types';
+import {
+  type CharacterAppearance,
+  parseAppearanceFromDescription,
+  parseVisualFromAttributes,
+} from '@/lib/character-visuals';
 
 export type StandeeArchetype =
   | 'investigador'
@@ -279,6 +284,18 @@ function paletteFor(archetype: StandeeArchetype, seed: number): Palette {
   }
 }
 
+function applyAppearanceToPalette(base: Palette, appearance?: CharacterAppearance): Palette {
+  if (!appearance) return base;
+  return {
+    ...base,
+    skin: appearance.skinTone || base.skin,
+    hair: appearance.hairColor || base.hair,
+    eye: appearance.eyeColor || base.eye,
+    coat: appearance.primaryColor || base.coat,
+    trim: appearance.secondaryColor || base.trim,
+  };
+}
+
 function drawCharacterLayer(
   ctx: CanvasRenderingContext2D,
   archetype: StandeeArchetype,
@@ -286,6 +303,7 @@ function drawCharacterLayer(
   seed: number,
   w: number,
   h: number,
+  appearance?: CharacterAppearance,
 ) {
   const cx = w * 0.5;
   const stroke = (width = 7) => {
@@ -679,8 +697,89 @@ function drawCharacterLayer(
   ctx.lineWidth = 3.2;
   ctx.stroke();
 
+  // Orelhas élficas / chifres tiefling
+  if (appearance?.species === 'elfo' || appearance?.species === 'meio-elfo') {
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + side * 44, h * 0.18);
+      ctx.lineTo(cx + side * 72, h * 0.155);
+      ctx.lineTo(cx + side * 46, h * 0.21);
+      ctx.closePath();
+      ctx.fillStyle = palette.skin;
+      ctx.fill();
+      stroke(4);
+    }
+  } else if (appearance?.species === 'tiefling') {
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + side * 28, h * 0.11);
+      ctx.quadraticCurveTo(cx + side * 58, h * 0.06, cx + side * 48, h * 0.025);
+      ctx.lineTo(cx + side * 36, h * 0.085);
+      ctx.closePath();
+      ctx.fillStyle = '#3a2224';
+      ctx.fill();
+      stroke(4);
+    }
+  }
+
+  // Barba / cicatriz / óculos / tapa-olho
+  const traits = appearance?.specialTraits || [];
+  if (traits.includes('barba')) {
+    ctx.beginPath();
+    ctx.moveTo(cx - 38, h * 0.235);
+    ctx.quadraticCurveTo(cx, h * 0.34, cx + 38, h * 0.235);
+    ctx.quadraticCurveTo(cx, h * 0.265, cx - 38, h * 0.235);
+    ctx.closePath();
+    ctx.fillStyle = palette.hair;
+    ctx.fill();
+    stroke(4);
+  }
+  if (traits.includes('cicatriz')) {
+    ctx.beginPath();
+    ctx.moveTo(cx + 12, h * 0.165);
+    ctx.lineTo(cx + 28, h * 0.235);
+    ctx.strokeStyle = '#7a2c2c';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  if (traits.includes('oculos')) {
+    ctx.strokeStyle = '#d9b56c';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(cx - 31, h * 0.183, 24, 15);
+    ctx.strokeRect(cx + 7, h * 0.183, 24, 15);
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, h * 0.19);
+    ctx.lineTo(cx + 7, h * 0.19);
+    ctx.stroke();
+  }
+  if (traits.includes('tapa_olho')) {
+    ctx.fillStyle = '#181414';
+    ctx.beginPath();
+    ctx.ellipse(cx - 19, h * 0.195, 11, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - 44, h * 0.16);
+    ctx.lineTo(cx + 42, h * 0.215);
+    ctx.strokeStyle = '#181414';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
   // Cabelo estilizado em camadas (se não estiver totalmente encapuzado)
-  if (!hooded) {
+  const hairStyle = appearance?.hairStyle || 'medio';
+  const showHood = hooded || traits.includes('capuz');
+  if (!showHood && hairStyle !== 'careca') {
+    if (hairStyle === 'longo') {
+      ctx.beginPath();
+      ctx.moveTo(cx - 56, h * 0.16);
+      ctx.quadraticCurveTo(cx - 76, h * 0.34, cx - 54, h * 0.42);
+      ctx.lineTo(cx + 54, h * 0.42);
+      ctx.quadraticCurveTo(cx + 76, h * 0.34, cx + 56, h * 0.16);
+      ctx.closePath();
+      ctx.fillStyle = palette.hair;
+      ctx.fill();
+      stroke(5);
+    }
     ctx.beginPath();
     ctx.moveTo(cx - 53, h * 0.19);
     ctx.quadraticCurveTo(cx - 60, h * 0.08, cx - 10, h * 0.068);
@@ -694,7 +793,7 @@ function drawCharacterLayer(
     ctx.closePath();
     ctx.fillStyle = palette.hair;
     ctx.fill();
-    stroke(6);
+    stroke(hairStyle === 'raspado' ? 3 : 6);
 
     // Reflexo sutil no cabelo
     ctx.beginPath();
@@ -703,6 +802,29 @@ function drawCharacterLayer(
     ctx.strokeStyle = 'rgba(255,255,255,0.16)';
     ctx.lineWidth = 4;
     ctx.stroke();
+  }
+
+  if (traits.includes('chapeu')) {
+    ctx.beginPath();
+    ctx.ellipse(cx, h * 0.115, 76, 12, 0, 0, Math.PI * 2);
+    ctx.fillStyle = palette.coatShadow;
+    ctx.fill();
+    stroke(5);
+    ctx.beginPath();
+    ctx.roundRect(cx - 42, h * 0.045, 84, 52, 12);
+    ctx.fillStyle = palette.coat;
+    ctx.fill();
+    stroke(5);
+  }
+
+  if (traits.includes('aura')) {
+    ctx.save();
+    ctx.strokeStyle = palette.propGlow;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(cx, h * 0.24, 128, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Rim light lateral para destacar do fundo escuro do diorama
@@ -723,6 +845,7 @@ function drawCharacterBackLayer(
   seed: number,
   w: number,
   h: number,
+  appearance?: CharacterAppearance,
 ) {
   const cx = w * 0.5;
   const stroke = (width = 7) => {
@@ -897,7 +1020,9 @@ function drawCharacterBackLayer(
   stroke(5);
 
   const hooded = archetype === 'cultista_npc' || archetype === 'ocultista' || archetype === 'ladino' || archetype === 'mago' || (archetype === 'npc' && seed % 2 === 0);
-  if (hooded) {
+  const hairStyleBack = appearance?.hairStyle || (seed % 2 === 1 ? 'longo' : 'curto');
+  const showHoodBack = hooded || appearance?.specialTraits?.includes('capuz');
+  if (showHoodBack) {
     ctx.beginPath();
     ctx.moveTo(cx - 58, h * 0.28);
     ctx.quadraticCurveTo(cx - 66, h * 0.08, cx, h * 0.055);
@@ -907,8 +1032,8 @@ function drawCharacterBackLayer(
     ctx.fillStyle = palette.coatShadow;
     ctx.fill();
     stroke(7);
-  } else {
-    const longHair = seed % 2 === 1;
+  } else if (hairStyleBack !== 'careca') {
+    const longHair = hairStyleBack === 'longo';
     ctx.beginPath();
     ctx.moveTo(cx - 52, h * 0.16);
     ctx.quadraticCurveTo(cx - 58, h * 0.065, cx, h * 0.062);
@@ -947,10 +1072,43 @@ function drawCharacterBackLayer(
   ctx.restore();
 }
 
-export function getStandeeTexture(character: Character, facing: 'front' | 'back' = 'front'): THREE.CanvasTexture {
+function resolveCharacterStandeeContext(character: Character) {
   const archetype = detectArchetype(character);
-  const seed = hashString(`${character.id}|${character.name}|${archetype}`);
-  const cacheKey = `${archetype}|${seed}|${facing}`;
+  const visual = parseVisualFromAttributes(character.attributes);
+  const appearance = visual?.appearance ?? parseAppearanceFromDescription(character.description || '', character.name || '');
+  const visualHash = hashString(JSON.stringify(appearance));
+  const seed = hashString(`${character.id}|${character.name}|${archetype}|${character.description || ''}|${visualHash}`);
+  const palette = applyAppearanceToPalette(paletteFor(archetype, seed), appearance);
+  return { archetype, appearance, seed, palette, visualHash };
+}
+
+export function renderOriginalPortraitDataUrl(character: Character): string | null {
+  if (typeof document === 'undefined') return null;
+  const width = 512;
+  const height = 768;
+  const artCanvas = document.createElement('canvas');
+  artCanvas.width = width;
+  artCanvas.height = height;
+  const artCtx = artCanvas.getContext('2d');
+  if (!artCtx) return null;
+
+  const { archetype, appearance, seed, palette } = resolveCharacterStandeeContext(character);
+  drawCharacterLayer(artCtx, archetype, palette, seed, width, height, appearance);
+
+  const portraitCanvas = document.createElement('canvas');
+  portraitCanvas.width = 256;
+  portraitCanvas.height = 256;
+  const pCtx = portraitCanvas.getContext('2d');
+  if (!pCtx) return null;
+  pCtx.fillStyle = '#140c09';
+  pCtx.fillRect(0, 0, 256, 256);
+  pCtx.drawImage(artCanvas, 72, 18, 368, 368, 0, 0, 256, 256);
+  return portraitCanvas.toDataURL('image/png');
+}
+
+export function getStandeeTexture(character: Character, facing: 'front' | 'back' = 'front'): THREE.CanvasTexture {
+  const { archetype, appearance, seed, palette, visualHash } = resolveCharacterStandeeContext(character);
+  const cacheKey = `${archetype}|${seed}|${visualHash}|${facing}`;
   const cached = standeeCache.get(cacheKey);
   if (cached) return cached;
 
@@ -971,11 +1129,10 @@ export function getStandeeTexture(character: Character, facing: 'front' | 'back'
   artCanvas.width = width;
   artCanvas.height = height;
   const artCtx = artCanvas.getContext('2d')!;
-  const palette = paletteFor(archetype, seed);
   if (facing === 'back') {
-    drawCharacterBackLayer(artCtx, archetype, palette, seed, width, height);
+    drawCharacterBackLayer(artCtx, archetype, palette, seed, width, height, appearance);
   } else {
-    drawCharacterLayer(artCtx, archetype, palette, seed, width, height);
+    drawCharacterLayer(artCtx, archetype, palette, seed, width, height, appearance);
   }
 
   // Camada 2: cria uma borda fina de recorte de standee acrílico/cartão ao redor da silhueta

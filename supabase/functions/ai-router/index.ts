@@ -2,7 +2,7 @@
 // AI credentials are read exclusively from the Edge Function environment.
 
 type Operation = "text" | "embed";
-type Task = "master" | "map" | "summary";
+type Task = "master" | "map" | "summary" | "ooc";
 type ProviderName = "gemini" | "groq" | "zai" | "cloudflare" | "openrouter" | "sambanova";
 type SafeErrorCode = "timeout" | "http_error" | "invalid_response" | "empty_response" | "invalid_embedding" | "request_failed";
 
@@ -12,6 +12,8 @@ interface AIInput {
   prompt: string;
   system?: string;
   json: boolean;
+  redactionTerms?: string[];
+  imageDataUrl?: string;
 }
 
 interface ProviderAttempt {
@@ -28,10 +30,11 @@ interface TextRoute {
   run: () => Promise<string>;
 }
 
-const MAX_BODY_BYTES = 100_000;
-const MAX_BODY_CHARACTERS = 100_000;
+const MAX_BODY_BYTES = 500_000;
+const MAX_BODY_CHARACTERS = 500_000;
 const MAX_PROMPT_CHARACTERS = 50_000;
 const MAX_SYSTEM_CHARACTERS = 8_000;
+const MAX_IMAGE_DATA_URL_LENGTH = 350_000;
 const PROVIDER_TIMEOUT_MS = 25_000;
 const AUTH_TIMEOUT_MS = 10_000;
 const EMBEDDING_DIMENSIONS = 768;
@@ -45,7 +48,7 @@ const DEFAULT_PROVIDER_ORDER: readonly ProviderName[] = [
   "sambanova",
 ];
 const PROVIDER_NAMES = new Set<string>(DEFAULT_PROVIDER_ORDER);
-const TASKS = new Set<Task>(["master", "map", "summary"]);
+const TASKS = new Set<Task>(["master", "map", "summary", "ooc"]);
 const OPERATIONS = new Set<Operation>(["text", "embed"]);
 
 const GEMINI_MODELS = [
@@ -69,9 +72,10 @@ const SAMBANOVA_MODELS = ["gpt-oss-120b", "gemma-4-31B-it"] as const;
 const GEMINI_EMBEDDING_MODELS = ["gemini-embedding-001", "gemini-embedding-2"] as const;
 
 const TASK_SYSTEM_PROMPTS: Record<Task, string> = {
-  master: "You are the game master for a solo tabletop RPG. Preserve continuity, be fair, and answer in Portuguese (Brazil).",
+  master: "You are the game master for a solo tabletop RPG. Preserve continuity, respect player agency, never reveal locked secrets, and answer in Portuguese (Brazil).",
   map: "You describe practical tabletop RPG maps using concise, concrete visual details and simple scene objects.",
   summary: "Summarize the supplied RPG events accurately, preserving durable facts, names, clues, and unresolved goals.",
+  ooc: "Answer the player's out-of-character (OOC) rule, DC, or platform question objectively in Portuguese (Brazil), without advancing the story.",
 };
 
 const APP_ORIGIN = Deno.env.get("APP_ORIGIN")?.trim() || "*";
@@ -239,7 +243,7 @@ function parseInput(raw: unknown): AIInput {
 
   const task = body.task === undefined ? "master" : body.task;
   if (typeof task !== "string" || !TASKS.has(task as Task)) {
-    throw new Error("task must be 'master', 'map', or 'summary'.");
+    throw new Error("task must be 'master', 'map', 'summary', or 'ooc'.");
   }
 
   if (typeof body.prompt !== "string") throw new Error("prompt must be a string.");
@@ -262,12 +266,37 @@ function parseInput(raw: unknown): AIInput {
     throw new Error("json must be a boolean when provided.");
   }
 
+  let redactionTerms: string[] | undefined;
+  if (body.redactionTerms !== undefined) {
+    if (!Array.isArray(body.redactionTerms)) throw new Error("redactionTerms must be an array when provided.");
+    redactionTerms = body.redactionTerms
+      .filter((term): term is string => typeof term === "string")
+      .map((term) => term.trim())
+      .filter((term) => term.length >= 3 && term.length <= 80)
+      .slice(0, 40);
+  }
+
+  let imageDataUrl: string | undefined;
+  if (body.imageDataUrl !== undefined) {
+    if (typeof body.imageDataUrl !== "string") throw new Error("imageDataUrl must be a string when provided.");
+    const trimmedUrl = body.imageDataUrl.trim();
+    if (trimmedUrl.length > MAX_IMAGE_DATA_URL_LENGTH) {
+      throw new Error("imageDataUrl exceeds maximum allowed size.");
+    }
+    if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmedUrl)) {
+      throw new Error("imageDataUrl must be a valid base64 PNG, JPEG, or WebP data URL.");
+    }
+    imageDataUrl = trimmedUrl;
+  }
+
   return {
     operation: operation as Operation,
     task: task as Task,
     prompt,
     system,
     json: body.json === true,
+    ...(redactionTerms?.length ? { redactionTerms } : {}),
+    ...(imageDataUrl ? { imageDataUrl } : {}),
   };
 }
 
@@ -350,6 +379,19 @@ async function runOpenAICompatible(
 }
 
 async function runGemini(model: string, apiKey: string, input: AIInput): Promise<string> {
+  const userParts: Array<Record<string, unknown>> = [{ text: input.prompt }];
+  if (input.imageDataUrl) {
+    const match = input.imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/i);
+    if (match) {
+      userParts.push({
+        inlineData: {
+          mimeType: match[1].toLowerCase(),
+          data: match[2],
+        },
+      });
+    }
+  }
+
   const payload = await fetchJson(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
@@ -360,7 +402,7 @@ async function runGemini(model: string, apiKey: string, input: AIInput): Promise
       },
       body: JSON.stringify({
         system_instruction: { parts: [{ text: effectiveSystem(input) }] },
-        contents: [{ role: "user", parts: [{ text: input.prompt }] }],
+        contents: [{ role: "user", parts: userParts }],
         generationConfig: {
           temperature: 0.65,
           maxOutputTokens: maxTokens(input),
@@ -505,6 +547,26 @@ function failedAttempt(route: TextRoute, error: unknown): ProviderAttempt {
   };
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function applyRedaction(text: string, terms?: string[]): { text: string; redactedCount: number } {
+  if (!terms?.length) return { text, redactedCount: 0 };
+  let sanitized = text;
+  let redactedCount = 0;
+  for (const term of terms) {
+    const clean = term.trim();
+    if (clean.length < 3) continue;
+    const regex = new RegExp(escapeRegex(clean), "gi");
+    sanitized = sanitized.replace(regex, () => {
+      redactedCount += 1;
+      return "[informacao oculta]";
+    });
+  }
+  return { text: sanitized, redactedCount };
+}
+
 async function handleText(input: AIInput): Promise<Response> {
   const routes = providerOrder().flatMap((provider) => textRoutes(provider, input));
   if (!routes.length) {
@@ -517,9 +579,16 @@ async function handleText(input: AIInput): Promise<Response> {
   const attempts: ProviderAttempt[] = [];
   for (const route of routes) {
     try {
-      const text = await route.run();
+      const rawText = await route.run();
+      const { text, redactedCount } = applyRedaction(rawText, input.redactionTerms);
       attempts.push({ provider: route.provider, model: route.model, ok: true });
-      return responseJson(200, { text, provider: route.provider, model: route.model, attempts });
+      return responseJson(200, {
+        text,
+        provider: route.provider,
+        model: route.model,
+        attempts,
+        ...(redactedCount > 0 ? { redactedCount } : {}),
+      });
     } catch (error) {
       attempts.push(failedAttempt(route, error));
       // Every provider failure is isolated. In particular 401/402/403/429/5xx
