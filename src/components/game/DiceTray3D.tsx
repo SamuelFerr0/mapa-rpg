@@ -297,6 +297,36 @@ function restHeight(type: string, scale: number): number {
   return (heights[type] ?? 0.6) * scale;
 }
 
+const UP_TOWARD_CAM = new THREE.Vector3(0, 0.92, 0.39).normalize();
+
+function targetRotationForDie(die: VisualDie, index: number): Point3 {
+  const val = die.value ?? 1;
+  let localNormal: THREE.Vector3 | null = null;
+  if (die.type === 'd2') {
+    localNormal = new THREE.Vector3(0, val === 2 ? -1 : 1, 0);
+  } else {
+    const faceCount = Math.max(1, safeFaces(die.type));
+    const targetLabel =
+      die.type === 'fate'
+        ? val > 0
+          ? '+'
+          : val < 0
+            ? '−'
+            : ''
+        : String(((Math.max(1, val) - 1) % faceCount) + 1);
+    const faces = faceLabels(die.type, die.virtual);
+    const match = faces.find((face) => face.value === targetLabel) ?? faces[0];
+    if (match) localNormal = match.normal.clone().normalize();
+  }
+
+  if (!localNormal) return [0, 0, 0];
+  const align = new THREE.Quaternion().setFromUnitVectors(localNormal, UP_TOWARD_CAM);
+  const yaw = new THREE.Quaternion().setFromAxisAngle(UP_TOWARD_CAM, ((index * 1.17) % 0.5) - 0.25);
+  align.premultiply(yaw);
+  const euler = new THREE.Euler().setFromQuaternion(align);
+  return [euler.x, euler.y, euler.z];
+}
+
 function AnimatedDie({
   die,
   index,
@@ -321,11 +351,10 @@ function AnimatedDie({
   const rollingSince = useRef<number | null>(null);
   const phase = index * 2.399963;
   const baseHeight = restHeight(die.type, scale);
-  const targetRotation: Point3 = [
-    die.type === 'd2' || die.type === 'd6' || die.type === 'fate' ? 0 : 0.08,
-    phase % (Math.PI * 2),
-    die.type === 'd2' || die.type === 'd6' || die.type === 'fate' ? 0 : -0.06,
-  ];
+  const targetRotation = useMemo(
+    () => targetRotationForDie(die, index),
+    [die.type, die.value, die.virtual, index],
+  );
 
   useFrame(({ clock }, delta) => {
     const group = outer.current;
@@ -402,7 +431,7 @@ function AnimatedDie({
             <meshBasicMaterial color={die.accent} wireframe transparent opacity={0.34} />
           </mesh>
         )}
-        {index < 6 && <FaceNumbers type={die.type} virtual={die.virtual} accent={die.accent} />}
+        {index < 12 && <FaceNumbers type={die.type} virtual={die.virtual} accent={die.accent} />}
       </group>
 
       {showValue && (

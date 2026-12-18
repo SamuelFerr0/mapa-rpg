@@ -937,15 +937,41 @@ export default function SoloPage() {
             </div>
           </div>
 
-          {/* Controles de movimento no canto inferior direito */}
-          <div className="pointer-events-auto absolute bottom-3 right-3 z-20 glass-panel p-1.5">
-            <div className="grid grid-cols-3 gap-0.5">
-              <span />
-              <button onClick={() => movePlayer(0, -1)} className="glass-btn p-1.5" aria-label="Mover para frente"><ChevronUp size={14} /></button>
-              <span />
-              <button onClick={() => movePlayer(-1, 0)} className="glass-btn p-1.5" aria-label="Mover para esquerda"><ChevronLeft size={14} /></button>
-              <button onClick={() => movePlayer(0, 1)} className="glass-btn p-1.5" aria-label="Mover para trás"><ChevronDown size={14} /></button>
-              <button onClick={() => movePlayer(1, 0)} className="glass-btn p-1.5" aria-label="Mover para direita"><ChevronRight size={14} /></button>
+          {/* Mesa rápida de dados estilo Owlbear + controles de movimento no canto inferior direito */}
+          <div className="pointer-events-auto absolute bottom-3 right-3 z-20 flex flex-wrap items-end justify-end gap-2">
+            <div className="glass-panel flex items-center gap-1 p-1.5" aria-label="Mesa rápida de dados">
+              {(['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100'] as const).map((die) => (
+                <button
+                  key={die}
+                  type="button"
+                  onClick={() =>
+                    rollWith(
+                      {
+                        diceType: die,
+                        quantity: 1,
+                        modifier: 0,
+                        reason: `Rolagem rápida (${die})`,
+                      },
+                      false,
+                    )
+                  }
+                  disabled={isWorking}
+                  className="glass-btn px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#fbf0df] hover:border-accent-400/60 disabled:opacity-50"
+                  title={`Rolar 1${die}`}
+                >
+                  {die}
+                </button>
+              ))}
+            </div>
+            <div className="glass-panel p-1.5">
+              <div className="grid grid-cols-3 gap-0.5">
+                <span />
+                <button onClick={() => movePlayer(0, -1)} className="glass-btn p-1.5" aria-label="Mover para frente"><ChevronUp size={14} /></button>
+                <span />
+                <button onClick={() => movePlayer(-1, 0)} className="glass-btn p-1.5" aria-label="Mover para esquerda"><ChevronLeft size={14} /></button>
+                <button onClick={() => movePlayer(0, 1)} className="glass-btn p-1.5" aria-label="Mover para trás"><ChevronDown size={14} /></button>
+                <button onClick={() => movePlayer(1, 0)} className="glass-btn p-1.5" aria-label="Mover para direita"><ChevronRight size={14} /></button>
+              </div>
             </div>
           </div>
 
