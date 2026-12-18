@@ -38,10 +38,10 @@ const WORLD_LIMIT = 11;
 const MAX_ROOMS = 12;
 const SAFE_SPAWN_RADIUS = 0.9;
 const DEFAULT_ENVIRONMENT: SceneEnvironment = {
-  backgroundColor: '#20262b',
-  fogColor: '#20262b',
-  ambientColor: '#c5d0d8',
-  timeOfDay: 'day',
+  backgroundColor: '#0e1117',
+  fogColor: '#121620',
+  ambientColor: '#9ab0c9',
+  timeOfDay: 'dusk',
   weather: 'clear',
 };
 
@@ -468,10 +468,10 @@ function fallbackEnvironment(theme: FallbackTheme, description: string): SceneEn
     };
   }
   return {
-    backgroundColor: theme === 'dungeon' ? '#101216' : '#24262a',
-    fogColor: theme === 'dungeon' ? '#15171b' : '#303034',
-    ambientColor: theme === 'dungeon' ? '#7d8494' : '#c6bba9',
-    timeOfDay: night || theme === 'dungeon' ? 'night' : timeOfDay,
+    backgroundColor: theme === 'dungeon' ? '#0b0d12' : '#12151d',
+    fogColor: theme === 'dungeon' ? '#10131a' : '#161a24',
+    ambientColor: theme === 'dungeon' ? '#7d8494' : '#9eb0c4',
+    timeOfDay: night || theme === 'dungeon' ? 'night' : 'dusk',
     weather,
   };
 }

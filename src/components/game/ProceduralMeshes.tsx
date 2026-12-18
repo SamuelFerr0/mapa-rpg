@@ -45,16 +45,35 @@ function makeTexture(material: string, color: string) {
   context.fillRect(0, 0, 128, 128);
 
   if (material === 'wood') {
-    for (let y = 0; y < 128; y += 32) {
-      context.fillStyle = 'rgba(20,10,4,.35)';
-      context.fillRect(0, y, 128, 2);
+    for (let y = 0; y < 128; y += 24) {
+      context.fillStyle = 'rgba(15,8,4,.45)';
+      context.fillRect(0, y, 128, 2.5);
+      context.fillStyle = 'rgba(255,220,180,.06)';
+      context.fillRect(0, y + 2.5, 128, 1.2);
+      const seamX = ((y * 37) % 96) + 16;
+      context.fillStyle = 'rgba(15,8,4,.35)';
+      context.fillRect(seamX, y, 2, 24);
       for (let index = 0; index < 14; index++) {
-        context.strokeStyle = `rgba(35,18,8,${0.08 + random() * 0.15})`;
+        context.strokeStyle = `rgba(30,15,6,${0.1 + random() * 0.16})`;
         context.beginPath();
         const start = random() * 128;
-        context.moveTo(start, y + random() * 30);
-        context.bezierCurveTo(start + 25, y + random() * 30, start + 55, y + random() * 30, start + 90, y + random() * 30);
+        context.moveTo(start, y + random() * 22);
+        context.bezierCurveTo(start + 25, y + random() * 22, start + 55, y + random() * 22, start + 90, y + random() * 22);
         context.stroke();
+      }
+    }
+  } else if (material === 'stone') {
+    for (let row = 0; row < 4; row++) {
+      const y = row * 32;
+      const rowOffset = row % 2 ? 22 : 0;
+      context.fillStyle = 'rgba(12,14,18,.42)';
+      context.fillRect(0, y, 128, 2.5);
+      for (let col = 0; col < 3; col++) {
+        const x = (col * 44 + rowOffset) % 128;
+        context.fillStyle = random() > 0.5 ? 'rgba(255,255,255,.045)' : 'rgba(0,0,0,.07)';
+        context.fillRect(x + 2, y + 3, 40, 27);
+        context.fillStyle = 'rgba(12,14,18,.38)';
+        context.fillRect(x, y, 2.5, 32);
       }
     }
   } else if (material === 'brick') {
@@ -146,8 +165,11 @@ function sharedMaterial(materialName: string, color: string, roughness?: number)
     }
   }
 
+  const texture = makeTexture(materialName, color);
   const material = new THREE.MeshStandardMaterial({
-    map: makeTexture(materialName, color),
+    map: texture,
+    bumpMap: translucent ? undefined : texture,
+    bumpScale: translucent ? 0 : 0.025,
     roughness: finalRoughness,
     metalness: materialName === 'metal' ? 0.55 : materialName === 'water' ? 0.12 : 0.03,
     transparent: translucent,
@@ -665,7 +687,22 @@ export function ProceduralWall({ object }: { object: SceneObject }) {
   const width = Math.max(0.1, object.dimensions?.x ?? 3);
   const height = Math.max(0.1, object.dimensions?.y ?? 3);
   const depth = Math.max(0.05, object.dimensions?.z ?? 0.24);
-  return <Box object={{ ...object, material: object.material || 'stone' }} args={[width, height, depth]} position={[0, height / 2, 0]} radius={0.035} />;
+  const wallObject = { ...object, material: object.material || 'stone' };
+  const trimObject = { ...object, material: 'wood', color: '#3b2c22' };
+  const showPilasters = width >= 2.2 && height >= 1.8;
+
+  return (
+    <group>
+      <Box object={wallObject} args={[width, height, depth]} position={[0, height / 2, 0]} radius={0.035} />
+      <Box object={trimObject} args={[width + 0.02, Math.min(0.24, height * 0.12), depth + 0.06]} position={[0, Math.min(0.12, height * 0.06), 0]} />
+      {height >= 1.8 && (
+        <Box object={trimObject} args={[width + 0.02, 0.14, depth + 0.07]} position={[0, height - 0.07, 0]} />
+      )}
+      {showPilasters && [-width / 2 + 0.12, width / 2 - 0.12].map((x) => (
+        <Box key={x} object={trimObject} args={[0.16, height, depth + 0.08]} position={[x, height / 2, 0]} />
+      ))}
+    </group>
+  );
 }
 
 export function ProceduralFloor({ object }: { object: SceneObject }) {
@@ -692,9 +729,10 @@ function Campfire({ object, color, enabled = true }: { object: SceneObject; colo
       {[0, 1, 2].map((index) => (
         <mesh key={index} position={[0, 0.22 + index * 0.035, 0]} rotation={[Math.PI / 2, index * Math.PI / 3, Math.PI / 2]} castShadow><cylinderGeometry args={[0.09, 0.11, 0.9, 9]} /><ObjectMaterial object={wood} /></mesh>
       ))}
-      <mesh position={[0, 0.62, 0]}><coneGeometry args={[0.3, 0.85, 10]} /><meshBasicMaterial color={color} transparent opacity={0.85} /></mesh>
+      <mesh position={[0, 0.62, 0]}><coneGeometry args={[0.3, 0.85, 10]} /><meshBasicMaterial color={color} transparent opacity={0.88} /></mesh>
       <mesh position={[0, 0.52, 0]}><coneGeometry args={[0.17, 0.58, 9]} /><meshBasicMaterial color="#ffe083" /></mesh>
-      {enabled && <pointLight position={[0, 0.85, 0]} color={color} intensity={24} distance={9} />}
+      <mesh position={[0, 0.66, 0]}><sphereGeometry args={[0.65, 12, 10]} /><meshBasicMaterial color={color} transparent opacity={0.14} depthWrite={false} /></mesh>
+      {enabled && <pointLight position={[0, 0.95, 0]} color={color} intensity={28} distance={11} decay={2} />}
     </group>
   );
 }
@@ -707,7 +745,8 @@ function Torch({ object, color, enabled = true }: { object: SceneObject; color: 
       <mesh position={[0, 1.25, 0]} castShadow><cylinderGeometry args={[0.12, 0.07, 0.28, 9]} /><ObjectMaterial object={{ ...object, material: 'fabric', color: '#493529' }} /></mesh>
       <mesh position={[0, 1.52, 0]}><coneGeometry args={[0.14, 0.48, 9]} /><meshBasicMaterial color={color} /></mesh>
       <mesh position={[0, 1.43, 0]}><sphereGeometry args={[0.09, 9, 8]} /><meshBasicMaterial color="#ffe29a" /></mesh>
-      {enabled && <pointLight position={[0, 1.55, 0]} color={color} intensity={18} distance={8} />}
+      <mesh position={[0, 1.52, 0]}><sphereGeometry args={[0.38, 10, 8]} /><meshBasicMaterial color={color} transparent opacity={0.16} depthWrite={false} /></mesh>
+      {enabled && <pointLight position={[0, 1.6, 0]} color={color} intensity={22} distance={10} decay={2} />}
     </group>
   );
 }
@@ -718,10 +757,11 @@ function Lantern({ object, color, enabled = true }: { object: SceneObject; color
     <group>
       <mesh position={[0, 0.72, 0]} castShadow><cylinderGeometry args={[0.045, 0.075, 1.44, 9]} /><ObjectMaterial object={metal} /></mesh>
       <mesh position={[0, 0.08, 0]} castShadow><cylinderGeometry args={[0.2, 0.25, 0.16, 12]} /><ObjectMaterial object={metal} /></mesh>
-      <mesh position={[0, 1.58, 0]}><boxGeometry args={[0.28, 0.4, 0.28]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.7} transparent opacity={0.85} /></mesh>
+      <mesh position={[0, 1.58, 0]}><boxGeometry args={[0.28, 0.4, 0.28]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.9} transparent opacity={0.88} /></mesh>
+      <mesh position={[0, 1.58, 0]}><sphereGeometry args={[0.45, 10, 8]} /><meshBasicMaterial color={color} transparent opacity={0.14} depthWrite={false} /></mesh>
       {[-0.17, 0.17].flatMap((x) => [-0.17, 0.17].map((z) => <Box key={`${x}-${z}`} object={metal} args={[0.035, 0.48, 0.035]} position={[x, 1.58, z]} radius={0.003} />))}
       <mesh position={[0, 1.88, 0]} rotation={[0, Math.PI / 4, 0]} castShadow><coneGeometry args={[0.34, 0.25, 4]} /><ObjectMaterial object={metal} /></mesh>
-      {enabled && <pointLight position={[0, 1.6, 0]} color={color} intensity={16} distance={10} />}
+      {enabled && <pointLight position={[0, 1.6, 0]} color={color} intensity={20} distance={11} decay={2} />}
     </group>
   );
 }
@@ -733,7 +773,8 @@ export function ProceduralLight({ object, enabled = true }: { object: SceneObjec
       <group position={[0, 0.2, 0]}>
         <mesh castShadow><cylinderGeometry args={[0.06, 0.07, 0.35, 10]} /><meshStandardMaterial color="#d8c9a5" /></mesh>
         <mesh position={[0, 0.24, 0]}><sphereGeometry args={[0.06, 10, 10]} /><meshBasicMaterial color={color} /></mesh>
-        {enabled && <pointLight position={[0, 0.25, 0]} color={color} intensity={5} distance={5} />}
+        <mesh position={[0, 0.24, 0]}><sphereGeometry args={[0.2, 8, 8]} /><meshBasicMaterial color={color} transparent opacity={0.18} depthWrite={false} /></mesh>
+        {enabled && <pointLight position={[0, 0.28, 0]} color={color} intensity={8} distance={6.5} decay={2} />}
       </group>
     );
   }

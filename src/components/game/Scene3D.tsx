@@ -283,10 +283,35 @@ function SceneObjectMesh({
       piece = <ProceduralWall object={object} />;
       break;
     case 'door':
-      piece = <mesh position={[0, 1.1, 0]} castShadow><boxGeometry args={[1.1, 2.2, 0.16]} /><meshStandardMaterial color="#644b36" roughness={0.9} /></mesh>;
+      piece = (
+        <group>
+          <mesh position={[0, 1.1, 0]} castShadow receiveShadow>
+            <boxGeometry args={[1.08, 2.2, 0.12]} />
+            <meshStandardMaterial color="#4a3425" roughness={0.88} />
+          </mesh>
+          <mesh position={[0, 2.22, 0]} castShadow><boxGeometry args={[1.28, 0.14, 0.2]} /><meshStandardMaterial color="#2f2118" roughness={0.92} /></mesh>
+          {[-0.58, 0.58].map((px) => (
+            <mesh key={px} position={[px, 1.12, 0]} castShadow><boxGeometry args={[0.12, 2.24, 0.19]} /><meshStandardMaterial color="#2f2118" roughness={0.92} /></mesh>
+          ))}
+          {[0.55, 1.65].map((by) => (
+            <mesh key={by} position={[0, by, 0]} castShadow><boxGeometry args={[1.04, 0.08, 0.15]} /><meshStandardMaterial color="#2e3238" metalness={0.55} roughness={0.45} /></mesh>
+          ))}
+          <mesh position={[0.35, 1.05, 0.08]} castShadow><torusGeometry args={[0.06, 0.015, 8, 16]} /><meshStandardMaterial color="#a68452" metalness={0.65} roughness={0.35} /></mesh>
+        </group>
+      );
       break;
     case 'window':
-      piece = <mesh position={[0, 1.5, 0]}><boxGeometry args={[1.4, 1, 0.12]} /><meshStandardMaterial color="#8a9ba0" emissive="#344753" roughness={0.28} /></mesh>;
+      piece = (
+        <group>
+          <mesh position={[0, 1.5, 0]}><boxGeometry args={[1.38, 1.02, 0.08]} /><meshStandardMaterial color="#68859c" emissive="#2f4961" emissiveIntensity={0.55} roughness={0.22} transparent opacity={0.78} /></mesh>
+          <mesh position={[0, 2.04, 0]} castShadow><boxGeometry args={[1.54, 0.1, 0.16]} /><meshStandardMaterial color="#2e2219" roughness={0.92} /></mesh>
+          <mesh position={[0, 0.96, 0]} castShadow><boxGeometry args={[1.54, 0.1, 0.16]} /><meshStandardMaterial color="#2e2219" roughness={0.92} /></mesh>
+          {[-0.72, 0, 0.72].map((wx) => (
+            <mesh key={wx} position={[wx, 1.5, 0]} castShadow><boxGeometry args={[wx === 0 ? 0.06 : 0.1, 1.06, 0.15]} /><meshStandardMaterial color="#2e2219" roughness={0.92} /></mesh>
+          ))}
+          <mesh position={[0, 1.5, 0]} castShadow><boxGeometry args={[1.38, 0.06, 0.14]} /><meshStandardMaterial color="#2e2219" roughness={0.92} /></mesh>
+        </group>
+      );
       break;
     case 'floor':
       piece = <ProceduralFloor object={object} />;
@@ -336,7 +361,24 @@ function SceneObjectMesh({
       piece = <ProceduralVegetation object={object} />;
       break;
     case 'npc':
-      piece = <group><mesh position={[0, 0.72, 0]} castShadow><capsuleGeometry args={[0.28, 0.8, 5, 10]} /><meshStandardMaterial color="#59474b" roughness={0.9} /></mesh><mesh position={[0, 1.55, 0]} castShadow><sphereGeometry args={[0.28, 16, 16]} /><meshStandardMaterial color="#c3a389" roughness={0.84} /></mesh></group>;
+      piece = (
+        <CharacterAvatar
+          character={{
+            id: object.id,
+            owner_id: 'npc',
+            name: object.assetName || 'Personagem',
+            description: object.variant || object.assetName || 'npc',
+            position: { x: 0, y: 0, z: 0 },
+            rotation: { x: 0, y: 0, z: 0 },
+            attributes: {},
+            inventory: [],
+            is_npc: true,
+            is_visible: true,
+            created_at: '',
+            updated_at: '',
+          }}
+        />
+      );
       break;
   }
 
@@ -452,28 +494,41 @@ export function GameScene({
     return positions;
   }, []);
 
+  const isDay = environment?.timeOfDay === 'day';
+  const isMoody = !isDay;
+  const bgColor = environment?.backgroundColor || (embedded ? '#0e1117' : '#1b2028');
+  const fogColor = environment?.fogColor || bgColor;
+  const fogNear = environment?.weather === 'fog' ? 5 : isMoody ? 12 : 22;
+  const fogFar = environment?.weather === 'fog' ? 28 : isMoody ? 36 : 54;
+
   return (
     <Canvas
       shadows={quality !== 'low'}
       dpr={dpr}
       camera={{ position: [0, 7, 11], fov: 50 }}
-      gl={{ antialias: quality !== 'low', alpha: true, powerPreference: 'high-performance' }}
+      gl={{
+        antialias: quality !== 'low',
+        alpha: true,
+        powerPreference: 'high-performance',
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.08,
+      }}
       performance={{ min: 0.5 }}
-      style={{ position: embedded ? 'absolute' : 'fixed', inset: 0, background: environment?.backgroundColor || '#20272b' }}
+      style={{ position: embedded ? 'absolute' : 'fixed', inset: 0, background: bgColor }}
     >
-      <color attach="background" args={[environment?.backgroundColor || '#20272b']} />
-      <fog attach="fog" args={[environment?.fogColor || '#20272b', environment?.weather === 'fog' ? 5 : 25, environment?.weather === 'fog' ? 32 : 60]} />
-      <ambientLight intensity={environment?.timeOfDay === 'night' ? 0.5 : 0.95} color={environment?.ambientColor || '#c3c8c8'} />
-      <hemisphereLight color="#d7e1eb" groundColor="#514941" intensity={1.25} />
+      <color attach="background" args={[bgColor]} />
+      <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
+      <ambientLight intensity={isMoody ? 0.28 : 0.48} color={environment?.ambientColor || '#9ab0c9'} />
+      <hemisphereLight color={isMoody ? '#7d98b8' : '#d7e1eb'} groundColor="#241c15" intensity={isMoody ? 0.46 : 0.78} />
       <directionalLight
-        intensity={environment?.timeOfDay === 'night' ? 0.8 : 3.2}
-        color={environment?.timeOfDay === 'night' ? '#8296c5' : '#afc5d5'}
+        intensity={isMoody ? 1.45 : 2.3}
+        color={isMoody ? '#86a4cc' : '#c7d9ea'}
         position={[-7, 11, 12]}
         castShadow
         shadow-mapSize={quality === 'high' ? 2048 : 1024}
-        shadow-bias={-0.00015}
+        shadow-bias={-0.0002}
       />
-      <pointLight intensity={0.65} color="#748eaa" position={[8, 7, 7]} />
+      <pointLight intensity={isMoody ? 0.35 : 0.55} color="#6d86a8" position={[8, 7, 7]} />
       <OrbitControls ref={controlsRef} target={[0, 2.35, -2.2]} enablePan enableRotate enableZoom minDistance={4} maxDistance={24} maxPolarAngle={Math.PI / 2 - 0.04} />
       <CameraKeyboard controlsRef={controlsRef} />
       <SelectedObjectTracker
@@ -488,8 +543,13 @@ export function GameScene({
             <PbrRoom />
             <ManorProps />
           </>
-        ) : (
+        ) : (!embedded || objects.length === 0) ? (
           <gridHelper args={[24, 24, 40, 40]} />
+        ) : (
+          <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+            <planeGeometry args={[52, 52]} />
+            <meshStandardMaterial color="#090b0f" roughness={0.98} />
+          </mesh>
         )}
         {objects.map((object) => (
           <SceneObjectMesh
