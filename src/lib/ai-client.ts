@@ -8,6 +8,7 @@ export interface AIRoute {
   connection: AIConnection;
   provider: string;
   model: string;
+  failedAttempts?: string[];
 }
 
 export const BROWSER_MODELS = [
@@ -184,11 +185,21 @@ export class AIClient {
     if (!data || typeof data.text !== 'string' || !data.text.trim()) {
       throw new Error('O roteador de IA retornou uma resposta vazia.');
     }
+    const failedAttempts = Array.isArray(data.attempts)
+      ? (data.attempts as Array<{ provider?: string; model?: string; ok?: boolean; status?: number; error?: string }>)
+        .filter((attempt) => attempt.ok === false)
+        .map((attempt) => {
+          const reason = attempt.status ? `HTTP ${attempt.status}` : attempt.error || 'falha';
+          const model = attempt.model ? ` [${attempt.model}]` : '';
+          return `${attempt.provider || 'provedor'}${model} (${reason})`;
+        })
+      : [];
     return {
       text: data.text,
       connection: 'cloud',
       provider: typeof data.provider === 'string' ? data.provider : 'cloud',
       model: typeof data.model === 'string' ? data.model : 'modelo gratuito',
+      ...(failedAttempts.length ? { failedAttempts } : {}),
     };
   }
 
@@ -207,6 +218,7 @@ export class AIClient {
           connection: result.connection,
           provider: result.provider,
           model: result.model,
+          ...(result.failedAttempts ? { failedAttempts: result.failedAttempts } : {}),
         };
         return result.text;
       } catch (error) {

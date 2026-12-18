@@ -588,10 +588,225 @@ function drawCharacterLayer(
   ctx.restore();
 }
 
-export function getStandeeTexture(character: Character): THREE.CanvasTexture {
+function drawCharacterBackLayer(
+  ctx: CanvasRenderingContext2D,
+  archetype: StandeeArchetype,
+  palette: Palette,
+  seed: number,
+  w: number,
+  h: number,
+) {
+  const cx = w * 0.5;
+  const stroke = (width = 7) => {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = width;
+    ctx.strokeStyle = palette.outline;
+    ctx.stroke();
+  };
+
+  // Sombra de pé na base
+  ctx.save();
+  const baseShadow = ctx.createRadialGradient(cx, h * 0.94, 10, cx, h * 0.94, 110);
+  baseShadow.addColorStop(0, 'rgba(0,0,0,0.65)');
+  baseShadow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = baseShadow;
+  ctx.beginPath();
+  ctx.ellipse(cx, h * 0.94, 110, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Pernas e solas/calcanhares das botas vistas por trás
+  for (const side of [-1, 1]) {
+    const legX = cx + side * 34;
+    ctx.beginPath();
+    ctx.moveTo(legX - 24, h * 0.58);
+    ctx.lineTo(legX - 27, h * 0.925);
+    ctx.quadraticCurveTo(legX, h * 0.95, legX + 26, h * 0.925);
+    ctx.lineTo(legX + 24, h * 0.58);
+    ctx.closePath();
+    const legGrad = ctx.createLinearGradient(legX - 25, h * 0.6, legX + 25, h * 0.94);
+    legGrad.addColorStop(0, '#1f242e');
+    legGrad.addColorStop(1, '#0e1015');
+    ctx.fillStyle = legGrad;
+    ctx.fill();
+    stroke(7);
+  }
+
+  // Costas do sobretudo / capa (cobre ombros e cintura)
+  ctx.beginPath();
+  ctx.moveTo(cx - 74, h * 0.305);
+  ctx.quadraticCurveTo(cx - 106, h * 0.35, cx - 114, h * 0.55);
+  ctx.quadraticCurveTo(cx - 122, h * 0.75, cx - 106, h * 0.87);
+  ctx.quadraticCurveTo(cx, h * 0.90, cx + 106, h * 0.87);
+  ctx.quadraticCurveTo(cx + 122, h * 0.75, cx + 114, h * 0.55);
+  ctx.quadraticCurveTo(cx + 106, h * 0.35, cx + 74, h * 0.305);
+  ctx.closePath();
+  const coatGrad = ctx.createLinearGradient(cx - 110, h * 0.3, cx + 110, h * 0.88);
+  coatGrad.addColorStop(0, palette.coat);
+  coatGrad.addColorStop(0.65, palette.coatShadow);
+  coatGrad.addColorStop(1, palette.coatShadow);
+  ctx.fillStyle = coatGrad;
+  ctx.fill();
+  stroke(8);
+
+  // Costura central das costas, pala dos ombros e dobras
+  ctx.strokeStyle = 'rgba(0,0,0,0.42)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx, h * 0.31);
+  ctx.lineTo(cx, h * 0.86);
+  ctx.moveTo(cx - 66, h * 0.37);
+  ctx.quadraticCurveTo(cx, h * 0.41, cx + 66, h * 0.37);
+  ctx.stroke();
+
+  for (const offset of [-54, -26, 26, 54]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + offset * 0.8, h * 0.59);
+    ctx.quadraticCurveTo(cx + offset * 1.1, h * 0.73, cx + offset * 1.25, h * 0.86);
+    ctx.stroke();
+  }
+
+  // Cinto visto por trás
+  ctx.beginPath();
+  ctx.roundRect(cx - 68, h * 0.545, 136, 20, 6);
+  ctx.fillStyle = '#211915';
+  ctx.fill();
+  stroke(5);
+
+  // Braços vistos de costas (espelhados em X para bater com a frente)
+  ctx.beginPath();
+  ctx.moveTo(cx + 72, h * 0.32);
+  ctx.quadraticCurveTo(cx + 122, h * 0.40, cx + 130, h * 0.52);
+  ctx.lineTo(cx + 102, h * 0.57);
+  ctx.quadraticCurveTo(cx + 94, h * 0.47, cx + 64, h * 0.43);
+  ctx.closePath();
+  ctx.fillStyle = palette.coat;
+  ctx.fill();
+  stroke(7);
+
+  ctx.beginPath();
+  ctx.moveTo(cx - 72, h * 0.32);
+  ctx.quadraticCurveTo(cx - 122, h * 0.42, cx - 112, h * 0.60);
+  ctx.lineTo(cx - 86, h * 0.61);
+  ctx.quadraticCurveTo(cx - 92, h * 0.48, cx - 64, h * 0.43);
+  ctx.closePath();
+  ctx.fillStyle = palette.coat;
+  ctx.fill();
+  stroke(7);
+
+  // Equipamento nas costas por arquétipo
+  if (archetype === 'combatente') {
+    // Bainha / espada longa nas costas
+    ctx.beginPath();
+    ctx.moveTo(cx - 84, h * 0.14);
+    ctx.lineTo(cx - 66, h * 0.13);
+    ctx.lineTo(cx + 68, h * 0.68);
+    ctx.lineTo(cx + 52, h * 0.70);
+    ctx.closePath();
+    ctx.fillStyle = '#3a2b22';
+    ctx.fill();
+    stroke(5);
+  } else if (archetype === 'ocultista' || archetype === 'cultista_npc') {
+    // Sigilo arcano brilhante nas costas do manto
+    ctx.beginPath();
+    ctx.arc(cx, h * 0.45, 28, 0, Math.PI * 2);
+    ctx.strokeStyle = palette.trim;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, h * 0.41);
+    ctx.lineTo(cx - 22, h * 0.48);
+    ctx.lineTo(cx + 22, h * 0.48);
+    ctx.closePath();
+    ctx.stroke();
+  } else {
+    // Mochila / bolsa de viagem nas costas
+    ctx.beginPath();
+    ctx.roundRect(cx - 44, h * 0.34, 88, 108, 14);
+    ctx.fillStyle = '#3b2d23';
+    ctx.fill();
+    stroke(6);
+    ctx.beginPath();
+    ctx.roundRect(cx - 44, h * 0.34, 88, 34, 10);
+    ctx.fillStyle = '#4c3a2d';
+    ctx.fill();
+    stroke(5);
+  }
+
+  // Gola alta vista por trás
+  ctx.beginPath();
+  ctx.moveTo(cx - 50, h * 0.31);
+  ctx.lineTo(cx - 58, h * 0.255);
+  ctx.quadraticCurveTo(cx, h * 0.235, cx + 58, h * 0.255);
+  ctx.lineTo(cx + 50, h * 0.31);
+  ctx.closePath();
+  ctx.fillStyle = palette.coatShadow;
+  ctx.fill();
+  stroke(5);
+
+  // Nuca + cabeça/cabelo/capuz vistos por trás
+  ctx.beginPath();
+  ctx.roundRect(cx - 20, h * 0.23, 40, 38, 10);
+  ctx.fillStyle = palette.skinShadow;
+  ctx.fill();
+  stroke(5);
+
+  const hooded = archetype === 'cultista_npc' || archetype === 'ocultista' || (archetype === 'npc' && seed % 2 === 0);
+  if (hooded) {
+    ctx.beginPath();
+    ctx.moveTo(cx - 58, h * 0.28);
+    ctx.quadraticCurveTo(cx - 66, h * 0.08, cx, h * 0.055);
+    ctx.quadraticCurveTo(cx + 66, h * 0.08, cx + 58, h * 0.28);
+    ctx.quadraticCurveTo(cx, h * 0.31, cx - 58, h * 0.28);
+    ctx.closePath();
+    ctx.fillStyle = palette.coatShadow;
+    ctx.fill();
+    stroke(7);
+  } else {
+    const longHair = seed % 2 === 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - 52, h * 0.16);
+    ctx.quadraticCurveTo(cx - 58, h * 0.065, cx, h * 0.062);
+    ctx.quadraticCurveTo(cx + 58, h * 0.065, cx + 52, h * 0.16);
+    if (longHair) {
+      ctx.quadraticCurveTo(cx + 76, h * 0.30, cx + 62, h * 0.39);
+      ctx.lineTo(cx - 62, h * 0.39);
+      ctx.quadraticCurveTo(cx - 76, h * 0.30, cx - 52, h * 0.16);
+    } else {
+      ctx.quadraticCurveTo(cx + 50, h * 0.25, cx + 26, h * 0.265);
+      ctx.lineTo(cx - 26, h * 0.265);
+      ctx.quadraticCurveTo(cx - 50, h * 0.25, cx - 52, h * 0.16);
+    }
+    ctx.closePath();
+    ctx.fillStyle = palette.hair;
+    ctx.fill();
+    stroke(7);
+
+    // Reflexo sutil na parte de trás do cabelo
+    ctx.beginPath();
+    ctx.moveTo(cx - 28, h * 0.11);
+    ctx.quadraticCurveTo(cx, h * 0.095, cx + 28, h * 0.11);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+
+  // Rim light do lado oposto (espelhado)
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  const rim = ctx.createLinearGradient(cx - 130, 0, cx - 60, 0);
+  rim.addColorStop(0, `${palette.rimLight}55`);
+  rim.addColorStop(1, 'rgba(130,170,220,0)');
+  ctx.fillStyle = rim;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
+export function getStandeeTexture(character: Character, facing: 'front' | 'back' = 'front'): THREE.CanvasTexture {
   const archetype = detectArchetype(character);
   const seed = hashString(`${character.id}|${character.name}|${archetype}`);
-  const cacheKey = `${archetype}|${seed}`;
+  const cacheKey = `${archetype}|${seed}|${facing}`;
   const cached = standeeCache.get(cacheKey);
   if (cached) return cached;
 
@@ -613,7 +828,11 @@ export function getStandeeTexture(character: Character): THREE.CanvasTexture {
   artCanvas.height = height;
   const artCtx = artCanvas.getContext('2d')!;
   const palette = paletteFor(archetype, seed);
-  drawCharacterLayer(artCtx, archetype, palette, seed, width, height);
+  if (facing === 'back') {
+    drawCharacterBackLayer(artCtx, archetype, palette, seed, width, height);
+  } else {
+    drawCharacterLayer(artCtx, archetype, palette, seed, width, height);
+  }
 
   // Camada 2: cria uma borda fina de recorte de standee acrílico/cartão ao redor da silhueta
   const finalCanvas = document.createElement('canvas');

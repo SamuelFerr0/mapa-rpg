@@ -103,6 +103,7 @@ export default function SoloPage() {
   const [diceRolling, setDiceRolling] = useState(false);
   const [diceResult, setDiceResult] = useState<RollResult | null>(null);
   const [activeDice, setActiveDice] = useState({ diceType: 'd20', quantity: 1 });
+  const [playerRotation, setPlayerRotation] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const isWorking = busy || generatingMap || diceRolling || campaignCloudStatus === 'loading';
 
@@ -548,6 +549,7 @@ export default function SoloPage() {
   };
 
   const movePlayer = (x: number, z: number) => {
+    if (x !== 0 || z !== 0) setPlayerRotation(Math.atan2(x, z));
     commit((current) => ({
       ...current,
       playerPosition: {
@@ -564,7 +566,7 @@ export default function SoloPage() {
     name: campaign.character.name,
     description: campaign.character.archetype,
     position: campaign.playerPosition,
-    rotation: { x: 0, y: 0, z: 0 },
+    rotation: { x: 0, y: playerRotation, z: 0 },
     attributes: { ...campaign.character.attributes },
     inventory: [...campaign.character.inventory],
     health: campaign.character.health,
@@ -573,7 +575,7 @@ export default function SoloPage() {
     is_visible: true,
     created_at: campaign.createdAt,
     updated_at: campaign.updatedAt,
-  }), [campaign]);
+  }), [campaign, playerRotation]);
 
   return (
     <div className="min-h-screen bg-[#0b0c10] text-slate-200">
@@ -590,11 +592,16 @@ export default function SoloPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span title={cloudError || 'Troca automática sem alterar a campanha'} className={`text-xs ${aiAvailable === false ? 'text-red-400' : lastRoute?.connection === 'browser' ? 'text-amber-300' : 'text-emerald-400'}`}>
+          <span
+            title={cloudError || (lastRoute?.failedAttempts?.length ? `Provedores anteriores falharam: ${lastRoute.failedAttempts.join(' · ')}` : 'Troca automática sem alterar a campanha')}
+            className={`text-xs ${aiAvailable === false ? 'text-red-400' : lastRoute?.connection === 'browser' ? 'text-amber-300' : 'text-emerald-400'}`}
+          >
             {aiProgress && aiProgress.progress < 1
               ? `Baixando contingência ${Math.round(aiProgress.progress * 100)}%`
               : lastRoute
-                ? lastRoute.connection === 'cloud' ? `● ${lastRoute.provider}` : '● IA no navegador'
+                ? lastRoute.connection === 'cloud'
+                  ? `● ${lastRoute.provider}${lastRoute.failedAttempts?.length ? ` (antes: ${lastRoute.failedAttempts[0]})` : ''}`
+                  : '● IA no navegador'
                 : aiAvailable === false ? '● IA indisponível' : provider === 'browser' ? '● Contingência manual' : '● IA automática'}
           </span>
           <select value={provider} onChange={(event) => changeProvider(event.target.value as AIProvider)} className="input-field w-48 px-3 py-2 text-sm" aria-label="Modo de execução da IA">

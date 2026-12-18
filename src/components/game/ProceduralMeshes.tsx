@@ -696,6 +696,159 @@ function CelticCross({ object }: { object: SceneObject }) {
   );
 }
 
+function LabTank({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: '#3b4248' };
+  const liquidColor = object.color && /^#[0-9a-fA-F]{6}$/.test(object.color) ? object.color : '#3dd4ad';
+  return (
+    <group>
+      <mesh position={[0, 0.2, 0]} castShadow receiveShadow><cylinderGeometry args={[0.62, 0.68, 0.4, 20]} /><ObjectMaterial object={metal} /></mesh>
+      <mesh position={[0, 1.35, 0]}><cylinderGeometry args={[0.52, 0.52, 1.9, 20]} /><meshStandardMaterial color={liquidColor} emissive={liquidColor} emissiveIntensity={0.75} transparent opacity={0.45} roughness={0.18} /></mesh>
+      <mesh position={[0, 1.25, 0]}><cylinderGeometry args={[0.42, 0.42, 1.65, 16]} /><meshStandardMaterial color={liquidColor} emissive={liquidColor} emissiveIntensity={0.45} transparent opacity={0.3} /></mesh>
+      <mesh position={[0, 2.42, 0]} castShadow><cylinderGeometry args={[0.65, 0.62, 0.28, 20]} /><ObjectMaterial object={metal} /></mesh>
+      {[0, 1, 2, 3].map((index) => {
+        const angle = (index / 4) * Math.PI * 2 + Math.PI / 4;
+        return <Box key={index} object={metal} args={[0.06, 2.1, 0.06]} position={[Math.cos(angle) * 0.58, 1.35, Math.sin(angle) * 0.58]} />;
+      })}
+    </group>
+  );
+}
+
+function Workbench({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: object.color || '#4a5259' };
+  const top = { ...object, material: 'stone', color: '#272c30' };
+  return (
+    <group>
+      <Box object={top} args={[2.25, 0.1, 0.92]} position={[0, 0.88, 0]} />
+      {[[-1.02, 0.43, -0.38], [1.02, 0.43, -0.38], [-1.02, 0.43, 0.38], [1.02, 0.43, 0.38]].map((position, index) => (
+        <Box key={index} object={metal} args={[0.09, 0.86, 0.09]} position={position as [number, number, number]} />
+      ))}
+      <Box object={metal} args={[2.0, 0.05, 0.72]} position={[0, 0.24, 0]} />
+      {/* Microscópio e frascos */}
+      <Box object={metal} args={[0.2, 0.06, 0.22]} position={[-0.6, 0.96, 0]} />
+      <Box object={metal} args={[0.07, 0.32, 0.07]} position={[-0.64, 1.12, -0.04]} />
+      <mesh position={[-0.56, 1.24, 0.02]} rotation={[0.45, 0, 0]}><cylinderGeometry args={[0.03, 0.035, 0.22, 8]} /><ObjectMaterial object={metal} /></mesh>
+      {[0.2, 0.36, 0.54].map((x, index) => (
+        <mesh key={x} position={[x, 1.04, 0.06]}><cylinderGeometry args={[0.045, 0.05, 0.22, 10]} /><meshStandardMaterial color={index === 1 ? '#57d4a8' : '#6cb6e8'} emissive={index === 1 ? '#298c68' : '#2e698f'} emissiveIntensity={0.4} transparent opacity={0.75} roughness={0.15} /></mesh>
+      ))}
+    </group>
+  );
+}
+
+function Computer({ object }: { object: SceneObject }) {
+  const desk = { ...object, material: 'metal', color: '#394047' };
+  const dark = { ...object, material: 'metal', color: '#1d2126' };
+  return (
+    <group>
+      <Box object={desk} args={[1.45, 0.08, 0.8]} position={[0, 0.76, 0]} />
+      {[[-0.65, 0.38, -0.32], [0.65, 0.38, -0.32], [-0.65, 0.38, 0.32], [0.65, 0.38, 0.32]].map((position, index) => (
+        <Box key={index} object={desk} args={[0.07, 0.74, 0.07]} position={position as [number, number, number]} />
+      ))}
+      <Box object={dark} args={[0.68, 0.44, 0.05]} position={[0, 1.12, -0.22]} />
+      <mesh position={[0, 1.12, -0.19]}><boxGeometry args={[0.6, 0.36, 0.015]} /><meshStandardMaterial color="#73d7ff" emissive="#2a8eb8" emissiveIntensity={1.1} roughness={0.2} /></mesh>
+      <Box object={dark} args={[0.08, 0.16, 0.08]} position={[0, 0.86, -0.22]} />
+      <Box object={dark} args={[0.42, 0.03, 0.16]} position={[0, 0.815, 0.12]} />
+      <Box object={dark} args={[0.24, 0.46, 0.48]} position={[0.52, 1.03, -0.05]} />
+    </group>
+  );
+}
+
+function ServerRack({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: object.color || '#22272e' };
+  return (
+    <group>
+      <Box object={metal} args={[0.88, 2.2, 0.82]} position={[0, 1.1, 0]} />
+      {[0.4, 0.75, 1.1, 1.45, 1.8].map((y, index) => (
+        <group key={y}>
+          <Box object={{ ...metal, color: '#14171c' }} args={[0.76, 0.24, 0.04]} position={[0, y, 0.41]} />
+          <mesh position={[-0.26, y, 0.435]}><boxGeometry args={[0.06, 0.04, 0.02]} /><meshBasicMaterial color={index % 2 ? '#4be89e' : '#ff5e5e'} /></mesh>
+          <mesh position={[-0.16, y, 0.435]}><boxGeometry args={[0.06, 0.04, 0.02]} /><meshBasicMaterial color="#5ebdff" /></mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Stretcher({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: '#6b737a' };
+  const pad = { ...object, material: 'fabric', color: object.color || '#8c9699' };
+  return (
+    <group>
+      <Box object={metal} args={[0.86, 0.08, 2.08]} position={[0, 0.62, 0]} />
+      <Box object={pad} args={[0.8, 0.16, 2.0]} position={[0, 0.74, 0]} />
+      <Box object={pad} args={[0.62, 0.1, 0.36]} position={[0, 0.86, -0.74]} />
+      {[[-0.36, 0.31, -0.85], [0.36, 0.31, -0.85], [-0.36, 0.31, 0.85], [0.36, 0.31, 0.85]].map((position, index) => (
+        <Box key={index} object={metal} args={[0.06, 0.6, 0.06]} position={position as [number, number, number]} />
+      ))}
+    </group>
+  );
+}
+
+function FilingCabinet({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: object.color || '#575f66' };
+  return (
+    <group>
+      <Box object={metal} args={[0.56, 1.38, 0.64]} position={[0, 0.69, 0]} />
+      {[0.24, 0.54, 0.84, 1.14].map((y) => (
+        <group key={y}>
+          <Box object={{ ...metal, color: '#454c52' }} args={[0.48, 0.24, 0.03]} position={[0, y, 0.32]} />
+          <Box object={{ ...metal, color: '#8f98a1' }} args={[0.14, 0.03, 0.04]} position={[0, y, 0.345]} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Locker({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: object.color || '#4a535c' };
+  return (
+    <group>
+      <Box object={metal} args={[0.92, 2.05, 0.54]} position={[0, 1.025, 0]} />
+      {[-0.22, 0.22].map((x) => (
+        <group key={x}>
+          <Box object={{ ...metal, color: '#394047' }} args={[0.4, 1.9, 0.03]} position={[x, 1.02, 0.27]} />
+          <Box object={{ ...metal, color: '#858e96' }} args={[0.04, 0.14, 0.04]} position={[x + 0.13, 1.02, 0.295]} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function ControlPanel({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: object.color || '#333a42' };
+  return (
+    <group>
+      <Box object={metal} args={[1.4, 1.85, 0.52]} position={[0, 0.925, 0]} />
+      <mesh position={[-0.24, 1.32, 0.27]}><boxGeometry args={[0.64, 0.44, 0.02]} /><meshStandardMaterial color="#5de8a6" emissive="#238a5a" emissiveIntensity={0.9} /></mesh>
+      <mesh position={[0.34, 1.4, 0.27]}><boxGeometry args={[0.14, 0.14, 0.03]} /><meshBasicMaterial color="#ff554d" /></mesh>
+      <mesh position={[0.34, 1.18, 0.27]}><boxGeometry args={[0.14, 0.14, 0.03]} /><meshBasicMaterial color="#ffd559" /></mesh>
+    </group>
+  );
+}
+
+function Stool({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: '#454b52' };
+  const seat = { ...object, material: object.material || 'leather', color: object.color || '#2a2d33' };
+  return (
+    <group>
+      <mesh position={[0, 0.58, 0]} castShadow><cylinderGeometry args={[0.24, 0.24, 0.09, 14]} /><ObjectMaterial object={seat} /></mesh>
+      <mesh position={[0, 0.3, 0]} castShadow><cylinderGeometry args={[0.04, 0.05, 0.56, 10]} /><ObjectMaterial object={metal} /></mesh>
+      <mesh position={[0, 0.04, 0]} castShadow><cylinderGeometry args={[0.22, 0.24, 0.06, 14]} /><ObjectMaterial object={metal} /></mesh>
+    </group>
+  );
+}
+
+function Sink({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: object.color || '#7c858c' };
+  return (
+    <group>
+      <Box object={metal} args={[1.1, 0.85, 0.62]} position={[0, 0.425, 0]} />
+      <Box object={{ ...metal, color: '#262b30' }} args={[0.88, 0.06, 0.46]} position={[0, 0.86, 0]} />
+      <Box object={metal} args={[0.06, 0.26, 0.06]} position={[0, 0.98, -0.22]} />
+      <Box object={metal} args={[0.05, 0.05, 0.18]} position={[0, 1.09, -0.14]} />
+    </group>
+  );
+}
+
 export function ProceduralFurniture({ object }: { object: SceneObject }) {
   switch (object.variant) {
     case 'table': return <Table object={object} />;
@@ -732,6 +885,16 @@ export function ProceduralFurniture({ object }: { object: SceneObject }) {
     case 'cart': return <Cart object={object} />;
     case 'house': return <House object={object} />;
     case 'cross': return <CelticCross object={object} />;
+    case 'lab_tank': return <LabTank object={object} />;
+    case 'workbench': return <Workbench object={object} />;
+    case 'computer': return <Computer object={object} />;
+    case 'server_rack': return <ServerRack object={object} />;
+    case 'stretcher': return <Stretcher object={object} />;
+    case 'filing_cabinet': return <FilingCabinet object={object} />;
+    case 'locker': return <Locker object={object} />;
+    case 'control_panel': return <ControlPanel object={object} />;
+    case 'stool': return <Stool object={object} />;
+    case 'sink': return <Sink object={object} />;
     default: return <Box object={object} args={[1.35, 0.85, 0.85]} position={[0, 0.45, 0]} radius={0.06} />;
   }
 }

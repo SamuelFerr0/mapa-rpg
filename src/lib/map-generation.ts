@@ -55,6 +55,16 @@ export const PROCEDURAL_ASSETS: Array<{ variant: string; kind: SceneObjectKind; 
   { variant: 'cart', kind: 'furniture', name: 'Carroça', group: 'Acampamento' },
   { variant: 'house', kind: 'furniture', name: 'Casa medieval', group: 'Arquitetura' },
   { variant: 'cross', kind: 'furniture', name: 'Cruz celta', group: 'Decoração' },
+  { variant: 'lab_tank', kind: 'furniture', name: 'Tanque de contenção', group: 'Laboratório' },
+  { variant: 'workbench', kind: 'furniture', name: 'Bancada de laboratório', group: 'Laboratório' },
+  { variant: 'computer', kind: 'furniture', name: 'Estação de computador', group: 'Laboratório' },
+  { variant: 'server_rack', kind: 'furniture', name: 'Rack de servidores', group: 'Laboratório' },
+  { variant: 'stretcher', kind: 'furniture', name: 'Maca médica', group: 'Laboratório' },
+  { variant: 'filing_cabinet', kind: 'furniture', name: 'Arquivo de aço', group: 'Investigação' },
+  { variant: 'locker', kind: 'furniture', name: 'Armário metálico', group: 'Investigação' },
+  { variant: 'control_panel', kind: 'furniture', name: 'Painel de controle', group: 'Laboratório' },
+  { variant: 'stool', kind: 'furniture', name: 'Banqueta', group: 'Mobiliário' },
+  { variant: 'sink', kind: 'furniture', name: 'Pia metálica', group: 'Laboratório' },
   { variant: 'tree', kind: 'vegetation', name: 'Árvore', group: 'Natureza' },
   { variant: 'dead_tree', kind: 'vegetation', name: 'Árvore morta', group: 'Natureza' },
   { variant: 'bush', kind: 'vegetation', name: 'Arbusto', group: 'Natureza' },
@@ -84,9 +94,11 @@ Formato:
 }
 
 REGRAS DE FIDELIDADE (OBRIGATÓRIO):
-1. Construa EXATAMENTE o local e todos os elementos pedidos na descrição. Se pedir floresta, vila, rua, cemitério ou praça, NÃO feche o cenário com paredes de sala: use um piso amplo (ex.: {"kind":"floor","variant":"terrain","material":"grass|dirt|stone","dimensions":{"x":38,"y":0.1,"z":38},"position":{"x":0,"y":0,"z":0}}) e distribua os elementos ao ar livre (house, tree, dead_tree, fence, cart, well, gravestone, cross, campfire, lantern, torch).
-2. Se pedir interior (taverna, igreja, mansão, biblioteca, porão, masmorra), use "rooms" amplas e conectadas (ex.: salão principal de 16x14 até 26x22 + quartos/corredores anexos ligados por openings) com mobília fiel ao tema (counter + barrel + fireplace para taverna; altar + bench em fileira + cross/statue + candle para igreja; bookshelf + desk + sofa + rug para biblioteca/mansão; coffin + altar + pillar + torch para cripta).
-3. NUNCA invente objetos que contradigam a época/tema (ex.: sem sofá moderno numa vila medieval celta) e NUNCA deixe elementos importantes do pedido de fora.
+1. Construa EXATAMENTE o local e todos os elementos pedidos na descrição, respeitando a época e o gênero do cenário:
+   - Cenário moderno/científico/investigação (laboratório, hospital, clínica, bunker, escritório, delegacia): use "rooms" com floorMaterial "tile"|"metal", wallMaterial "plaster"|"metal"|"tile", luz fria ("lamp" com color "#b8e2ff") e objetos compatíveis (lab_tank, workbench, computer, server_rack, stretcher, filing_cabinet, locker, control_panel, sink, stool, desk, chair, shelf). NUNCA coloque fogueira, tocha, barril de madeira ou casa medieval dentro de um laboratório!
+   - Cenário ao ar livre (floresta, vila, rua, cemitério, praça): NÃO feche o cenário com paredes de sala; use piso amplo (ex.: {"kind":"floor","variant":"terrain","material":"grass|dirt|stone","dimensions":{"x":38,"y":0.1,"z":38},"position":{"x":0,"y":0,"z":0}}) e distribua house, tree, dead_tree, fence, cart, well, gravestone, cross, campfire, lantern, torch.
+   - Interior medieval/gótico (taverna, igreja, mansão, biblioteca, cripta): use "rooms" amplas (16x14 até 26x22) conectadas por openings com mobília fiel ao tema (counter + barrel + fireplace na taverna; altar + bench + cross + candle na igreja; bookshelf + desk + sofa + rug na biblioteca/mansão; coffin + altar + pillar + torch na cripta).
+2. NUNCA invente objetos que contradigam o pedido e NUNCA deixe elementos importantes descritos pelo usuário de fora.
 
 TAMANHO, ALINHAMENTO E GRUPOS:
 - Área jogável: x e z entre -22 e 22 (até 44m x 44m). Salas podem ter width/depth até 36.

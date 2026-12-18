@@ -27,6 +27,7 @@ export const ALLOWED_VARIANTS = [
   'tree', 'bush', 'rock', 'dead_tree', 'flower', 'mushroom',
   'candle', 'lamp', 'campfire', 'torch', 'lantern', 'door', 'window', 'terrain',
   'counter', 'fireplace', 'coffin', 'cart', 'house', 'cross',
+  'lab_tank', 'workbench', 'computer', 'server_rack', 'stretcher', 'filing_cabinet', 'locker', 'control_panel', 'stool', 'sink',
 ] as const;
 
 const ALLOWED_KINDS = new Set<SceneObjectKind>([
@@ -44,6 +45,7 @@ const ROOM_MAX_SIZE = 40;
 const SURFACE_HEIGHTS: Record<string, number> = {
   table: 0.85, desk: 0.82, altar: 1.0, counter: 1.1, crate: 0.8, barrel: 1.0,
   chest: 0.78, bench: 0.5, shelf: 1.2, cabinet: 1.9, coffin: 0.7,
+  workbench: 0.92, filing_cabinet: 1.35,
 };
 const SAFE_SPAWN_RADIUS = 0.9;
 const DEFAULT_ENVIRONMENT: SceneEnvironment = {
@@ -390,6 +392,9 @@ function supportFootprint(object: SceneObject) {
     table: { x: 1.8, z: 1.05 }, desk: { x: 1.6, z: 0.8 }, altar: { x: 2, z: 1 }, counter: { x: 3.2, z: 0.8 },
     crate: { x: 0.9, z: 0.9 }, barrel: { x: 0.8, z: 0.8 }, chest: { x: 1.05, z: 0.7 }, bench: { x: 1.8, z: 0.5 },
     shelf: { x: 1.4, z: 0.4 }, cabinet: { x: 1.2, z: 0.6 }, coffin: { x: 0.8, z: 2.1 },
+    workbench: { x: 2.2, z: 0.9 }, computer: { x: 1.4, z: 0.8 }, lab_tank: { x: 1.2, z: 1.2 },
+    server_rack: { x: 0.9, z: 0.8 }, stretcher: { x: 0.95, z: 2.1 }, filing_cabinet: { x: 0.6, z: 0.65 },
+    locker: { x: 0.9, z: 0.55 }, control_panel: { x: 1.4, z: 0.55 }, sink: { x: 1.1, z: 0.65 },
   };
   return object.dimensions ? { x: object.dimensions.x, z: object.dimensions.z } : defaults[object.variant || ''] || { x: 1, z: 1 };
 }
@@ -575,9 +580,10 @@ type FallbackOptions = {
   assetName?: string;
 };
 
-type FallbackTheme = 'interior' | 'forest' | 'ruin' | 'dungeon';
+type FallbackTheme = 'interior' | 'forest' | 'ruin' | 'dungeon' | 'laboratory';
 
 function fallbackTheme(description: string): FallbackTheme {
+  if (/laborat|lab\b|cientif|pesquisa|bunker|clinica|hospital|necrot|experimento/.test(description)) return 'laboratory';
   if (/floresta|forest|bosque|selva|jungle|acampamento|camp\b/.test(description)) return 'forest';
   if (/ruina|ruin|abandonad|templo antigo|ancient/.test(description)) return 'ruin';
   if (/masmorra|dungeon|cripta|catacumba|caverna|cave|prisao|calabouco/.test(description)) return 'dungeon';
@@ -683,6 +689,37 @@ export function buildProceduralFallback(description: string): BuiltMapScene {
     [[-2.8, 3.8], [3.5, 3.4], [-5.5, 0], [5.6, -0.2], [1.8, -5.8]].forEach(([x, z], index) => {
       add('vegetation', index % 2 ? 'mushroom' : 'flower', x, z, { material: 'leaves', color: index % 2 ? '#b78b63' : '#b56575', scale: { x: 0.8, y: 0.8, z: 0.8 } });
     });
+  } else if (theme === 'laboratory') {
+    const room = normalizeRoom({
+      x: 0,
+      z: 0,
+      width: 20,
+      depth: 18,
+      height: 3.4,
+      floorMaterial: 'tile',
+      wallMaterial: 'plaster',
+      floorColor: '#374046',
+      wallColor: '#6b757a',
+      openings: [
+        { side: 'south', width: 1.6, type: 'door' },
+        { side: 'north', offset: -4, width: 2.2, type: 'window' },
+        { side: 'north', offset: 4, width: 2.2, type: 'window' },
+      ],
+    });
+    if (room) objects.push(...buildRoom(room, nextId));
+    [[-4.2, -3.5], [4.2, -3.5]].forEach(([x, z]) => add('furniture', 'lab_tank', x, z, { material: 'glass', color: '#45d4b0' }));
+    add('furniture', 'workbench', 0, -4.5, { material: 'metal', color: '#495259' });
+    add('furniture', 'computer', -6.8, 1.5, { material: 'metal', rotationY: Math.PI / 2 });
+    add('furniture', 'control_panel', 0, -8.3, { material: 'metal' });
+    add('furniture', 'stretcher', 5.2, 2.2, { material: 'metal', rotationY: -0.2 });
+    add('furniture', 'server_rack', -8.2, -6.5, { material: 'metal' });
+    add('furniture', 'server_rack', -6.8, -6.5, { material: 'metal' });
+    add('furniture', 'locker', 8.2, -6.2, { material: 'metal', rotationY: -Math.PI / 2 });
+    add('furniture', 'filing_cabinet', 8.2, -4.2, { material: 'metal', rotationY: -Math.PI / 2 });
+    add('furniture', 'sink', 8.2, 0.2, { material: 'metal', rotationY: -Math.PI / 2 });
+    add('furniture', 'stool', -1.1, -3.3, { material: 'metal' });
+    add('furniture', 'stool', 1.1, -3.3, { material: 'metal' });
+    [[-6, -2], [6, -2], [-5, 5], [5, 5]].forEach(([x, z]) => add('light', 'lamp', x, z, { material: 'metal', color: '#b8e2ff' }));
   } else {
     const dungeon = theme === 'dungeon';
     const ruin = theme === 'ruin';

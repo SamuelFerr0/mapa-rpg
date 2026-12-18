@@ -5,23 +5,24 @@ import type { Character } from '@/types';
 import { getStandeeTexture } from './standeeArt';
 
 /**
- * Standee 2.5D ilustrado em base circular de miniatura RPG (estilo A Vigília),
- * com suporte opcional a portrait_url e sombra recortada por alphaTest.
+ * Standee 2.5D frente-e-verso em base circular de miniatura RPG (estilo A Vigília):
+ * gira conforme character.rotation.y e permite orbitar para ver frente, perfil e costas.
  */
 export default function CharacterAvatar({ character }: { character: Character }) {
   const standeeRef = useRef<THREE.Group>(null);
-  const billboardRef = useRef<THREE.Group>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [customTexture, setCustomTexture] = useState<THREE.Texture | null>(null);
 
-  const proceduralTexture = useMemo(() => getStandeeTexture(character), [character]);
-  const activeTexture = customTexture ?? proceduralTexture;
+  const frontProcedural = useMemo(() => getStandeeTexture(character, 'front'), [character]);
+  const backProcedural = useMemo(() => getStandeeTexture(character, 'back'), [character]);
+  const frontTexture = customTexture ?? frontProcedural;
+  const backTexture = customTexture ?? backProcedural;
 
   const depthMaterial = useMemo(() => new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
-    map: activeTexture,
+    map: frontTexture,
     alphaTest: 0.35,
-  }), [activeTexture]);
+  }), [frontTexture]);
 
   useEffect(() => () => {
     depthMaterial.dispose();
@@ -69,12 +70,7 @@ export default function CharacterAvatar({ character }: { character: Character })
     };
   }, [character.portrait_url]);
 
-  useFrame(({ camera, clock }) => {
-    if (billboardRef.current) {
-      const dx = camera.position.x - character.position.x;
-      const dz = camera.position.z - character.position.z;
-      billboardRef.current.rotation.y = Math.atan2(dx, dz);
-    }
+  useFrame(({ clock }) => {
     if (!reducedMotion && standeeRef.current) {
       const time = clock.elapsedTime;
       standeeRef.current.position.y = 1.01 + Math.sin(time * 1.9 + character.position.x) * 0.008;
@@ -85,7 +81,7 @@ export default function CharacterAvatar({ character }: { character: Character })
   const emissiveColor = character.is_npc ? '#541a20' : '#574122';
 
   return (
-    <group position={[character.position.x, character.position.y || 0, character.position.z]}>
+    <group position={[character.position.x, character.position.y || 0, character.position.z]} rotation={[0, character.rotation.y || 0, 0]}>
       {/* Sombra de contato da base no tabuleiro */}
       <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.56, 32]} />
@@ -108,25 +104,35 @@ export default function CharacterAvatar({ character }: { character: Character })
         />
       </mesh>
 
-      {/* Fenda central da base + recorte 2D voltado suavemente para a câmera */}
-      <group ref={billboardRef}>
-        <mesh position={[0, 0.115, 0]} castShadow>
-          <boxGeometry args={[0.78, 0.045, 0.11]} />
-          <meshStandardMaterial color="#0f1116" roughness={0.7} metalness={0.25} />
-        </mesh>
+      {/* Fenda central da base + placa 2D frente e verso */}
+      <mesh position={[0, 0.115, 0]} castShadow>
+        <boxGeometry args={[0.78, 0.045, 0.11]} />
+        <meshStandardMaterial color="#0f1116" roughness={0.7} metalness={0.25} />
+      </mesh>
 
-        <group ref={standeeRef} position={[0, 1.01, 0]}>
-          <mesh castShadow receiveShadow customDepthMaterial={depthMaterial}>
-            <planeGeometry args={[1.32, 1.98]} />
-            <meshStandardMaterial
-              map={activeTexture}
-              alphaTest={0.35}
-              side={THREE.DoubleSide}
-              roughness={0.78}
-              metalness={0.04}
-            />
-          </mesh>
-        </group>
+      <group ref={standeeRef} position={[0, 1.01, 0]}>
+        {/* Frente */}
+        <mesh position={[0, 0, 0.008]} castShadow receiveShadow customDepthMaterial={depthMaterial}>
+          <planeGeometry args={[1.32, 1.98]} />
+          <meshStandardMaterial
+            map={frontTexture}
+            alphaTest={0.35}
+            side={THREE.FrontSide}
+            roughness={0.78}
+            metalness={0.04}
+          />
+        </mesh>
+        {/* Costas */}
+        <mesh position={[0, 0, -0.008]} rotation={[0, Math.PI, 0]} castShadow receiveShadow customDepthMaterial={depthMaterial}>
+          <planeGeometry args={[1.32, 1.98]} />
+          <meshStandardMaterial
+            map={backTexture}
+            alphaTest={0.35}
+            side={THREE.FrontSide}
+            roughness={0.78}
+            metalness={0.04}
+          />
+        </mesh>
       </group>
     </group>
   );
