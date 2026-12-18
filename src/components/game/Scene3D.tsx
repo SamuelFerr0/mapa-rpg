@@ -614,10 +614,23 @@ export function GameScene({
 
   const isDay = environment?.timeOfDay === 'day';
   const isMoody = !isDay;
-  const bgColor = environment?.backgroundColor || (embedded ? '#0e1117' : '#1b2028');
-  const fogColor = environment?.fogColor || bgColor;
-  const fogNear = environment?.weather === 'fog' ? 9 : isMoody ? 26 : 38;
-  const fogFar = environment?.weather === 'fog' ? 54 : isMoody ? 84 : 115;
+  const bgColor = isMoody ? '#182230' : (environment?.backgroundColor || '#6c859c');
+  const fogColor = isMoody ? '#1e2b3b' : (environment?.fogColor || '#7f97ab');
+  const fogNear = environment?.weather === 'fog' ? 12 : isMoody ? 26 : 38;
+  const fogFar = environment?.weather === 'fog' ? 58 : isMoody ? 88 : 115;
+
+  const distantHills = useMemo(() => (
+    Array.from({ length: 16 }, (_, index) => {
+      const angle = (index / 16) * Math.PI * 2;
+      const dist = 46 + (index % 3) * 6;
+      return {
+        x: Math.cos(angle) * dist,
+        z: Math.sin(angle) * dist,
+        radius: 10 + (index % 4) * 3.5,
+        height: 4.5 + (index % 3) * 2.5,
+      };
+    })
+  ), []);
 
   return (
     <Canvas
@@ -670,19 +683,27 @@ export function GameScene({
         ) : (!embedded || objects.length === 0) ? (
           <gridHelper args={[64, 64, 40, 40]} />
         ) : (
-          <mesh
-            position={[0, -0.02, 0]}
-            rotation={[-Math.PI / 2, 0, 0]}
-            receiveShadow
-            onClick={(event) => {
-              if (event.delta > 6 || !onFloorClick) return;
-              event.stopPropagation();
-              onFloorClick({ x: event.point.x, z: event.point.z });
-            }}
-          >
-            <planeGeometry args={[130, 130]} />
-            <meshStandardMaterial color="#090707" roughness={0.98} />
-          </mesh>
+          <group>
+            <mesh
+              position={[0, -0.02, 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+              receiveShadow
+              onClick={(event) => {
+                if (event.delta > 6 || !onFloorClick) return;
+                event.stopPropagation();
+                onFloorClick({ x: event.point.x, z: event.point.z });
+              }}
+            >
+              <planeGeometry args={[150, 150]} />
+              <meshStandardMaterial color={isDay ? '#3c4c34' : '#1c241d'} roughness={0.96} />
+            </mesh>
+            {distantHills.map((hill, index) => (
+              <mesh key={index} position={[hill.x, hill.height * 0.35 - 0.5, hill.z]} scale={[1.3, 0.75, 1.1]}>
+                <coneGeometry args={[hill.radius, hill.height, 7]} />
+                <meshStandardMaterial color={isDay ? '#2e3c30' : '#141c21'} roughness={1} />
+              </mesh>
+            ))}
+          </group>
         )}
         {objects.map((object) => (
           <SceneObjectMesh
