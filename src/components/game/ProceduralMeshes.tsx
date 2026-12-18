@@ -901,6 +901,185 @@ function Sink({ object }: { object: SceneObject }) {
   );
 }
 
+function ModernCar({ object, police = false }: { object: SceneObject; police?: boolean }) {
+  const bodyColor = police ? '#1b2028' : (object.color || '#374759');
+  const body = { ...object, material: 'metal', color: bodyColor };
+  const whiteDoor = { ...object, material: 'metal', color: '#d8dee6' };
+  const darkMetal = { ...object, material: 'metal', color: '#171a1f' };
+  const glass = { ...object, material: 'glass', color: '#7fa1b8' };
+
+  return (
+    <group>
+      {/* Chassi inferior e portas */}
+      <Box object={body} args={[1.86, 0.62, 4.15]} position={[0, 0.52, 0]} />
+      {police && <Box object={whiteDoor} args={[1.88, 0.56, 1.65]} position={[0, 0.53, 0.05]} />}
+      {/* Cabine e vidros */}
+      <Box object={police ? whiteDoor : body} args={[1.62, 0.52, 2.05]} position={[0, 1.06, -0.12]} />
+      <Box object={glass} args={[1.54, 0.44, 2.12]} position={[0, 1.05, -0.12]} />
+      <Box object={glass} args={[1.65, 0.42, 1.82]} position={[0, 1.05, -0.12]} />
+      {/* Para-choques */}
+      <Box object={darkMetal} args={[1.9, 0.22, 0.22]} position={[0, 0.34, 2.05]} />
+      <Box object={darkMetal} args={[1.9, 0.22, 0.22]} position={[0, 0.34, -2.05]} />
+      {/* Rodas */}
+      {[[-0.88, 1.28], [0.88, 1.28], [-0.88, -1.28], [0.88, -1.28]].map(([wx, wz], idx) => (
+        <group key={idx} position={[wx, 0.32, wz]} rotation={[0, 0, Math.PI / 2]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.32, 0.32, 0.24, 14]} />
+            <meshStandardMaterial color="#15171a" roughness={0.9} />
+          </mesh>
+          <mesh>
+            <cylinderGeometry args={[0.18, 0.18, 0.26, 10]} />
+            <meshStandardMaterial color="#8b949e" metalness={0.65} roughness={0.35} />
+          </mesh>
+        </group>
+      ))}
+      {/* Faróis e lanternas */}
+      {[-0.64, 0.64].map((hx) => (
+        <mesh key={`hl-${hx}`} position={[hx, 0.56, 2.08]}>
+          <boxGeometry args={[0.32, 0.14, 0.04]} />
+          <meshStandardMaterial color="#fff6d6" emissive="#ffe39e" emissiveIntensity={1.6} />
+        </mesh>
+      ))}
+      {[-0.64, 0.64].map((tx) => (
+        <mesh key={`tl-${tx}`} position={[tx, 0.58, -2.08]}>
+          <boxGeometry args={[0.34, 0.13, 0.04]} />
+          <meshStandardMaterial color="#ff3b30" emissive="#d92319" emissiveIntensity={1.4} />
+        </mesh>
+      ))}
+      {/* Giroflex policial (estilo R.P.D.) */}
+      {police && (
+        <group position={[0, 1.36, -0.08]}>
+          <Box object={darkMetal} args={[1.05, 0.06, 0.22]} position={[0, 0, 0]} />
+          <mesh position={[-0.3, 0.06, 0]}>
+            <boxGeometry args={[0.38, 0.1, 0.18]} />
+            <meshStandardMaterial color="#3b82f6" emissive="#2563eb" emissiveIntensity={2.2} />
+          </mesh>
+          <mesh position={[0.3, 0.06, 0]}>
+            <boxGeometry args={[0.38, 0.1, 0.18]} />
+            <meshStandardMaterial color="#ef4444" emissive="#dc2626" emissiveIntensity={2.2} />
+          </mesh>
+        </group>
+      )}
+    </group>
+  );
+}
+
+function ModernBuilding({ object }: { object: SceneObject }) {
+  const width = object.dimensions?.x ?? 6.4;
+  const height = object.dimensions?.y ?? 5.6;
+  const depth = object.dimensions?.z ?? 4.6;
+  const wallMat = { ...object, material: object.material || 'brick', color: object.color || '#4a4340' };
+  const concrete = { ...object, material: 'stone', color: '#646970' };
+  const darkFrame = { ...object, material: 'metal', color: '#1f242b' };
+  const signColor = object.color === '#2b4c66' ? '#58b4ff' : object.color === '#365242' ? '#4ade80' : '#f97316';
+
+  return (
+    <group>
+      {/* Corpo do edifício */}
+      <Box object={wallMat} args={[width, height, depth]} position={[0, height / 2, 0]} />
+      {/* Cornija e base de concreto */}
+      <Box object={concrete} args={[width + 0.26, 0.28, depth + 0.26]} position={[0, height + 0.12, 0]} />
+      <Box object={concrete} args={[width + 0.16, 0.35, depth + 0.16]} position={[0, 0.175, 0]} />
+      {/* Marquise frontal e letreiro luminoso */}
+      <Box object={darkFrame} args={[width * 0.88, 0.18, 0.85]} position={[0, 2.55, depth / 2 + 0.35]} />
+      <mesh position={[0, 2.86, depth / 2 + 0.08]}>
+        <boxGeometry args={[width * 0.62, 0.42, 0.1]} />
+        <meshStandardMaterial color={signColor} emissive={signColor} emissiveIntensity={1.25} roughness={0.3} />
+      </mesh>
+      {/* Vitrine térrea e porta dupla comercial */}
+      {[-width * 0.27, width * 0.27].map((wx, i) => (
+        <group key={i} position={[wx, 1.32, depth / 2 + 0.03]}>
+          <Box object={darkFrame} args={[width * 0.3, 1.65, 0.08]} position={[0, 0, 0]} />
+          <mesh position={[0, 0, 0.03]}>
+            <boxGeometry args={[width * 0.26, 1.48, 0.04]} />
+            <meshStandardMaterial color="#8bb2cc" emissive="#476d87" emissiveIntensity={0.65} roughness={0.18} />
+          </mesh>
+        </group>
+      ))}
+      <Box object={darkFrame} args={[1.25, 2.15, 0.1]} position={[0, 1.08, depth / 2 + 0.03]} />
+      {/* Janelas do pavimento superior */}
+      {[-width * 0.3, 0, width * 0.3].map((wx, i) => (
+        <group key={`up-${i}`} position={[wx, 4.15, depth / 2 + 0.03]}>
+          <Box object={darkFrame} args={[1.15, 1.32, 0.08]} position={[0, 0, 0]} />
+          <mesh position={[0, 0, 0.03]}>
+            <boxGeometry args={[0.98, 1.14, 0.04]} />
+            <meshStandardMaterial color="#51687a" emissive={i === 1 ? '#806840' : '#22303d'} emissiveIntensity={i === 1 ? 0.8 : 0.3} roughness={0.2} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Barricade({ object }: { object: SceneObject }) {
+  const wood = { ...object, material: 'wood', color: '#d98a1e' };
+  const metal = { ...object, material: 'metal', color: '#3a4048' };
+  return (
+    <group>
+      <Box object={wood} args={[1.75, 0.2, 0.1]} position={[0, 0.78, 0]} />
+      <Box object={{ ...wood, color: '#202328' }} args={[0.45, 0.21, 0.11]} position={[-0.45, 0.78, 0]} />
+      <Box object={{ ...wood, color: '#202328' }} args={[0.45, 0.21, 0.11]} position={[0.45, 0.78, 0]} />
+      {[-0.68, 0.68].map((lx) => (
+        <group key={lx} position={[lx, 0, 0]}>
+          <Box object={metal} args={[0.08, 0.92, 0.08]} position={[0, 0.46, -0.18]} />
+          <Box object={metal} args={[0.08, 0.92, 0.08]} position={[0, 0.46, 0.18]} />
+        </group>
+      ))}
+      {/* Cones de trânsito */}
+      {[-1.12, 1.12].map((cx) => (
+        <group key={`cone-${cx}`} position={[cx, 0, 0.18]}>
+          <mesh position={[0, 0.26, 0]} castShadow>
+            <coneGeometry args={[0.16, 0.52, 10]} />
+            <meshStandardMaterial color="#ea580c" roughness={0.65} />
+          </mesh>
+          <mesh position={[0, 0.28, 0]}>
+            <cylinderGeometry args={[0.09, 0.115, 0.1, 10]} />
+            <meshStandardMaterial color="#f8fafc" emissive="#e2e8f0" emissiveIntensity={0.25} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Dumpster({ object }: { object: SceneObject }) {
+  const body = { ...object, material: 'metal', color: object.color || '#2c4a3b' };
+  const lid = { ...object, material: 'metal', color: '#1b1e22' };
+  return (
+    <group>
+      <Box object={body} args={[1.7, 1.1, 1.05]} position={[0, 0.55, 0]} />
+      <Box object={lid} args={[1.76, 0.12, 1.1]} position={[0, 1.14, 0]} />
+    </group>
+  );
+}
+
+function VendingMachine({ object }: { object: SceneObject }) {
+  const body = { ...object, material: 'metal', color: object.color || '#7c2424' };
+  const dark = { ...object, material: 'metal', color: '#1e2329' };
+  return (
+    <group>
+      <Box object={body} args={[0.98, 1.96, 0.72]} position={[0, 0.98, 0]} />
+      <Box object={dark} args={[0.88, 1.84, 0.06]} position={[0, 0.98, 0.35]} />
+      <mesh position={[-0.12, 1.18, 0.38]}>
+        <boxGeometry args={[0.56, 1.18, 0.03]} />
+        <meshStandardMaterial color="#bae6fd" emissive="#38bdf8" emissiveIntensity={1.1} roughness={0.2} />
+      </mesh>
+      <Box object={dark} args={[0.54, 0.24, 0.05]} position={[-0.12, 0.32, 0.37]} />
+    </group>
+  );
+}
+
+function RoadMarking({ object }: { object: SceneObject }) {
+  const width = object.dimensions?.x ?? 0.22;
+  const depth = object.dimensions?.z ?? 2.2;
+  return (
+    <mesh position={[0, 0.046, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <planeGeometry args={[width, depth]} />
+      <meshStandardMaterial color={object.color || '#e2e8f0'} roughness={0.85} />
+    </mesh>
+  );
+}
+
 export function ProceduralFurniture({ object }: { object: SceneObject }) {
   switch (object.variant) {
     case 'table': return <Table object={object} />;
@@ -947,6 +1126,13 @@ export function ProceduralFurniture({ object }: { object: SceneObject }) {
     case 'control_panel': return <ControlPanel object={object} />;
     case 'stool': return <Stool object={object} />;
     case 'sink': return <Sink object={object} />;
+    case 'car': return <ModernCar object={object} />;
+    case 'police_car': return <ModernCar object={object} police />;
+    case 'building_modern': return <ModernBuilding object={object} />;
+    case 'barricade': return <Barricade object={object} />;
+    case 'dumpster': return <Dumpster object={object} />;
+    case 'vending_machine': return <VendingMachine object={object} />;
+    case 'road_marking': return <RoadMarking object={object} />;
     default: return <Box object={object} args={[1.35, 0.85, 0.85]} position={[0, 0.45, 0]} radius={0.06} />;
   }
 }
@@ -1147,6 +1333,31 @@ function Lantern({ object, color, enabled = true }: { object: SceneObject; color
   );
 }
 
+function Streetlight({ object, color, enabled = true }: { object: SceneObject; color: string; enabled?: boolean }) {
+  const metal = { ...object, material: 'metal', color: '#47505c' };
+  return (
+    <group>
+      <mesh position={[0, 1.85, 0]} castShadow><cylinderGeometry args={[0.055, 0.09, 3.7, 10]} /><ObjectMaterial object={metal} /></mesh>
+      <mesh position={[0, 0.1, 0]} castShadow><cylinderGeometry args={[0.18, 0.22, 0.2, 12]} /><ObjectMaterial object={metal} /></mesh>
+      <Box object={metal} args={[0.08, 0.08, 0.95]} position={[0, 3.68, 0.42]} />
+      <mesh position={[0, 3.62, 0.82]}>
+        <boxGeometry args={[0.26, 0.08, 0.42]} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={2.2} />
+      </mesh>
+      {enabled && <pointLight position={[0, 3.4, 0.85]} color={color} intensity={28} distance={15} decay={2} />}
+    </group>
+  );
+}
+
+function CeilingLight({ color, enabled = true }: { color: string; enabled?: boolean }) {
+  // Iluminação interna suspensa discreta para salas em corte (sem plantar postes no meio do piso!)
+  return (
+    <group>
+      {enabled && <pointLight position={[0, 2.75, 0]} color={color} intensity={22} distance={13} decay={1.8} />}
+    </group>
+  );
+}
+
 export function ProceduralLight({ object, enabled = true }: { object: SceneObject; enabled?: boolean }) {
   const color = object.color || '#ffbd72';
   if (object.variant === 'candle') {
@@ -1159,6 +1370,8 @@ export function ProceduralLight({ object, enabled = true }: { object: SceneObjec
       </group>
     );
   }
+  if (object.variant === 'ceiling_light' || object.variant === 'lamp') return <CeilingLight color={color} enabled={enabled} />;
+  if (object.variant === 'streetlight') return <Streetlight object={object} color={color} enabled={enabled} />;
   if (object.variant === 'campfire') return <Campfire object={object} color={color} enabled={enabled} />;
   if (object.variant === 'torch') return <Torch object={object} color={color} enabled={enabled} />;
   return <Lantern object={object} color={color} enabled={enabled} />;

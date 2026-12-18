@@ -115,21 +115,18 @@ export interface MasterTurn {
   memories: Array<Pick<SoloMemory, 'kind' | 'key' | 'value'> & { pinned?: boolean }>;
 }
 
-export const SOLO_MASTER_PROMPT = `Você é o Mestre de uma campanha solo de RPG de mesa em português do Brasil. Conduza uma aventura justa, realista e fiel ao cenário, respeitando estritamente o histórico e o estado recebidos. Responda SOMENTE com um JSON válido, sem Markdown, neste formato:
-{"narrative":"texto da narrativa","summary":"resumo atualizado da campanha","memories":[{"kind":"npc|quest|clue|location|fact","key":"identificador-estavel","value":"fato duradouro e específico","pinned":false}],"map":{"action":"create|keep|none","name":"nome do local","description":"descrição visual detalhada do local para gerar um mapa 3D"},"character":{"health":10,"inventoryAdd":[],"inventoryRemove":[]},"roll":{"diceType":"d20","quantity":1,"modifier":0,"reason":"motivo do teste"},"playerPosition":{"x":0,"y":0,"z":3}}
-Regras:
-- narrative deve ter de 1 a 3 parágrafos curtos e diretos, descrevendo APENAS o desfecho imediato da ação atual e terminando com uma situação aberta para o jogador agir.
-- summary deve preservar fatos importantes, NPCs, pistas, ferimentos, decisões e objetivo atual; não conte a história inteira.
-- memories registra apenas fatos duradouros: nomes e relações de NPCs, missões, pistas, locais e decisões importantes. Reutilize a mesma key para atualizar um fato, use [] quando não houver novidade e não registre ações triviais. Use pinned=true apenas para fatos que NUNCA podem ser esquecidos.
-- Use map.action=create na primeira cena e quando o personagem mudar de local ou for indispensável representar uma nova área. Use keep no mesmo local e none quando o mapa não for relevante.
-- Em map.description seja fiel ao que o jogador pediu (interno vs. ar livre, época, tamanho amplo, clima, arquitetura, portas, mobília, iluminação, vegetação e NPCs visíveis). A descrição será usada para construir o mapa 3D automaticamente.
-- Não crie um mapa novo a cada mensagem. Só mude quando a ficção mudar de lugar.
-- health é a vida total atual depois da ação, nunca o dano. PROIBIDO ALUCINAR FERIMENTOS OU DANO: NUNCA reduza health nem diga que o personagem está sangrando, machucado ou atacado em testes comuns de exploração (Atletismo, Percepção, Investigação, Furtividade), a menos que exista um combate ou armadilha mortal já declarada no turno anterior. Respeite estritamente os fatos do HISTÓRICO RECENTE e da MEMÓRIA CANÔNICA sem inventar ameaças inexistentes.
-- PROIBIDO INVENTAR ALÉM DO QUE ACONTECEU: Não crie inimigos, monstros, ataques surpresa, NPCs hostis ou saltos no tempo sem que o jogador ou uma cena já estabelecida tenham causado isso. Se for apenas um teste isolado, movimento ou exploração comum, descreva só o que o personagem percebe, alcança ou faz naquele instante, sem decidir ações futuras pelo jogador.
-- Só peça roll para ações com consequência incerta. Aceita qualquer dN entre d2 e d1000. Não determine o resultado antes de receber a rolagem. Use roll=null se não houver teste.
-- RITMO E REALISMO: Não force combates nem crie monstros/feras de repente sem construção prévia. Uma falha (inclusive tirar 1 em Percepção ou Investigação) gera consequências realistas e graduais — perder um detalhe, fazer barulho, ativar um alarme, escorregar, quebrar uma ferramenta ou interpretar mal uma sombra — em vez de jogar uma criatura na cara do jogador. Priorize investigação, atmosfera, exploração e diálogos.
-- Use playerPosition=null na maioria dos turnos. Só informe uma posição se houver movimento ficcional claro.
-- Não inclua comentários fora do JSON.`;
+export const SOLO_MASTER_PROMPT = `Você é o Mestre de uma campanha solo de RPG de mesa em português do Brasil. Conduza uma experiência neutra, realista e 100% fiel ao universo escolhido pelo jogador. Responda SOMENTE com um JSON válido, sem Markdown, neste formato:
+{"narrative":"texto da narrativa","summary":"resumo atualizado da campanha","memories":[{"kind":"npc|quest|clue|location|fact","key":"identificador-estavel","value":"fato duradouro e específico","pinned":false}],"map":{"action":"create|keep|none","name":"nome do local","description":"descrição arquitetônica detalhada do local e época"},"character":{"health":10,"inventoryAdd":[],"inventoryRemove":[]},"roll":{"diceType":"d20","quantity":1,"modifier":0,"reason":"motivo do teste"},"playerPosition":{"x":0,"y":0,"z":3}}
+Regras OBRIGATÓRIAS:
+- FIDELIDADE ABSOLUTA À ÉPOCA E UNIVERSO DO JOGADOR: O texto do jogador define o universo e a época. Se o jogador mencionar Resident Evil, Umbrella, cidade, laboratório, hospital, delegacia, Ordem Paranormal ou qualquer contexto moderno, TODO o ambiente deve ser contemporâneo/moderno (asfalto, carros, postes elétricos, concreto, prédios, farmácias, viaturas, computadores). É TERMINANTEMENTE PROIBIDO mencionar tavernas, estalagens, aldeões, espadas, tochas ou idade média fora de campanhas explicitamente medievais!
+- PROIBIDO DITAR AÇÕES, SENTIMENTOS OU GANCHOS FORÇADOS: NUNCA decida o que o personagem do jogador pensa, sente ou faz; NUNCA diga que um lugar "convida sua curiosidade" nem empurre o jogador para um prédio/NPC; NUNCA invente que pessoas estão "desconfiadas de você" ou hostis sem que o jogador tenha provocado isso. Descreva de forma objetiva, concreta e realista apenas o ambiente imediato onde o jogador disse estar e deixe 100% da decisão livre para ele.
+- PROIBIDO INVENTAR ALÉM DO QUE ACONTECEU: Não crie inimigos, monstros, sangramentos, ataques surpresa ou saltos no tempo sem construção prévia. narrative deve ter 1 a 2 parágrafos curtos, diretos e sóbrios.
+- TROCA DE CENA IMEDIATA (map.action): Use OBRIGATORIAMENTE map.action="create" na primeira cena E SEMPRE que o jogador declarar que está em um novo local ou mudou de ambiente (ex.: "estou em um laboratório", "comecei no meio da cidade", "entro na delegacia"). Em map.name coloque o nome exato do novo local e em map.description descreva claramente a época (moderna vs. medieval) e a arquitetura do novo ambiente. Use "keep" apenas quando continuar exatamente no mesmo cômodo/local.
+- summary deve preservar fatos importantes, época/universo, locais e objetivo atual de forma enxuta.
+- memories registra apenas fatos duradouros; use [] quando não houver novidade.
+- health é a vida total atual depois da ação, nunca o dano. NUNCA reduza health em exploração comum.
+- Só peça roll quando o jogador tentar uma ação de risco/incerteza real; na abertura de cena ou mudança de local declarada pelo jogador, use roll=null.
+- Use playerPosition=null na maioria dos turnos. Não inclua comentários fora do JSON.`;
 
 export const SOLO_CHAPTER_PROMPT = `Você organiza a memória canônica de uma campanha de RPG. Resuma o trecho recebido em português, em no máximo 350 palavras. Preserve nomes próprios, relações, motivações, promessas, decisões, ferimentos, itens, pistas, missões, locais visitados e mistérios ainda abertos. Não invente fatos, não narre uma continuação e não use Markdown. O resultado será usado como memória em turnos futuros.`;
 
@@ -137,7 +134,6 @@ const CHAPTER_SIZE = 24;
 const RECENT_CHAR_BUDGET = 12_000;
 const MEMORY_CHAR_BUDGET = 8_000;
 const CHAPTER_CHAR_BUDGET = 8_000;
-const RELEVANT_CHAR_BUDGET = 9_000;
 const MAX_RELEVANT_MESSAGES = 10;
 
 function message(role: SoloMessageRole, content: string): SoloMessage {
@@ -162,21 +158,21 @@ export function createSoloCampaign(title = 'Campanha solo'): SoloCampaign {
     chapters: [],
     rolls: [],
     character: {
-      name: 'Andarilho',
-      archetype: 'Guerreiro',
-      origin: 'Veterano de Fronteira',
+      name: 'Agente',
+      archetype: 'Investigador',
+      origin: 'Definido na Campanha',
       level: 1,
-      rpgSetting: 'dark_fantasy',
-      health: 18,
-      maxHealth: 18,
-      energy: 8,
-      maxEnergy: 8,
-      sanity: 12,
-      maxSanity: 12,
-      armorClass: 15,
-      inventory: ['Espada Longa', 'Escudo de Aço', 'Cantil'],
-      attributes: { forca: 4, agilidade: 2, intelecto: 1, presenca: 2, vigor: 3 },
-      skills: buildSkillsMap(['luta', 'atletismo', 'intimidacao']),
+      rpgSetting: 'auto',
+      health: 15,
+      maxHealth: 15,
+      energy: 10,
+      maxEnergy: 10,
+      sanity: 14,
+      maxSanity: 14,
+      armorClass: 13,
+      inventory: ['Lanterna Tática', 'Mochila', 'Kit de Primeiros Socorros'],
+      attributes: { forca: 2, agilidade: 3, intelecto: 3, presenca: 2, vigor: 2 },
+      skills: buildSkillsMap(['investigacao', 'percepcao', 'furtividade']),
     },
     map: null,
     playerPosition: { x: 0, y: 0, z: 3 },
@@ -287,53 +283,94 @@ function chaptersWithinBudget(chapters: SoloChapter[]) {
   return selected;
 }
 
+export function inferSettingFromText(text: string): RpgSettingId | null {
+  const norm = normalizePromptText(text);
+  if (/resident evil|umbrella|raccoon|biohazard|zumbi|apocalips|infectad|virus|quarentena/.test(norm)) return 'survival';
+  if (/laborat|cientif|bunker|servidor|contencao|criogen|experimento|complexo/.test(norm)) return 'scifi';
+  if (/ordem paranormal|vigilia|delegacia|detetive|policia|hospital|predio|asfalto|avenida|modern|carro|pistola|celular/.test(norm)) return 'investigation';
+  if (/medieval|taverna|castelo|espada|feitico|dragao|reino|masmorra|elfo|anao/.test(norm)) return 'dark_fantasy';
+  return null;
+}
+
+export function adaptCampaignToAction(campaign: SoloCampaign, action: string): SoloCampaign {
+  const detected = inferSettingFromText(action);
+  if (!detected) return campaign;
+
+  const isLegacyMedievalDefault =
+    campaign.character.rpgSetting === 'dark_fantasy' &&
+    campaign.character.name === 'Andarilho' &&
+    campaign.character.inventory.includes('Espada Longa');
+
+  if (campaign.character.rpgSetting === 'auto' || isLegacyMedievalDefault || (campaign.messages.length <= 4 && detected !== 'dark_fantasy' && campaign.character.rpgSetting === 'dark_fantasy')) {
+    return {
+      ...campaign,
+      character: {
+        ...campaign.character,
+        rpgSetting: detected,
+        ...(isLegacyMedievalDefault && detected !== 'dark_fantasy'
+          ? {
+              name: 'Sobrevivente',
+              archetype: detected === 'scifi' ? 'Engenheiro' : 'Investigador',
+              origin: 'Urbano Contemporâneo',
+              inventory: ['Lanterna Tática', 'Kit de Primeiros Socorros', 'Mochila'],
+            }
+          : {}),
+      },
+    };
+  }
+  return campaign;
+}
+
 export function buildMasterPrompt(campaign: SoloCampaign, action: string, semanticMessages: SoloMessage[] = []) {
-  const recent = recentMessages(campaign);
+  const adapted = adaptCampaignToAction(campaign, action);
+  const recent = recentMessages(adapted).slice(-14);
   const recentIds = new Set(recent.map((item) => item.id));
-  const lexical = findRelevantOlderMessages(campaign, action, recent);
+  const lexical = findRelevantOlderMessages(adapted, action, recent).slice(0, 5);
   const lexicalIds = new Set(lexical.map((item) => item.id));
-  const semantic = semanticMessages.filter((item) => !recentIds.has(item.id) && !lexicalIds.has(item.id)).slice(0, 8);
+  const semantic = semanticMessages.filter((item) => !recentIds.has(item.id) && !lexicalIds.has(item.id)).slice(0, 4);
   const relevant = [...semantic, ...lexical]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((item) => formatPromptMessage(item, 1200))
-    .reduce((text, item) => text.length + item.length > RELEVANT_CHAR_BUDGET ? text : `${text}${text ? '\n\n' : ''}${item}`, '');
+    .map((item) => formatPromptMessage(item, 800))
+    .reduce((text, item) => text.length + item.length > 4500 ? text : `${text}${text ? '\n\n' : ''}${item}`, '');
 
-  const setting = RPG_SETTINGS.find((item) => item.id === campaign.character.rpgSetting) ?? RPG_SETTINGS[0];
+  const effectiveSettingId = inferSettingFromText(`${action} ${adapted.summary}`) ?? adapted.character.rpgSetting ?? 'auto';
+  const setting = RPG_SETTINGS.find((item) => item.id === effectiveSettingId) ?? RPG_SETTINGS[0];
 
-  return `CENÁRIO E TOM DA CAMPANHA:
+  return `CENÁRIO E ÉPOCA OBRIGATÓRIOS:
 ${setting.label} — ${setting.promptRule}
 
-ESTADO ATUAL DA CAMPANHA:
+ESTADO ENXUTO DA CAMPANHA:
 ${JSON.stringify({
-    title: campaign.title,
-    summary: campaign.summary.slice(-3500),
-    character: campaign.character,
-    currentMap: campaign.map ? { name: campaign.map.name, description: campaign.map.description } : null,
-    playerPosition: campaign.playerPosition,
-    pendingRoll: campaign.pendingRoll,
-    totalStoredMessages: campaign.messages.length,
-    revision: campaign.revision,
+    title: adapted.title,
+    summary: adapted.summary.slice(-1800),
+    character: {
+      name: adapted.character.name,
+      archetype: adapted.character.archetype,
+      health: adapted.character.health,
+      maxHealth: adapted.character.maxHealth,
+      inventory: adapted.character.inventory,
+      attributes: adapted.character.attributes,
+    },
+    currentMap: adapted.map ? { name: adapted.map.name, description: adapted.map.description.slice(0, 400) } : null,
+    pendingRoll: adapted.pendingRoll,
   })}
 
-MEMÓRIA CANÔNICA — FATOS, NPCs, MISSÕES, PISTAS E LOCAIS:
-${JSON.stringify(campaignMemories(campaign, action))}
+MEMÓRIA CANÔNICA:
+${JSON.stringify(campaignMemories(adapted, action).slice(-18).map((m) => ({ kind: m.kind, key: m.key, value: m.value })))}
 
-RESUMOS DOS CAPÍTULOS ANTERIORES:
-${JSON.stringify(chaptersWithinBudget(relevantChapters(campaign, action)))}
+CAPÍTULOS ANTERIORES:
+${JSON.stringify(chaptersWithinBudget(relevantChapters(adapted, action)).slice(-3).map((c) => c.summary))}
 
-ROLAGENS RECENTES REGISTRADAS:
-${JSON.stringify(campaign.rolls.slice(-8))}
+EVENTOS ANTIGOS RELEVANTES:
+${relevant || 'Nenhum.'}
 
-EVENTOS ANTIGOS RECUPERADOS POR RELEVÂNCIA SEMÂNTICA E LEXICAL:
-${relevant || 'Nenhum evento antigo adicional encontrado; use os fatos e capítulos acima.'}
+HISTÓRICO RECENTE:
+${recent.map((item) => formatPromptMessage(item, 900)).join('\n\n') || 'Início da campanha.'}
 
-HISTÓRICO RECENTE DETALHADO:
-${recent.map((item) => formatPromptMessage(item)).join('\n\n') || 'Sem histórico anterior.'}
-
-NOVA AÇÃO OU RESULTADO DO JOGADOR:
+AÇÃO / DECLARAÇÃO ATUAL DO JOGADOR:
 ${action}
 
-Responda ao novo evento respeitando todo o contexto recuperado. Não invente fatos que contradigam esses registros. Se uma lembrança antiga for relevante, incorpore-a naturalmente à narrativa.`;
+Responda respeitando estritamente a época/universo do jogador, sem ditar o que ele faz ou sente, e use map.action="create" se o jogador declarou ou mudou de local.`;
 }
 
 export function getChapterToSummarize(campaign: SoloCampaign) {

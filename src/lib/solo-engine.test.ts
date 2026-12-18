@@ -63,4 +63,18 @@ describe('solo-engine', () => {
     expect(prompt).toContain('O que Helena escondeu?');
     expect(prompt.length).toBeLessThan(50_000);
   });
+
+  it('adapta automaticamente campanhas modernas (ex.: Resident Evil) sem impor era medieval ou tavernas', () => {
+    const campaign = createSoloCampaign();
+    // Mesmo que o usuário estivesse numa campanha antiga com preset medieval padrão
+    campaign.character.rpgSetting = 'dark_fantasy';
+    campaign.character.name = 'Andarilho';
+    campaign.character.inventory = ['Espada Longa', 'Escudo de Aço', 'Cantil'];
+
+    const prompt = buildMasterPrompt(campaign, 'contexto de resident evil, comecei no meio da cidade');
+    expect(prompt).toContain('Resident Evil');
+    expect(prompt).toContain('PROIBIDO tavernas');
+    expect(prompt).not.toContain('Não introduza tecnologia moderna');
+    expect(prompt).not.toContain('Espada Longa');
+  });
 });

@@ -27,9 +27,10 @@ export const ALLOWED_VARIANTS = [
   'sofa', 'desk', 'bench', 'rug', 'cabinet', 'shelf', 'stairs', 'fence', 'fountain', 'well',
   'gravestone', 'ruin', 'market_stall', 'anvil', 'cauldron', 'tent', 'sign', 'debris',
   'tree', 'bush', 'rock', 'dead_tree', 'flower', 'mushroom',
-  'candle', 'lamp', 'campfire', 'torch', 'lantern', 'door', 'window', 'terrain',
+  'candle', 'lamp', 'campfire', 'torch', 'lantern', 'streetlight', 'ceiling_light', 'door', 'window', 'terrain',
   'counter', 'fireplace', 'coffin', 'cart', 'house', 'cross',
   'lab_tank', 'workbench', 'computer', 'server_rack', 'stretcher', 'filing_cabinet', 'locker', 'control_panel', 'stool', 'sink',
+  'car', 'police_car', 'building_modern', 'barricade', 'dumpster', 'vending_machine', 'road_marking',
 ] as const;
 
 const ALLOWED_KINDS = new Set<SceneObjectKind>([
@@ -202,8 +203,8 @@ function normalizeObject(raw: unknown, createId: () => string, knownAssetIds: Re
   const variant = validVariant(raw.variant);
   const material = validMaterial(raw.material);
   const color = (kind === 'floor' || kind === 'wall')
-    ? readableSurfaceColor(raw.color, 92)
-    : readableSurfaceColor(raw.color, 58);
+    ? readableSurfaceColor(raw.color, 56)
+    : readableSurfaceColor(raw.color, 44);
   const assetName = text(raw.assetName, 80);
 
   return {
@@ -537,7 +538,14 @@ function footprint(object: SceneObject) {
 }
 
 function blocksSpawn(object: SceneObject) {
-  if (['floor', 'floor_module', 'ceiling', 'ceiling_module'].includes(object.kind) || object.variant === 'rug') return false;
+  if (
+    ['floor', 'floor_module', 'ceiling', 'ceiling_module'].includes(object.kind) ||
+    object.variant === 'rug' ||
+    object.variant === 'road_marking' ||
+    object.variant === 'ceiling_light'
+  ) {
+    return false;
+  }
   if (object.position.y > 2.5 && object.kind !== 'wall') return false;
   const size = footprint(object);
   const halfX = size.x * (object.scale?.x ?? 1) / 2;
@@ -618,16 +626,17 @@ function groundObjects(objects: SceneObject[]) {
 }
 
 function propRadius(object: SceneObject): number {
-  if (object.variant === 'house') return 2.8;
-  if (object.variant === 'table' || object.variant === 'bed' || object.variant === 'sofa' || object.variant === 'counter' || object.variant === 'workbench' || object.variant === 'fireplace') return 1.15;
-  if (object.variant === 'chair' || object.variant === 'stool' || object.kind === 'light' || object.kind === 'npc') return 0.45;
+  if (object.variant === 'house' || object.variant === 'building_modern') return 2.8;
+  if (object.variant === 'car' || object.variant === 'police_car') return 1.5;
+  if (object.variant === 'table' || object.variant === 'bed' || object.variant === 'sofa' || object.variant === 'counter' || object.variant === 'workbench' || object.variant === 'fireplace') return 1.05;
+  if (object.variant === 'chair' || object.variant === 'stool' || object.kind === 'light' || object.kind === 'npc') return 0.42;
   const size = supportFootprint(object);
-  return Math.max(0.55, Math.min(2.6, Math.max(size.x, size.z) * (object.scale?.x ?? 1) * 0.42));
+  return Math.max(0.48, Math.min(2.6, Math.max(size.x, size.z) * (object.scale?.x ?? 1) * 0.4));
 }
 
 const WALL_HUGGING_VARIANTS = new Set([
   'bookshelf', 'shelf', 'cabinet', 'locker', 'filing_cabinet',
-  'server_rack', 'control_panel', 'fireplace', 'sink',
+  'server_rack', 'control_panel', 'fireplace', 'sink', 'vending_machine',
 ]);
 
 const ORTHOGONAL_FURNITURE_VARIANTS = new Set([
@@ -767,7 +776,12 @@ function deoverlapProps(objects: SceneObject[], rooms: NormalizedRoom[] = []): S
     if (['floor', 'floor_module', 'ceiling', 'ceiling_module', 'wall', 'wall_module', 'door', 'door_module', 'window', 'window_module'].includes(object.kind)) {
       continue;
     }
-    if (object.variant === 'rug' || (object.kind === 'light' && object.variant === 'candle' && object.position.y > 0)) {
+    if (
+      object.variant === 'rug' ||
+      object.variant === 'road_marking' ||
+      object.variant === 'ceiling_light' ||
+      (object.kind === 'light' && object.variant === 'candle' && object.position.y > 0)
+    ) {
       continue;
     }
 
@@ -867,13 +881,13 @@ export function buildGeneratedScene(
       objects.push({
         id: createId(),
         kind: 'light',
-        variant: modernRoom ? 'lamp' : 'lantern',
+        variant: 'ceiling_light',
         material: 'metal',
         color: modernRoom ? '#c4e4ff' : '#ffc987',
         position: {
-          x: Number((room.x - room.width * 0.28).toFixed(2)),
+          x: Number(room.x.toFixed(2)),
           y: 0,
-          z: Number((room.z - room.depth * 0.28).toFixed(2)),
+          z: Number(room.z.toFixed(2)),
         },
         rotationY: 0,
         scale: { x: 1, y: 1, z: 1 },

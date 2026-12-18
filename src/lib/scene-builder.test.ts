@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGeneratedScene, buildProceduralFallback, MAX_SCENE_OBJECTS } from './scene-builder';
+import { buildArchitecturalScene, detectExplicitLocationChange } from './architectural-blueprints';
 
 let sequence = 0;
 const id = () => `object-${sequence++}`;
@@ -99,5 +100,24 @@ describe('scene-builder', () => {
     const stool = scene.objects.find((object) => object.variant === 'stool');
     // Banqueta em z=0.4 olhando para bancada em z=-1 -> rotationY ~ PI (-3.1416 ou +3.1416)
     expect(Math.abs(stool?.rotationY ?? 0)).toBeGreaterThan(2.9);
+  });
+
+  it('gera cidade moderna (Resident Evil) e complexo laboratorial 4-salas sem peças medievais e detecta troca de cena', () => {
+    const city = buildArchitecturalScene('contexto de resident evil, comecei no meio da cidade', id);
+    expect(city.objects.some((o) => o.variant === 'police_car')).toBe(true);
+    expect(city.objects.some((o) => o.variant === 'building_modern')).toBe(true);
+    expect(city.objects.some((o) => o.variant === 'streetlight')).toBe(true);
+    expect(city.objects.some((o) => o.variant === 'house' || o.variant === 'torch')).toBe(false);
+
+    const change = detectExplicitLocationChange('agora estou em um laboratorio subterraneo', 'contexto de resident evil, meio da cidade');
+    expect(change?.changed).toBe(true);
+    expect(change?.archetype).toBe('modern_laboratory');
+
+    const lab = buildArchitecturalScene('estou em um laboratorio da umbrella', id);
+    expect(lab.objects.filter((o) => o.kind === 'floor').length).toBeGreaterThanOrEqual(4);
+    expect(lab.objects.some((o) => o.variant === 'lab_tank')).toBe(true);
+    expect(lab.objects.some((o) => o.variant === 'server_rack')).toBe(true);
+    expect(lab.objects.some((o) => o.variant === 'ceiling_light')).toBe(true);
+    expect(lab.objects.some((o) => o.variant === 'lantern' || o.variant === 'torch')).toBe(false);
   });
 });

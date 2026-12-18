@@ -380,9 +380,18 @@ function BattlemapBoard({
       >
         <planeGeometry args={[boardW, boardD]} />
         {texture ? (
-          <meshStandardMaterial map={texture} roughness={0.86} metalness={0.02} />
+          <meshStandardMaterial
+            key={`mapped-${texture.uuid}`}
+            color="#ffffff"
+            map={texture}
+            emissive="#ffffff"
+            emissiveMap={texture}
+            emissiveIntensity={0.45}
+            roughness={0.84}
+            metalness={0.02}
+          />
         ) : (
-          <meshStandardMaterial color="#1d1a20" roughness={0.92} />
+          <meshStandardMaterial key="loading" color="#26222b" roughness={0.92} />
         )}
       </mesh>
       {/* Moldura arquitetônica de diorama estilo Ordem Paranormal / A Vigília */}
@@ -392,7 +401,7 @@ function BattlemapBoard({
       </mesh>
       <mesh position={[0, 0.035, 0]}>
         <boxGeometry args={[boardW + 0.22, 0.02, boardD + 0.22]} />
-        <meshStandardMaterial color="#593822" roughness={0.62} metalness={0.35} />
+        <meshStandardMaterial color="#784b2c" roughness={0.55} metalness={0.4} />
       </mesh>
     </group>
   );

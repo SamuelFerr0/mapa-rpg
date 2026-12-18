@@ -1,5 +1,4 @@
 import { createLocalId } from '@/lib/localWorkspace';
-import { aiClient } from '@/lib/ai-client';
 import type { SceneObject, SceneObjectKind } from '@/types';
 import {
   ALLOWED_MATERIALS,
@@ -9,6 +8,7 @@ import {
   MAX_SCENE_OBJECTS,
 } from '@/lib/scene-builder';
 import type { SceneEnvironment } from '@/lib/scene-builder';
+import { buildArchitecturalScene, classifySceneArchetype } from '@/lib/architectural-blueprints';
 
 export type { SceneEnvironment } from '@/lib/scene-builder';
 
@@ -65,6 +65,13 @@ export const PROCEDURAL_ASSETS: Array<{ variant: string; kind: SceneObjectKind; 
   { variant: 'control_panel', kind: 'furniture', name: 'Painel de controle', group: 'Laboratório' },
   { variant: 'stool', kind: 'furniture', name: 'Banqueta', group: 'Mobiliário' },
   { variant: 'sink', kind: 'furniture', name: 'Pia metálica', group: 'Laboratório' },
+  { variant: 'car', kind: 'furniture', name: 'Carro urbano', group: 'Cidade Moderna' },
+  { variant: 'police_car', kind: 'furniture', name: 'Viatura policial', group: 'Cidade Moderna' },
+  { variant: 'building_modern', kind: 'furniture', name: 'Prédio comercial', group: 'Cidade Moderna' },
+  { variant: 'barricade', kind: 'furniture', name: 'Barricada policial', group: 'Cidade Moderna' },
+  { variant: 'dumpster', kind: 'furniture', name: 'Caçamba de lixo', group: 'Cidade Moderna' },
+  { variant: 'vending_machine', kind: 'furniture', name: 'Máquina de bebidas', group: 'Cidade Moderna' },
+  { variant: 'road_marking', kind: 'furniture', name: 'Faixa de asfalto', group: 'Cidade Moderna' },
   { variant: 'tree', kind: 'vegetation', name: 'Árvore', group: 'Natureza' },
   { variant: 'dead_tree', kind: 'vegetation', name: 'Árvore morta', group: 'Natureza' },
   { variant: 'bush', kind: 'vegetation', name: 'Arbusto', group: 'Natureza' },
@@ -76,6 +83,8 @@ export const PROCEDURAL_ASSETS: Array<{ variant: string; kind: SceneObjectKind; 
   { variant: 'lantern', kind: 'light', name: 'Lanterna', group: 'Iluminação' },
   { variant: 'torch', kind: 'light', name: 'Tocha', group: 'Iluminação' },
   { variant: 'campfire', kind: 'light', name: 'Fogueira', group: 'Iluminação' },
+  { variant: 'streetlight', kind: 'light', name: 'Poste urbano', group: 'Iluminação' },
+  { variant: 'ceiling_light', kind: 'light', name: 'Luz de teto', group: 'Iluminação' },
 ];
 
 const REAL_ASSET_IDS = new Set<string>(REAL_ASSETS.map((asset) => asset.id));
@@ -84,7 +93,7 @@ const KINDS: SceneObjectKind[] = [
   'wall_module', 'door_module', 'window_module', 'floor_module', 'ceiling_module',
 ];
 
-const MAP_SYSTEM_PROMPT = `Você é um arquiteto de dioramas isométricos 3D em corte (estilo Enigma do Medo / Ordem Paranormal / Dungeon Alchemist), não um narrador. Retorne SOMENTE JSON válido, sem Markdown.
+export const MAP_SYSTEM_PROMPT = `Você é um arquiteto de dioramas isométricos 3D em corte (estilo Enigma do Medo / Ordem Paranormal / Dungeon Alchemist), não um narrador. Retorne SOMENTE JSON válido, sem Markdown.
 
 Formato:
 {
@@ -125,21 +134,20 @@ export function parseGeneratedObjects(response: string): SceneObject[] {
   return buildGeneratedScene(response, REAL_ASSET_IDS, createLocalId).objects;
 }
 
-export function buildProceduralFallback(description: string): { objects: SceneObject[]; environment: SceneEnvironment } {
-  return createProceduralFallback(description);
+export function buildProceduralFallback(description: string, variation = 0): { objects: SceneObject[]; environment: SceneEnvironment } {
+  try {
+    return buildArchitecturalScene(description, createLocalId, variation);
+  } catch {
+    return createProceduralFallback(description);
+  }
 }
 
-export async function generateMapScene(description: string): Promise<{ objects: SceneObject[]; environment: SceneEnvironment }> {
+export async function generateMapScene(description: string, variation = 0): Promise<{ objects: SceneObject[]; environment: SceneEnvironment }> {
   const trimmedDescription = description.trim();
   if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
-  const response = await aiClient.narrate(
-    `Crie um diorama 3D amplo, realista e fiel a esta descrição. Construa apenas o que faz sentido com o pedido, com x/z entre -30 e 30 e position.y=0.\n\nDescrição da cena:\n${trimmedDescription.slice(0, 4000)}`,
-    undefined,
-    MAP_SYSTEM_PROMPT,
-    true,
-    'map'
-  );
-  return buildGeneratedScene(response, REAL_ASSET_IDS, createLocalId);
+  // Usa o motor arquitetônico determinístico: layout 100% organizado, fiel à época (moderno vs. medieval)
+  // e instantâneo, poupando 100% da cota por minuto de tokens das IAs gratuitas para a narrativa!
+  return buildArchitecturalScene(trimmedDescription, createLocalId, variation);
 }
 
 export async function generateMapObjects(description: string): Promise<SceneObject[]> {
@@ -159,43 +167,64 @@ export async function extendMapFromDoor(
   const alongX = Math.abs(Math.sin(door.rotationY)) > 0.5;
   const dirX = alongX ? (door.position.x >= playerPosition.x ? 1 : -1) : 0;
   const dirZ = alongX ? 0 : (door.position.z >= playerPosition.z ? 1 : -1);
-  const roomSize = 12;
-  const centerX = Math.max(-22, Math.min(22, Math.round(door.position.x + dirX * (roomSize / 2))));
-  const centerZ = Math.max(-22, Math.min(22, Math.round(door.position.z + dirZ * (roomSize / 2))));
+  const roomSize = 10;
+  const centerX = Math.max(-23, Math.min(23, Math.round(door.position.x + dirX * (roomSize / 2))));
+  const centerZ = Math.max(-23, Math.min(23, Math.round(door.position.z + dirZ * (roomSize / 2))));
   const entrySide = alongX ? (dirX > 0 ? 'west' : 'east') : (dirZ > 0 ? 'north' : 'south');
 
-  let addition: SceneObject[] = [];
-  try {
-    const response = await aiClient.narrate(
-      `Crie APENAS um novo cômodo conectado além da porta em (${door.position.x.toFixed(1)}, ${door.position.z.toFixed(1)}). ` +
-      `Use 1 sala em "rooms" centrada em x=${centerX}, z=${centerZ}, width=${roomSize}, depth=${roomSize}, com uma abertura type "opening" no lado "${entrySide}" para conectar à porta existente, e 6 a 14 objetos temáticos dentro dessa área (x entre ${centerX - 5} e ${centerX + 5}, z entre ${centerZ - 5} e ${centerZ + 5}, position.y=0).\n\nContexto:\n${contextDescription.slice(0, 1500)}`,
-      undefined,
-      MAP_SYSTEM_PROMPT,
-      true,
-      'map',
-    );
-    addition = buildGeneratedScene(response, REAL_ASSET_IDS, createLocalId).objects;
-  } catch {
-    const fallback = createProceduralFallback(contextDescription);
-    addition = fallback.objects
-      .filter((item) => item.kind !== 'door')
-      .slice(0, 14)
-      .map((item) => ({
-        ...item,
-        id: createLocalId(),
-        position: {
-          x: Math.max(-30, Math.min(30, item.position.x * 0.5 + centerX)),
-          y: item.position.y,
-          z: Math.max(-30, Math.min(30, item.position.z * 0.5 + centerZ)),
-        },
-      }));
-  }
+  const archetype = classifySceneArchetype(contextDescription);
+  const isLab = archetype === 'modern_laboratory' || archetype === 'hospital_clinic';
+  const isPolice = archetype === 'police_station' || archetype === 'modern_city';
+  const isCrypt = archetype === 'crypt_dungeon';
+
+  const annexRoom = {
+    x: centerX,
+    z: centerZ,
+    width: roomSize,
+    depth: roomSize,
+    height: 3.3,
+    floorMaterial: isLab || isPolice ? 'tile' : isCrypt ? 'stone' : 'wood',
+    wallMaterial: isLab ? 'metal' : isCrypt ? 'brick' : 'plaster',
+    floorColor: isLab ? '#55636d' : isPolice ? '#5c6269' : isCrypt ? '#525456' : '#664c38',
+    wallColor: isLab ? '#727e88' : '#78726a',
+    openings: [{ side: entrySide, offset: 0, width: 1.6, type: 'opening' }],
+  };
+
+  const annexProps = isLab
+    ? [
+        { kind: 'furniture', variant: 'workbench', material: 'metal', position: { x: centerX, y: 0, z: centerZ - 1.5 }, rotationY: 0 },
+        { kind: 'furniture', variant: 'stool', material: 'metal', position: { x: centerX, y: 0, z: centerZ - 0.3 } },
+        { kind: 'furniture', variant: 'lab_tank', material: 'glass', color: '#3ce0b5', position: { x: centerX - 3, y: 0, z: centerZ - 3.6 } },
+        { kind: 'furniture', variant: 'server_rack', material: 'metal', position: { x: centerX + 3.2, y: 0, z: centerZ - 3.8 } },
+        { kind: 'light', variant: 'ceiling_light', color: '#cde8ff', position: { x: centerX, y: 0, z: centerZ } },
+      ]
+    : isPolice
+      ? [
+          { kind: 'furniture', variant: 'desk', material: 'wood', position: { x: centerX - 1.8, y: 0, z: centerZ - 1.2 }, rotationY: 0 },
+          { kind: 'furniture', variant: 'chair', material: 'metal', position: { x: centerX - 1.8, y: 0, z: centerZ + 0.1 } },
+          { kind: 'furniture', variant: 'filing_cabinet', material: 'metal', position: { x: centerX + 3.4, y: 0, z: centerZ - 3.8 } },
+          { kind: 'furniture', variant: 'locker', material: 'metal', position: { x: centerX - 3.4, y: 0, z: centerZ - 3.8 } },
+          { kind: 'light', variant: 'ceiling_light', color: '#ffe5bf', position: { x: centerX, y: 0, z: centerZ } },
+        ]
+      : [
+          { kind: 'furniture', variant: 'bookshelf', material: 'wood', position: { x: centerX - 3.2, y: 0, z: centerZ - 3.8 } },
+          { kind: 'furniture', variant: 'table', material: 'wood', position: { x: centerX, y: 0, z: centerZ - 0.8 } },
+          { kind: 'furniture', variant: 'chair', material: 'wood', position: { x: centerX - 1.4, y: 0, z: centerZ - 0.8 } },
+          { kind: 'light', variant: 'candle', color: '#ffc97a', position: { x: centerX, y: 0, z: centerZ - 0.8 } },
+          { kind: 'light', variant: 'ceiling_light', color: '#ffcb8a', position: { x: centerX, y: 0, z: centerZ } },
+        ];
+
+  const addition = buildGeneratedScene(
+    JSON.stringify({ rooms: [annexRoom], objects: annexProps }),
+    REAL_ASSET_IDS,
+    createLocalId,
+  ).objects;
 
   // Remove paredes da nova sala que fechariam a passagem exatamente na porta clicada.
   const filtered = addition.filter((item) => {
     if (item.kind !== 'wall' && item.kind !== 'door') return true;
     const distSq = (item.position.x - door.position.x) ** 2 + (item.position.z - door.position.z) ** 2;
-    return distSq > 1.2;
+    return distSq > 1.3;
   });
 
   const merged = [...existingObjects, ...filtered].slice(0, MAX_SCENE_OBJECTS);

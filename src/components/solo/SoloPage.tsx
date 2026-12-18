@@ -40,6 +40,7 @@ import { supabaseMaps } from '@/lib/supabaseMaps';
 import { supabaseSoloCampaignStore } from '@/lib/supabaseSolo';
 import type { SoloCampaignListItem } from '@/lib/supabaseSolo';
 import {
+  adaptCampaignToAction,
   buildChapterSummaryPrompt,
   buildMasterPrompt,
   createSoloCampaign,
@@ -49,6 +50,8 @@ import {
   SOLO_CHAPTER_PROMPT,
   SOLO_MASTER_PROMPT,
 } from '@/lib/solo-engine';
+import { detectExplicitLocationChange } from '@/lib/architectural-blueprints';
+import { BATTLEMAP_PRESETS, buildPresetBattlemapDataUrl, type BattlemapPresetId } from '@/lib/battlemap-presets';
 import { soloCampaignStore } from '@/lib/solo-storage';
 import {
   buildSkillsMap,
@@ -119,7 +122,10 @@ export default function SoloPage() {
   const [rollSeed, setRollSeed] = useState(1);
   const [lastQuickFormula, setLastQuickFormula] = useState<string>('1d20');
   const [activeDice, setActiveDice] = useState({ diceType: 'd20', quantity: 1 });
+  const [showBattlemapMenu, setShowBattlemapMenu] = useState(false);
+  const [battlemapUrlInput, setBattlemapUrlInput] = useState('');
   const battlemapInputRef = useRef<HTMLInputElement>(null);
+  const mapVariationRef = useRef(0);
   const [playerRotation, setPlayerRotation] = useState(0);
   const [selectedNpcId, setSelectedNpcId] = useState<string | null>(null);
   const [sheetTab, setSheetTab] = useState<'stats' | 'skills' | 'gear'>('stats');
@@ -247,20 +253,15 @@ export default function SoloPage() {
     }
   }, []);
 
-  const generateMap = useCallback(async (description: string, name: string) => {
+  const generateMap = useCallback(async (description: string, name: string, variation = 0) => {
     setGeneratingMap(true);
     try {
       let scene: ReturnType<typeof buildProceduralFallback>;
-      let usedFallback = false;
       try {
-        scene = await generateMapScene(description);
+        scene = await generateMapScene(description, variation);
       } catch {
-        // Uma falha de provedor ou de JSON nunca deixa a exploração sem cenário.
-        scene = buildProceduralFallback(description);
-        usedFallback = true;
+        scene = buildProceduralFallback(description, variation);
       }
-      setLastRoute(aiClient.getLastRoute());
-      setCloudError(aiClient.getLastCloudError());
       const map: SoloMap = {
         id: createLocalId(),
         name: name.trim() || 'Cena da campanha',
@@ -275,7 +276,7 @@ export default function SoloPage() {
         playerPosition: { x: 0, y: 0, z: 3 },
         messages: [
           ...current.messages,
-          createSoloMessage('system', `🗺️ Mapa criado: ${map.name} (${scene.objects.length} objetos). ${usedFallback ? 'Contingência procedural usada; a história não foi interrompida.' : 'Cenário projetado pela IA e pronto para editar.'}`),
+          createSoloMessage('system', `🗺️ Mapa criado: ${map.name} (${scene.objects.length} peças organizadas).`),
         ],
       }));
       void persistGeneratedMap(map);
@@ -385,22 +386,20 @@ export default function SoloPage() {
       });
       if (userId) void indexCampaignMessage(campaignRef.current, masterMessage, userId);
 
-      if (turn.map.action === 'create') {
-        if (turn.map.description) {
-          const mapDescription = [
-            turn.map.description,
-            action.trim() ? `Pedido original do jogador: ${action.trim().slice(0, 800)}` : '',
-          ].filter(Boolean).join('\n\n');
-          await generateMap(mapDescription, turn.map.name || 'Novo local');
-        } else {
-          commit((current) => ({
-            ...current,
-            messages: [
-              ...current.messages,
-              createSoloMessage('system', 'A cena mudou, mas a IA não descreveu o local. Use “Gerar mapa desta cena” para tentar novamente.'),
-            ],
-          }));
-        }
+      const explicitLoc = detectExplicitLocationChange(action, base.map?.description);
+      const shouldBuildMap = turn.map.action === 'create' || Boolean(explicitLoc?.changed) || !campaignRef.current.map;
+
+      if (shouldBuildMap) {
+        const mapDescription = [
+          action.trim() ? `Local declarado pelo jogador: ${action.trim().slice(0, 800)}` : '',
+          turn.map.description,
+          turn.narrative.slice(0, 600),
+        ].filter(Boolean).join('\n\n');
+        const nextMapName =
+          (turn.map.action === 'create' && turn.map.name)
+            ? turn.map.name
+            : explicitLoc?.suggestedName || turn.map.name || 'Novo local';
+        await generateMap(mapDescription, nextMapName, 0);
       }
       void maybeCreateChapter();
     } catch (error) {
@@ -424,15 +423,18 @@ export default function SoloPage() {
   const sendMessage = useCallback(async () => {
     const action = input.trim();
     if (!action || isWorking) return;
-    const base = campaignRef.current;
+    const adaptedBase = adaptCampaignToAction(campaignRef.current, action);
     const userMessage = createSoloMessage('user', action);
-    commit((current) => ({
-      ...current,
-      messages: [...current.messages, userMessage],
-    }));
+    commit((current) => {
+      const adapted = adaptCampaignToAction(current, action);
+      return {
+        ...adapted,
+        messages: [...adapted.messages, userMessage],
+      };
+    });
     setInput('');
     if (userId) void indexCampaignMessage(campaignRef.current, userMessage, userId);
-    await runMasterTurn(action, base);
+    await runMasterTurn(action, adaptedBase);
   }, [input, isWorking, commit, runMasterTurn, userId]);
 
   const rollWith = useCallback(async (request: SoloRollRequest, triggerAi = false) => {
@@ -530,6 +532,54 @@ export default function SoloPage() {
     }
   }, [commit, formula, isWorking]);
 
+  const applyBattlemapUrl = useCallback((url: string, label: string, size = 30) => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    const current = campaignRef.current;
+    const baseMap: SoloMap = current.map ?? {
+      id: createLocalId(),
+      name: label || 'Mapa Tático 2D',
+      description: `Mapa 2D ilustrado (${label})`,
+      objects: [],
+      updatedAt: new Date().toISOString(),
+    };
+    const updatedMap: SoloMap = {
+      ...baseMap,
+      name: label || baseMap.name,
+      environment: {
+        backgroundColor: '#07090d',
+        fogColor: '#090c12',
+        ambientColor: '#c8d6e5',
+        ...(baseMap.environment || {}),
+        battlemapUrl: trimmed,
+        battlemapSize: size,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    commit((latest) => ({
+      ...latest,
+      map: updatedMap,
+      messages: [
+        ...latest.messages,
+        createSoloMessage('system', `🗺️ Mapa 2D "${label}" ativo no tabuleiro 3D (clique no piso para mover o personagem).`),
+      ],
+    }));
+    setShowBattlemapMenu(false);
+    void persistGeneratedMap(updatedMap);
+  }, [commit, persistGeneratedMap]);
+
+  const setBattlemapScale = useCallback((size: number) => {
+    const current = campaignRef.current;
+    if (!current.map?.environment?.battlemapUrl) return;
+    const updatedMap: SoloMap = {
+      ...current.map,
+      environment: { ...current.map.environment, battlemapSize: size },
+      updatedAt: new Date().toISOString(),
+    };
+    commit((latest) => ({ ...latest, map: updatedMap }));
+    void persistGeneratedMap(updatedMap);
+  }, [commit, persistGeneratedMap]);
+
   const handleBattlemapUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -539,7 +589,7 @@ export default function SoloPage() {
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxDim = 1600;
+        const maxDim = 1280;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -547,42 +597,18 @@ export default function SoloPage() {
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
-
-        const current = campaignRef.current;
-        const baseMap: SoloMap = current.map ?? {
-          id: createLocalId(),
-          name: file.name.replace(/\.[^.]+$/, '') || 'Mapa Ilustrado',
-          description: 'Mapa 2D ilustrado estilo Ordem Paranormal / A Vigília',
-          objects: [],
-          updatedAt: new Date().toISOString(),
-        };
-        const updatedMap: SoloMap = {
-          ...baseMap,
-          environment: {
-            backgroundColor: '#07090d',
-            fogColor: '#090c12',
-            ambientColor: '#b8c7d9',
-            ...(baseMap.environment || {}),
-            battlemapUrl: dataUrl,
-            battlemapSize: 28,
-          },
-          updatedAt: new Date().toISOString(),
-        };
-        commit((latest) => ({
-          ...latest,
-          map: updatedMap,
-          messages: [
-            ...latest.messages,
-            createSoloMessage('system', `🗺️ Mapa ilustrado 2D "${file.name}" aplicado ao tabuleiro 3D com iluminação e personagens 2.5D.`),
-          ],
-        }));
-        void persistGeneratedMap(updatedMap);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        applyBattlemapUrl(dataUrl, file.name.replace(/\.[^.]+$/, '') || 'Mapa Ilustrado');
       };
       if (typeof reader.result === 'string') img.src = reader.result;
     };
     reader.readAsDataURL(file);
-  }, [commit, persistGeneratedMap]);
+  }, [applyBattlemapUrl]);
+
+  const applyPresetBattlemap = useCallback((presetId: BattlemapPresetId, label: string) => {
+    const dataUrl = buildPresetBattlemapDataUrl(presetId);
+    applyBattlemapUrl(dataUrl, label, 30);
+  }, [applyBattlemapUrl]);
 
   const clearBattlemapOverlay = useCallback(() => {
     const current = campaignRef.current;
@@ -594,22 +620,26 @@ export default function SoloPage() {
       updatedAt: new Date().toISOString(),
     };
     commit((latest) => ({ ...latest, map: updatedMap }));
+    setShowBattlemapMenu(false);
     void persistGeneratedMap(updatedMap);
   }, [commit, persistGeneratedMap]);
 
   const generateCurrentScene = useCallback(async () => {
     if (isWorking) return;
+    mapVariationRef.current += 1;
     const current = campaignRef.current;
-    const latestMaster = [...current.messages].reverse().find((message) => message.role === 'master');
     const latestUser = [...current.messages].reverse().find((message) => message.role === 'user');
+    const latestMaster = [...current.messages].reverse().find((message) => message.role === 'master');
+    const explicitLoc = latestUser ? detectExplicitLocationChange(latestUser.content, null) : null;
     const description = [
-      latestUser ? `Pedido/ação recente do jogador: ${latestUser.content}` : '',
-      latestMaster ? `Descrição atual da cena pelo Mestre:\n${latestMaster.content}` : '',
-      !latestMaster ? current.map?.description || current.summary : '',
+      latestUser ? `Local atual pedido pelo jogador: ${latestUser.content}` : '',
+      !explicitLoc && latestMaster ? latestMaster.content.slice(0, 600) : '',
+      !latestUser ? current.map?.description || current.summary : '',
     ]
       .filter(Boolean)
       .join('\n\n');
-    await generateMap(description, current.map?.name || 'Cena da campanha');
+    const targetName = explicitLoc?.suggestedName || current.map?.name || 'Cena da campanha';
+    await generateMap(description, targetName, mapVariationRef.current);
   }, [isWorking, generateMap]);
 
   const startNewCampaign = () => {
@@ -959,32 +989,36 @@ export default function SoloPage() {
                 </p>
               )}
             </div>
-            <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="pointer-events-auto relative flex flex-wrap items-center justify-end gap-2">
               <input
                 ref={battlemapInputRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/*"
                 onChange={handleBattlemapUpload}
                 className="hidden"
               />
               <button
                 type="button"
-                onClick={() => battlemapInputRef.current?.click()}
+                onClick={() => setShowBattlemapMenu((prev) => !prev)}
                 disabled={isWorking}
-                className="glass-btn px-2.5 py-1.5 text-xs disabled:opacity-50"
-                title="Importar mapa 2D ilustrado (PNG/JPG do Dungeondraft, Dungeon Alchemist, Ordem Paranormal) sobre o tabuleiro 3D"
+                className={
+                  showBattlemapMenu || campaign.map?.environment?.battlemapUrl
+                    ? 'glass-btn-primary px-2.5 py-1.5 text-xs disabled:opacity-50'
+                    : 'glass-btn px-2.5 py-1.5 text-xs disabled:opacity-50'
+                }
+                title="Abrir painel de Mapa 2D Ilustrado (enviar imagem, colar URL ou escolher planta tática pronta)"
               >
                 <ImagePlus size={14} />
-                <span className="hidden sm:inline">Mapa 2D</span>
+                <span>Mapa 2D</span>
               </button>
               {campaign.map?.environment?.battlemapUrl && (
                 <button
                   type="button"
                   onClick={clearBattlemapOverlay}
                   className="glass-btn px-2 py-1.5 text-[11px] text-amber-300"
-                  title="Voltar para a arquitetura 3D procedural"
+                  title="Voltar para a arquitetura 3D"
                 >
-                  3D
+                  Voltar 3D
                 </button>
               )}
               <button onClick={generateCurrentScene} disabled={isWorking} className="glass-btn-primary text-xs disabled:opacity-50">
@@ -995,6 +1029,107 @@ export default function SoloPage() {
                 <Link to={`/editor/${campaign.map.id}`} className="glass-btn px-2.5 text-xs" title="Abrir este mapa no editor">
                   <ExternalLink size={14} />
                 </Link>
+              )}
+
+              {showBattlemapMenu && (
+                <div className="glass-panel absolute right-0 top-11 z-40 w-80 space-y-3 p-3.5 shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-[#542c17]/70 pb-2">
+                    <span className="font-serif text-xs font-bold uppercase tracking-wider text-accent-200">
+                      Mapa 2D no Tabuleiro 3D
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowBattlemapMenu(false)}
+                      className="text-[#a3856d] hover:text-white"
+                      aria-label="Fechar painel de Mapa 2D"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#b09884]">
+                      Mapas Táticos Prontos (1 clique)
+                    </p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {BATTLEMAP_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => applyPresetBattlemap(preset.id, preset.label)}
+                          className="glass-btn flex flex-col items-start px-2.5 py-2 text-left hover:border-accent-400/70"
+                        >
+                          <span className="text-[11px] font-bold text-[#fbf0df]">{preset.label}</span>
+                          <span className="mt-0.5 text-[9px] leading-tight text-[#b09884]">{preset.subtitle}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-[#542c17]/50 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => battlemapInputRef.current?.click()}
+                      className="glass-btn-primary w-full justify-center py-2 text-xs"
+                    >
+                      <ImagePlus size={14} /> Enviar imagem do PC / Celular
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] uppercase tracking-wider text-[#b09884]">
+                      Ou colar link direto (PNG / JPG / WebP)
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        value={battlemapUrlInput}
+                        onChange={(e) => setBattlemapUrlInput(e.target.value)}
+                        placeholder="https://.../mapa.jpg"
+                        className="input-field flex-1 px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        disabled={!battlemapUrlInput.trim()}
+                        onClick={() => {
+                          applyBattlemapUrl(battlemapUrlInput, 'Mapa Externo');
+                          setBattlemapUrlInput('');
+                        }}
+                        className="glass-btn px-2.5 py-1.5 text-xs disabled:opacity-50"
+                      >
+                        Aplicar
+                      </button>
+                    </div>
+                  </div>
+
+                  {campaign.map?.environment?.battlemapUrl && (
+                    <div className="flex items-center justify-between border-t border-[#542c17]/50 pt-2 text-[11px]">
+                      <span className="text-[#b09884]">Escala:</span>
+                      <div className="flex gap-1">
+                        {[22, 30, 42].map((sz) => (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => setBattlemapScale(sz)}
+                            className={
+                              (campaign.map?.environment?.battlemapSize ?? 30) === sz
+                                ? 'glass-btn-primary px-2 py-0.5 text-[10px]'
+                                : 'glass-btn px-2 py-0.5 text-[10px]'
+                            }
+                          >
+                            {sz}m
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={clearBattlemapOverlay}
+                          className="glass-btn px-2 py-0.5 text-[10px] text-amber-300"
+                        >
+                          Voltar 3D
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>

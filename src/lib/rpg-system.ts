@@ -1,4 +1,4 @@
-export type RpgSettingId = 'dark_fantasy' | 'investigation' | 'scifi' | 'survival';
+export type RpgSettingId = 'auto' | 'dark_fantasy' | 'investigation' | 'scifi' | 'survival';
 
 export type AttributeKey = 'forca' | 'agilidade' | 'intelecto' | 'presenca' | 'vigor';
 
@@ -29,24 +29,29 @@ export interface RpgClassDef {
 
 export const RPG_SETTINGS: RpgSetting[] = [
   {
-    id: 'dark_fantasy',
-    label: 'Fantasia Sombria (Medieval)',
-    promptRule: 'Cenário de fantasia medieval sombria: castelos, vilarejos, masmorras, tavernas, magia antiga e criaturas. Não introduza tecnologia moderna.',
+    id: 'auto',
+    label: 'Adaptável ao Universo (Automático)',
+    promptRule: 'Siga 100% a época, tecnologia, franquia e tom definidos pelo jogador no chat. Se o jogador citar Resident Evil, cidade, laboratório, delegacia ou mundo atual, use cenário moderno contemporâneo (asfalto, carros, prédios, eletricidade — PROIBIDO tavernas ou elementos medievais).',
   },
   {
     id: 'investigation',
-    label: 'Investigação & Terror (Ordem)',
-    promptRule: 'Cenário de investigação sobrenatural e terror (estilo Ordem Paranormal): mistérios, cultos, pistas forenses, rituais e terror psicológico.',
-  },
-  {
-    id: 'scifi',
-    label: 'Científico / Laboratório',
-    promptRule: 'Cenário científico e de contenção: laboratórios secretos, bunkers, experimentos biológicos, terminais de segurança e tecnologia avançada.',
+    label: 'Investigação & Terror Moderno (Ordem)',
+    promptRule: 'Cenário contemporâneo/moderno de investigação e terror (estilo Ordem Paranormal / A Vigília): cidades atuais, delegacias, mansões, laboratórios, pistas forenses e ocultismo moderno. PROIBIDO tavernas medievais.',
   },
   {
     id: 'survival',
-    label: 'Sobrevivência / Pós-Apocalipse',
-    promptRule: 'Cenário de sobrevivência hostil: ruínas, acampamentos, escassez de recursos, clima severo e ameaças constantes.',
+    label: 'Sobrevivência Urbana / Biohazard (Resident Evil)',
+    promptRule: 'Cenário moderno/anos 90-2020 de sobrevivência urbana e bioterrorismo (estilo Resident Evil): ruas asfaltadas, carros, lojas, delegacias, hospitais e laboratórios corporativos subterrâneos. PROIBIDO tavernas, aldeões ou idade média.',
+  },
+  {
+    id: 'scifi',
+    label: 'Científico / Complexo de Pesquisa',
+    promptRule: 'Cenário científico moderno/avançado: laboratórios de contenção biológica, salas limpas, servidores, bunkers, câmaras criogênicas e terminais eletrônicos. PROIBIDO objetos medievais.',
+  },
+  {
+    id: 'dark_fantasy',
+    label: 'Fantasia Sombria (Medieval)',
+    promptRule: 'Cenário de fantasia medieval sombria: castelos, vilarejos, masmorras, tavernas, magia antiga e aço.',
   },
 ];
 
