@@ -39,8 +39,34 @@ describe('scene-builder', () => {
   });
 
   it('respeita o orçamento máximo da cena', () => {
-    const response = JSON.stringify({ objects: Array.from({ length: 200 }, () => ({ kind: 'furniture', variant: 'crate', position: { x: 8, z: 8 } })) });
+    const response = JSON.stringify({ objects: Array.from({ length: 320 }, () => ({ kind: 'furniture', variant: 'crate', position: { x: 8, z: 8 } })) });
     const scene = buildGeneratedScene(response, assets, id);
     expect(scene.objects).toHaveLength(MAX_SCENE_OBJECTS);
+  });
+
+  it('apoia objetos flutuantes no piso, coloca velas em mesas e expande grupos amplos', () => {
+    const scene = buildGeneratedScene(JSON.stringify({
+      objects: [
+        { kind: 'floor', variant: 'terrain', material: 'grass', dimensions: { x: 36, y: 0.1, z: 36 }, position: { x: 0, y: 0.5, z: 0 } },
+        { kind: 'furniture', variant: 'table', material: 'wood', position: { x: 4, y: 1.5, z: -4 } },
+        { kind: 'light', variant: 'candle', position: { x: 4, y: 3.5, z: -4 } },
+        { kind: 'vegetation', variant: 'tree', count: 12, area: { x: 0, z: 0, width: 34, depth: 34 } },
+        { kind: 'furniture', variant: 'bench', count: 3, position: { x: -16, y: 2, z: -10 }, step: { x: 0, z: 2.5 } },
+      ],
+    }), assets, id);
+
+    const floor = scene.objects.find((object) => object.kind === 'floor');
+    const table = scene.objects.find((object) => object.variant === 'table');
+    const candle = scene.objects.find((object) => object.variant === 'candle');
+    const trees = scene.objects.filter((object) => object.variant === 'tree');
+    const benches = scene.objects.filter((object) => object.variant === 'bench');
+
+    expect(floor?.position.y).toBe(0);
+    expect(table?.position.y).toBe(0);
+    expect(candle?.position.y).toBeCloseTo(0.85, 2);
+    expect(trees.length).toBeGreaterThanOrEqual(8);
+    expect(benches).toHaveLength(3);
+    expect(benches.every((bench) => bench.position.y === 0)).toBe(true);
+    expect(benches[0].position.x).toBe(-16);
   });
 });

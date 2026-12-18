@@ -49,6 +49,12 @@ export const PROCEDURAL_ASSETS: Array<{ variant: string; kind: SceneObjectKind; 
   { variant: 'tent', kind: 'furniture', name: 'Tenda', group: 'Acampamento' },
   { variant: 'sign', kind: 'furniture', name: 'Placa', group: 'Decoração' },
   { variant: 'debris', kind: 'furniture', name: 'Escombros', group: 'Decoração' },
+  { variant: 'counter', kind: 'furniture', name: 'Balcão', group: 'Mobiliário' },
+  { variant: 'fireplace', kind: 'furniture', name: 'Lareira', group: 'Arquitetura' },
+  { variant: 'coffin', kind: 'furniture', name: 'Caixão', group: 'Decoração' },
+  { variant: 'cart', kind: 'furniture', name: 'Carroça', group: 'Acampamento' },
+  { variant: 'house', kind: 'furniture', name: 'Casa medieval', group: 'Arquitetura' },
+  { variant: 'cross', kind: 'furniture', name: 'Cruz celta', group: 'Decoração' },
   { variant: 'tree', kind: 'vegetation', name: 'Árvore', group: 'Natureza' },
   { variant: 'dead_tree', kind: 'vegetation', name: 'Árvore morta', group: 'Natureza' },
   { variant: 'bush', kind: 'vegetation', name: 'Arbusto', group: 'Natureza' },
@@ -68,20 +74,37 @@ const KINDS: SceneObjectKind[] = [
   'wall_module', 'door_module', 'window_module', 'floor_module', 'ceiling_module',
 ];
 
-const MAP_SYSTEM_PROMPT = `Você é um cenógrafo de dioramas 3D sombrios para RPG de mesa (estilo Ordem Paranormal / A Vigília), não um narrador. Retorne SOMENTE JSON válido, sem Markdown nem explicações. O resultado será convertido diretamente em geometria Three.js.
+const MAP_SYSTEM_PROMPT = `Você é um cenógrafo fiel de dioramas 3D para RPG de mesa (estilo Ordem Paranormal / A Vigília), não um narrador. Retorne SOMENTE JSON válido, sem Markdown nem explicações.
 
-Prefira o formato de alto nível:
+Formato:
 {
   "environment": {"backgroundColor":"#0e1117","fogColor":"#121620","ambientColor":"#9ab0c9","timeOfDay":"night|dusk|dawn|day","weather":"clear|rain|fog|snow|storm"},
-  "rooms": [{"x":0,"z":0,"width":12,"depth":10,"height":3,"floorMaterial":"wood","wallMaterial":"stone","floorColor":"#4f3a29","wallColor":"#5e544a","openings":[{"side":"south","offset":0,"width":1.4,"type":"door|opening|window"}]}],
-  "objects": [{"kind":"furniture","variant":"table","material":"wood","color":"#5a3e28","dimensions":{"x":1.8,"y":1,"z":1.1},"position":{"x":0,"y":0,"z":-1},"rotationY":0,"scale":{"x":1,"y":1,"z":1}}]
+  "rooms": [{"x":0,"z":0,"width":18,"depth":16,"height":3.4,"floorMaterial":"wood","wallMaterial":"stone","floorColor":"#4f3a29","wallColor":"#5e544a","openings":[{"side":"south","offset":0,"width":1.6,"type":"door|opening|window"}]}],
+  "objects": [{"kind":"furniture","variant":"table","material":"wood","color":"#5a3e28","position":{"x":0,"y":0,"z":-2},"rotationY":0}]
 }
 
-"rooms" descreve retângulos: x/z são o centro, width é o tamanho em x e depth em z. O construtor criará pisos e paredes automaticamente. Em openings, side é north/south/east/west, offset é a distância ao centro da parede, width é a largura e type door cria uma porta, opening deixa passagem livre e window cria uma janela. Também é possível usar "doors" com o mesmo formato das aberturas. Não duplique em objects os pisos e paredes das salas. Use objects para mobília, decoração, vegetação, NPCs, modelos e iluminação. Se não conseguir planejar rooms, retorne somente environment e uma lista plana objects completa, incluindo piso e limites.
+REGRAS DE FIDELIDADE (OBRIGATÓRIO):
+1. Construa EXATAMENTE o local e todos os elementos pedidos na descrição. Se pedir floresta, vila, rua, cemitério ou praça, NÃO feche o cenário com paredes de sala: use um piso amplo (ex.: {"kind":"floor","variant":"terrain","material":"grass|dirt|stone","dimensions":{"x":38,"y":0.1,"z":38},"position":{"x":0,"y":0,"z":0}}) e distribua os elementos ao ar livre (house, tree, dead_tree, fence, cart, well, gravestone, cross, campfire, lantern, torch).
+2. Se pedir interior (taverna, igreja, mansão, biblioteca, porão, masmorra), use "rooms" amplas e conectadas (ex.: salão principal de 16x14 até 26x22 + quartos/corredores anexos ligados por openings) com mobília fiel ao tema (counter + barrel + fireplace para taverna; altar + bench em fileira + cross/statue + candle para igreja; bookshelf + desk + sofa + rug para biblioteca/mansão; coffin + altar + pillar + torch para cripta).
+3. NUNCA invente objetos que contradigam a época/tema (ex.: sem sofá moderno numa vila medieval celta) e NUNCA deixe elementos importantes do pedido de fora.
 
-Campos de objects: kind (${KINDS.join('|')}); variant (${ALLOWED_VARIANTS.join('|')}); material (${ALLOWED_MATERIALS.join('|')}); color hexadecimal #RRGGBB; dimensions/position/scale com x,y,z; rotationY em radianos. assetId é obrigatório apenas para kind asset e assetName é opcional (para kind npc, use assetName com o nome/papel do NPC, ex.: "Taverneiro", "Ocultista", "Vigia"). IDs de modelos permitidos: ${REAL_ASSETS.map((asset) => asset.id).join('|')}. NUNCA invente outro assetId. Use kind furniture para móveis e construções como sofa, desk, bench, rug, cabinet, shelf, stairs, fence, fountain, well, gravestone, ruin, market_stall, anvil, cauldron, tent, sign e debris; vegetation para tree, bush, rock, dead_tree, flower e mushroom; light para candle, lamp, campfire, torch e lantern; npc para personagens/criaturas presentes na cena (renderizados como standees 2D ilustrados).
+TAMANHO, ALINHAMENTO E GRUPOS:
+- Área jogável: x e z entre -22 e 22 (até 44m x 44m). Salas podem ter width/depth até 36.
+- SEMPRE use "position.y": 0 (todos os objetos têm origem no chão; velas colocadas sobre uma mesa, altar ou balcão são apoiadas automaticamente no tampo).
+- Mantenha livre um raio de 1m ao redor de x=0,z=3 (onde o jogador nasce) e deixe corredores de circulação.
+- Para preencher áreas grandes sem gastar muitos objetos no JSON, você pode usar "count" (2 a 40) em qualquer item de objects:
+  * Floresta/cemitério/vila: {"kind":"vegetation","variant":"tree","material":"wood","count":20,"area":{"x":0,"z":0,"width":36,"depth":36}}
+  * Fileiras (bancos de igreja, pilares, cercas): {"kind":"furniture","variant":"bench","material":"wood","count":5,"position":{"x":-3.5,"y":0,"z":-7},"step":{"x":0,"z":2.2}}
+  * Círculo (cadeiras ao redor de mesa/fogueira): {"kind":"furniture","variant":"chair","material":"wood","count":6,"position":{"x":0,"y":0,"z":-2},"radius":1.9}
 
-Crie um diorama rico, sombrio e explorável (normalmente 22 a 55 peças bem agrupadas): combine tapetes sob mesas e cadeiras, estantes/armários/barris encostados às paredes, pilares ou detalhes externos quando fizer sentido, e várias luzes quentes pontuais (candle, torch, lantern, campfire) para contrastar com o fundo escuro. O limite final é ${MAX_SCENE_OBJECTS} objetos, incluindo a geometria derivada das salas. Use metros: posições x/z entre -11 e 11, y entre 0 e 4, dimensões positivas de no máximo 20 e escala entre 0.5 e 3. Deixe livres uma área de pelo menos 1 metro ao redor do ponto inicial x=0,z=3 e uma rota de circulação. Pisos podem ocupar essa área. Distribua salas sem sobreposições acidentais, conecte-as por aberturas e inclua iluminação quente sempre que houver ambiente interno ou noturno.`;
+CAMPOS PERMITIDOS:
+- kind: ${KINDS.join('|')}
+- variant: ${ALLOWED_VARIANTS.join('|')}
+- material: ${ALLOWED_MATERIALS.join('|')}
+- color: #RRGGBB; rotationY em radianos; scale entre 0.5 e 3.
+- Para kind "npc", informe assetName com o nome/papel (ex.: "Taverneiro", "Druida", "Cultista", "Vigia").
+- assetId apenas para kind "asset": ${REAL_ASSETS.map((asset) => asset.id).join('|')}. NUNCA invente outro assetId.
+- Inclua várias luzes quentes pontuais (candle, torch, lantern, campfire) para criar o clima sombrio de diorama, com até ${MAX_SCENE_OBJECTS} objetos finais após expansão de grupos.`;
 
 export function parseGeneratedObjects(response: string): SceneObject[] {
   return buildGeneratedScene(response, REAL_ASSET_IDS, createLocalId).objects;
@@ -95,7 +118,7 @@ export async function generateMapScene(description: string): Promise<{ objects: 
   const trimmedDescription = description.trim();
   if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
   const response = await aiClient.narrate(
-    `Crie a geometria 3D jogável para este cenário de RPG. Descrição: ${trimmedDescription.slice(0, 4000)}`,
+    `Crie um diorama 3D amplo e fiel a esta descrição. Construa apenas o que faz sentido com o pedido, com x/z entre -22 e 22 e position.y=0.\n\nDescrição da cena:\n${trimmedDescription.slice(0, 4000)}`,
     undefined,
     MAP_SYSTEM_PROMPT,
     true,

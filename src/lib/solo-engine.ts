@@ -112,7 +112,7 @@ Regras:
 - summary deve preservar fatos importantes, NPCs, pistas, ferimentos, decisões e objetivo atual; não conte a história inteira.
 - memories registra apenas fatos duradouros: nomes e relações de NPCs, missões, pistas, locais e decisões importantes. Reutilize a mesma key para atualizar um fato, use [] quando não houver novidade e não registre ações triviais. Use pinned=true apenas para fatos que NUNCA podem ser esquecidos.
 - Use map.action=create na primeira cena e quando o personagem mudar de local ou for indispensável representar uma nova área. Use keep no mesmo local e none quando o mapa não for relevante.
-- Em map.description descreva arquitetura, tamanho, portas, paredes, mobília, iluminação, vegetação, clima e NPCs visíveis. A descrição será usada por outra etapa para construir o mapa 3D automaticamente.
+- Em map.description seja fiel ao que o jogador pediu (interno vs. ar livre, época, tamanho amplo, clima, arquitetura, portas, mobília, iluminação, vegetação e NPCs visíveis). A descrição será usada para construir o mapa 3D automaticamente.
 - Não crie um mapa novo a cada mensagem. Só mude quando a ficção mudar de lugar.
 - health é a vida total atual depois da ação, nunca o dano. Não altere vida ou inventário sem justificativa na narrativa.
 - Só peça roll para ações com consequência incerta. Aceita qualquer dN entre d2 e d1000. Não determine o resultado antes de receber a rolagem. Use roll=null se não houver teste.

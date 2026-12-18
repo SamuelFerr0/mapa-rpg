@@ -369,7 +369,11 @@ export default function SoloPage() {
 
       if (turn.map.action === 'create') {
         if (turn.map.description) {
-          await generateMap(turn.map.description, turn.map.name || 'Novo local');
+          const mapDescription = [
+            turn.map.description,
+            action.trim() ? `Pedido original do jogador: ${action.trim().slice(0, 800)}` : '',
+          ].filter(Boolean).join('\n\n');
+          await generateMap(mapDescription, turn.map.name || 'Novo local');
         } else {
           commit((current) => ({
             ...current,
@@ -497,7 +501,12 @@ export default function SoloPage() {
     if (isWorking) return;
     const current = campaignRef.current;
     const latestMaster = [...current.messages].reverse().find((message) => message.role === 'master');
-    const description = [current.map?.description, latestMaster?.content, current.summary]
+    const latestUser = [...current.messages].reverse().find((message) => message.role === 'user');
+    const description = [
+      latestUser ? `Pedido/ação recente do jogador: ${latestUser.content}` : '',
+      latestMaster ? `Descrição atual da cena pelo Mestre:\n${latestMaster.content}` : '',
+      !latestMaster ? current.map?.description || current.summary : '',
+    ]
       .filter(Boolean)
       .join('\n\n');
     await generateMap(description, current.map?.name || 'Cena da campanha');

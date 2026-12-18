@@ -577,6 +577,125 @@ function Debris({ object }: { object: SceneObject }) {
   );
 }
 
+function Counter({ object }: { object: SceneObject }) {
+  const metal = { ...object, material: 'metal', color: '#8f7245' };
+  const glass = { ...object, material: 'glass', color: '#5b7d5e' };
+  return (
+    <group>
+      <Box object={object} args={[3.2, 1.02, 0.72]} position={[0, 0.51, 0]} />
+      <Box object={{ ...object, color: '#4d3524' }} args={[3.35, 0.1, 0.9]} position={[0, 1.06, 0.04]} />
+      <Box object={metal} args={[3.15, 0.05, 0.05]} position={[0, 0.2, 0.44]} />
+      {[-1.1, -0.3, 0.75].map((x, index) => (
+        <mesh key={x} position={[x, 1.24, (index % 2 ? 0.12 : -0.08)]} castShadow>
+          <cylinderGeometry args={[0.06, 0.07, 0.26, 10]} />
+          <ObjectMaterial object={glass} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Fireplace({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: 'stone', color: object.color || '#565550' };
+  const wood = { ...object, material: 'wood', color: '#402819' };
+  return (
+    <group>
+      <Box object={stone} args={[2.3, 0.18, 1.05]} position={[0, 0.09, 0]} />
+      <Box object={stone} args={[0.48, 1.4, 0.9]} position={[-0.85, 0.88, 0]} />
+      <Box object={stone} args={[0.48, 1.4, 0.9]} position={[0.85, 0.88, 0]} />
+      <Box object={stone} args={[2.2, 1.4, 0.25]} position={[0, 0.88, -0.34]} />
+      <Box object={stone} args={[2.35, 0.35, 0.98]} position={[0, 1.72, 0]} />
+      <Box object={stone} args={[1.4, 1.4, 0.72]} position={[0, 2.55, -0.08]} />
+      {[-0.2, 0.18].map((x) => (
+        <mesh key={x} position={[x, 0.25, 0.05]} rotation={[0, x * 2, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.08, 0.09, 0.85, 8]} />
+          <ObjectMaterial object={wood} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.48, 0.06]}><coneGeometry args={[0.32, 0.62, 8]} /><meshBasicMaterial color="#ff7f2a" transparent opacity={0.9} /></mesh>
+      <mesh position={[0, 0.42, 0.06]}><coneGeometry args={[0.18, 0.42, 8]} /><meshBasicMaterial color="#ffd978" /></mesh>
+    </group>
+  );
+}
+
+function Coffin({ object }: { object: SceneObject }) {
+  const wood = { ...object, material: object.material || 'wood', color: object.color || '#3e291e' };
+  const trim = { ...object, material: 'metal', color: '#786240' };
+  return (
+    <group>
+      <Box object={wood} args={[0.82, 0.48, 2.05]} position={[0, 0.24, 0]} />
+      <Box object={wood} args={[0.88, 0.14, 2.12]} position={[0, 0.55, 0]} />
+      <Box object={trim} args={[0.1, 0.04, 1.2]} position={[0, 0.63, 0]} />
+      <Box object={trim} args={[0.48, 0.04, 0.1]} position={[0, 0.63, -0.25]} />
+    </group>
+  );
+}
+
+function Cart({ object }: { object: SceneObject }) {
+  const wood = { ...object, material: object.material || 'wood', color: object.color || '#5e422b' };
+  const wheel = { ...object, material: 'wood', color: '#3b291a' };
+  return (
+    <group>
+      <Box object={wood} args={[1.35, 0.12, 2.1]} position={[0, 0.56, 0]} />
+      {[-0.64, 0.64].map((x) => (
+        <Box key={x} object={wood} args={[0.08, 0.5, 2.1]} position={[x, 0.85, 0]} />
+      ))}
+      <Box object={wood} args={[1.35, 0.5, 0.08]} position={[0, 0.85, -1.01]} />
+      {[-0.78, 0.78].flatMap((x) => [-0.65, 0.65].map((z) => (
+        <mesh key={`${x}-${z}`} position={[x, 0.42, z]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.42, 0.42, 0.1, 14]} />
+          <ObjectMaterial object={wheel} />
+        </mesh>
+      )))}
+      {[-0.36, 0.36].map((x) => (
+        <Box key={x} object={wood} args={[0.08, 0.08, 1.1]} position={[x, 0.54, 1.55]} />
+      ))}
+    </group>
+  );
+}
+
+function House({ object }: { object: SceneObject }) {
+  const wall = { ...object, material: object.material || 'plaster', color: object.color || '#8c7e6a' };
+  const stone = { ...object, material: 'stone', color: '#54524d' };
+  const wood = { ...object, material: 'wood', color: '#38291e' };
+  const roof = { ...object, material: 'wood', color: '#2b2320' };
+  return (
+    <group>
+      <Box object={stone} args={[5.2, 0.75, 4.4]} position={[0, 0.375, 0]} />
+      <Box object={wall} args={[5.05, 2.4, 4.25]} position={[0, 1.95, 0]} />
+      {[-2.52, 0, 2.52].map((x) => (
+        <Box key={x} object={wood} args={[0.16, 2.45, 4.35]} position={[x, 1.95, 0]} />
+      ))}
+      <mesh position={[0, 3.85, 0]} rotation={[0, Math.PI / 4, 0]} scale={[1.18, 0.75, 1.02]} castShadow receiveShadow>
+        <coneGeometry args={[3.75, 2.3, 4]} />
+        <ObjectMaterial object={roof} />
+      </mesh>
+      <Box object={wood} args={[1.05, 2.0, 0.12]} position={[0, 1.0, 2.15]} />
+      {[-1.45, 1.45].map((x) => (
+        <mesh key={x} position={[x, 1.75, 2.16]}>
+          <boxGeometry args={[0.78, 0.78, 0.08]} />
+          <meshStandardMaterial color="#ffd58a" emissive="#ff9f40" emissiveIntensity={1.15} roughness={0.4} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function CelticCross({ object }: { object: SceneObject }) {
+  const stone = { ...object, material: object.material || 'stone', color: object.color || '#6a6a63' };
+  return (
+    <group>
+      <Box object={stone} args={[0.76, 0.22, 0.48]} position={[0, 0.11, 0]} />
+      <Box object={stone} args={[0.26, 1.65, 0.2]} position={[0, 0.98, 0]} />
+      <Box object={stone} args={[0.92, 0.24, 0.18]} position={[0, 1.32, 0]} />
+      <mesh position={[0, 1.32, 0]} castShadow>
+        <torusGeometry args={[0.32, 0.065, 8, 20]} />
+        <ObjectMaterial object={stone} />
+      </mesh>
+    </group>
+  );
+}
+
 export function ProceduralFurniture({ object }: { object: SceneObject }) {
   switch (object.variant) {
     case 'table': return <Table object={object} />;
@@ -607,6 +726,12 @@ export function ProceduralFurniture({ object }: { object: SceneObject }) {
     case 'tent': return <Tent object={object} />;
     case 'sign': return <Sign object={object} />;
     case 'debris': return <Debris object={object} />;
+    case 'counter': return <Counter object={object} />;
+    case 'fireplace': return <Fireplace object={object} />;
+    case 'coffin': return <Coffin object={object} />;
+    case 'cart': return <Cart object={object} />;
+    case 'house': return <House object={object} />;
+    case 'cross': return <CelticCross object={object} />;
     default: return <Box object={object} args={[1.35, 0.85, 0.85]} position={[0, 0.45, 0]} radius={0.06} />;
   }
 }
@@ -770,7 +895,7 @@ export function ProceduralLight({ object, enabled = true }: { object: SceneObjec
   const color = object.color || '#ffbd72';
   if (object.variant === 'candle') {
     return (
-      <group position={[0, 0.2, 0]}>
+      <group position={[0, 0.175, 0]}>
         <mesh castShadow><cylinderGeometry args={[0.06, 0.07, 0.35, 10]} /><meshStandardMaterial color="#d8c9a5" /></mesh>
         <mesh position={[0, 0.24, 0]}><sphereGeometry args={[0.06, 10, 10]} /><meshBasicMaterial color={color} /></mesh>
         <mesh position={[0, 0.24, 0]}><sphereGeometry args={[0.2, 8, 8]} /><meshBasicMaterial color={color} transparent opacity={0.18} depthWrite={false} /></mesh>

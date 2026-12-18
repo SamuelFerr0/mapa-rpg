@@ -199,11 +199,11 @@ function WeatherParticles({ weather }: { weather?: string }) {
   const isSnow = weather === 'snow';
   const positions = useMemo(() => {
     if (!isRain && !isSnow) return null;
-    const values = new Float32Array(500 * 3);
-    for (let index = 0; index < 500; index++) {
-      values[index * 3] = (Math.random() - 0.5) * 30;
-      values[index * 3 + 1] = Math.random() * 12;
-      values[index * 3 + 2] = (Math.random() - 0.5) * 30;
+    const values = new Float32Array(700 * 3);
+    for (let index = 0; index < 700; index++) {
+      values[index * 3] = (Math.random() - 0.5) * 48;
+      values[index * 3 + 1] = Math.random() * 14;
+      values[index * 3 + 2] = (Math.random() - 0.5) * 48;
     }
     return values;
   }, [isRain, isSnow]);
@@ -457,7 +457,7 @@ export function GameScene({
   const dpr = quality === 'low' ? 1 : quality === 'medium' ? Math.min(pixelRatio, 1.25) : Math.min(pixelRatio, 1.75);
   const enabledLightIds = useMemo(() => new Set(
     objects.filter((object) => object.kind === 'light')
-      .slice(0, quality === 'low' ? 2 : quality === 'medium' ? 6 : 10)
+      .slice(0, quality === 'low' ? 3 : quality === 'medium' ? 8 : 12)
       .map((object) => object.id)
   ), [objects, quality]);
   const controlsRef = useRef<any>(null);
@@ -485,11 +485,11 @@ export function GameScene({
   }, [selectedObjectId, objects]);
 
   const dustPositions = useMemo(() => {
-    const positions = new Float32Array(150 * 3);
-    for (let i = 0; i < 150; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 23;
-      positions[i * 3 + 1] = Math.random() * 7;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 20 - 1;
+    const positions = new Float32Array(220 * 3);
+    for (let i = 0; i < 220; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 44;
+      positions[i * 3 + 1] = Math.random() * 8;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 44;
     }
     return positions;
   }, []);
@@ -498,14 +498,14 @@ export function GameScene({
   const isMoody = !isDay;
   const bgColor = environment?.backgroundColor || (embedded ? '#0e1117' : '#1b2028');
   const fogColor = environment?.fogColor || bgColor;
-  const fogNear = environment?.weather === 'fog' ? 5 : isMoody ? 12 : 22;
-  const fogFar = environment?.weather === 'fog' ? 28 : isMoody ? 36 : 54;
+  const fogNear = environment?.weather === 'fog' ? 7 : isMoody ? 20 : 32;
+  const fogFar = environment?.weather === 'fog' ? 42 : isMoody ? 64 : 90;
 
   return (
     <Canvas
       shadows={quality !== 'low'}
       dpr={dpr}
-      camera={{ position: [0, 7, 11], fov: 50 }}
+      camera={{ position: [0, 11, 16], fov: 50 }}
       gl={{
         antialias: quality !== 'low',
         alpha: true,
@@ -523,13 +523,19 @@ export function GameScene({
       <directionalLight
         intensity={isMoody ? 1.45 : 2.3}
         color={isMoody ? '#86a4cc' : '#c7d9ea'}
-        position={[-7, 11, 12]}
+        position={[-10, 16, 15]}
         castShadow
         shadow-mapSize={quality === 'high' ? 2048 : 1024}
+        shadow-camera-near={1}
+        shadow-camera-far={65}
+        shadow-camera-left={-26}
+        shadow-camera-right={26}
+        shadow-camera-top={26}
+        shadow-camera-bottom={-26}
         shadow-bias={-0.0002}
       />
       <pointLight intensity={isMoody ? 0.35 : 0.55} color="#6d86a8" position={[8, 7, 7]} />
-      <OrbitControls ref={controlsRef} target={[0, 2.35, -2.2]} enablePan enableRotate enableZoom minDistance={4} maxDistance={24} maxPolarAngle={Math.PI / 2 - 0.04} />
+      <OrbitControls ref={controlsRef} target={[0, 2.0, -2.0]} enablePan enableRotate enableZoom minDistance={3} maxDistance={46} maxPolarAngle={Math.PI / 2 - 0.04} />
       <CameraKeyboard controlsRef={controlsRef} />
       <SelectedObjectTracker
         selectedObjectId={selectedObjectId}
@@ -544,10 +550,10 @@ export function GameScene({
             <ManorProps />
           </>
         ) : (!embedded || objects.length === 0) ? (
-          <gridHelper args={[24, 24, 40, 40]} />
+          <gridHelper args={[48, 48, 40, 40]} />
         ) : (
           <mesh position={[0, -0.02, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[52, 52]} />
+            <planeGeometry args={[100, 100]} />
             <meshStandardMaterial color="#090b0f" roughness={0.98} />
           </mesh>
         )}

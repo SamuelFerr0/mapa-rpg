@@ -13,7 +13,7 @@ export interface BuiltMapScene {
   environment: SceneEnvironment;
 }
 
-export const MAX_SCENE_OBJECTS = 160;
+export const MAX_SCENE_OBJECTS = 280;
 
 export const ALLOWED_MATERIALS = [
   'wood', 'stone', 'brick', 'metal', 'fabric', 'marble', 'dirt', 'tile',
@@ -26,6 +26,7 @@ export const ALLOWED_VARIANTS = [
   'gravestone', 'ruin', 'market_stall', 'anvil', 'cauldron', 'tent', 'sign', 'debris',
   'tree', 'bush', 'rock', 'dead_tree', 'flower', 'mushroom',
   'candle', 'lamp', 'campfire', 'torch', 'lantern', 'door', 'window', 'terrain',
+  'counter', 'fireplace', 'coffin', 'cart', 'house', 'cross',
 ] as const;
 
 const ALLOWED_KINDS = new Set<SceneObjectKind>([
@@ -34,8 +35,16 @@ const ALLOWED_KINDS = new Set<SceneObjectKind>([
 ]);
 const MATERIALS = new Set<string>(ALLOWED_MATERIALS);
 const VARIANTS = new Set<string>(ALLOWED_VARIANTS);
-const WORLD_LIMIT = 11;
-const MAX_ROOMS = 12;
+export const WORLD_LIMIT = 24;
+const MAX_ROOMS = 16;
+const MAX_GROUP_COUNT = 40;
+const ROOM_MAX_SIZE = 40;
+
+// Altura do tampo de cada móvel (com escala 1), usada para apoiar velas sobre ele.
+const SURFACE_HEIGHTS: Record<string, number> = {
+  table: 0.85, desk: 0.82, altar: 1.0, counter: 1.1, crate: 0.8, barrel: 1.0,
+  chest: 0.78, bench: 0.5, shelf: 1.2, cabinet: 1.9, coffin: 0.7,
+};
 const SAFE_SPAWN_RADIUS = 0.9;
 const DEFAULT_ENVIRONMENT: SceneEnvironment = {
   backgroundColor: '#0e1117',
@@ -160,14 +169,14 @@ function normalizeObject(raw: unknown, createId: () => string, knownAssetIds: Re
     ...(color ? { color } : {}),
     ...(dimensions ? {
       dimensions: {
-        x: numberOr(dimensions.x, 1, 0.1, 20),
+        x: numberOr(dimensions.x, 1, 0.1, WORLD_LIMIT * 2),
         y: numberOr(dimensions.y, 1, 0.1, 8),
-        z: numberOr(dimensions.z, 1, 0.1, 20),
+        z: numberOr(dimensions.z, 1, 0.1, WORLD_LIMIT * 2),
       },
     } : {}),
     position: {
       x: numberOr(position.x, 0, -WORLD_LIMIT, WORLD_LIMIT),
-      y: numberOr(position.y, 0, 0, 4),
+      y: numberOr(position.y, 0, 0, 6),
       z: numberOr(position.z, 0, -WORLD_LIMIT, WORLD_LIMIT),
     },
     rotationY: numberOr(raw.rotationY, 0, -Math.PI * 4, Math.PI * 4),
@@ -193,8 +202,8 @@ function normalizeRoom(raw: unknown): NormalizedRoom | null {
   const position = isRecord(raw.position) ? raw.position : {};
   const dimensions = isRecord(raw.dimensions) ? raw.dimensions : {};
   const size = isRecord(raw.size) ? raw.size : {};
-  const width = numberOr(raw.width ?? dimensions.x ?? size.x, 10, 4, 20);
-  const depth = numberOr(raw.depth ?? dimensions.z ?? size.z, 10, 4, 20);
+  const width = numberOr(raw.width ?? dimensions.x ?? size.x, 10, 3, ROOM_MAX_SIZE);
+  const depth = numberOr(raw.depth ?? dimensions.z ?? size.z, 10, 3, ROOM_MAX_SIZE);
   const height = numberOr(raw.height ?? raw.wallHeight ?? dimensions.y, 3, 2.2, 4);
   const centerX = numberOr(raw.x ?? position.x, 0, -WORLD_LIMIT, WORLD_LIMIT);
   const centerZ = numberOr(raw.z ?? position.z, 0, -WORLD_LIMIT, WORLD_LIMIT);
@@ -363,8 +372,67 @@ function blocksSpawn(object: SceneObject) {
   return distanceX * distanceX + distanceZ * distanceZ < SAFE_SPAWN_RADIUS * SAFE_SPAWN_RADIUS;
 }
 
+function containsPoint(object: SceneObject, x: number, z: number, margin = 0) {
+  const size = footprint(object);
+  const halfX = size.x * (object.scale?.x ?? 1) / 2 + margin;
+  const halfZ = size.z * (object.scale?.z ?? 1) / 2 + margin;
+  const dx = x - object.position.x;
+  const dz = z - object.position.z;
+  const cosine = Math.cos(object.rotationY);
+  const sine = Math.sin(object.rotationY);
+  const localX = cosine * dx - sine * dz;
+  const localZ = sine * dx + cosine * dz;
+  return Math.abs(localX) <= halfX && Math.abs(localZ) <= halfZ;
+}
+
+function supportFootprint(object: SceneObject) {
+  const defaults: Record<string, { x: number; z: number }> = {
+    table: { x: 1.8, z: 1.05 }, desk: { x: 1.6, z: 0.8 }, altar: { x: 2, z: 1 }, counter: { x: 3.2, z: 0.8 },
+    crate: { x: 0.9, z: 0.9 }, barrel: { x: 0.8, z: 0.8 }, chest: { x: 1.05, z: 0.7 }, bench: { x: 1.8, z: 0.5 },
+    shelf: { x: 1.4, z: 0.4 }, cabinet: { x: 1.2, z: 0.6 }, coffin: { x: 0.8, z: 2.1 },
+  };
+  return object.dimensions ? { x: object.dimensions.x, z: object.dimensions.z } : defaults[object.variant || ''] || { x: 1, z: 1 };
+}
+
+/**
+ * As peças procedurais já nascem apoiadas no chão (origem na base). A IA
+ * costuma enviar y = metade da altura, o que fazia móveis e luzes flutuarem.
+ * Aqui tudo é apoiado no piso; apenas velas podem ficar sobre um tampo.
+ */
+function groundObjects(objects: SceneObject[]) {
+  const supports = objects.filter((object) => object.kind === 'furniture' && object.variant && SURFACE_HEIGHTS[object.variant] !== undefined);
+
+  objects.forEach((object) => {
+    if (object.kind === 'ceiling' || object.kind === 'ceiling_module') return;
+    if (object.kind === 'wall' && object.position.y > 0) return; // vergas e peitoris de janelas criados pelas salas
+
+    if (object.kind === 'light' && object.variant === 'candle') {
+      const support = supports.find((candidate) => {
+        const size = supportFootprint(candidate);
+        return containsPoint({ ...candidate, dimensions: { x: size.x, y: 1, z: size.z } }, object.position.x, object.position.z, 0.05);
+      });
+      object.position.y = support ? SURFACE_HEIGHTS[support.variant!] * (support.scale?.y ?? 1) : 0;
+      return;
+    }
+    object.position.y = 0;
+  });
+
+  // Pisos sobrepostos no mesmo plano piscavam (z-fighting). O maior fica
+  // embaixo e os menores sobem alguns milímetros.
+  objects
+    .filter((object) => object.kind === 'floor' || object.kind === 'floor_module')
+    .sort((a, b) => {
+      const area = (item: SceneObject) => (item.dimensions?.x ?? 4) * (item.dimensions?.z ?? 4) * (item.scale?.x ?? 1) * (item.scale?.z ?? 1);
+      return area(b) - area(a);
+    })
+    .forEach((floor, index) => {
+      floor.position.y = Math.min(0.08, index * 0.006);
+    });
+  return objects;
+}
+
 function finishScene(objects: SceneObject[], environment: SceneEnvironment): BuiltMapScene {
-  const safeObjects = objects.filter((object) => !blocksSpawn(object)).slice(0, MAX_SCENE_OBJECTS);
+  const safeObjects = groundObjects(objects).filter((object) => !blocksSpawn(object)).slice(0, MAX_SCENE_OBJECTS);
   if (!safeObjects.length) {
     throw new Error('A IA não retornou salas ou objetos válidos para construir um mapa jogável.');
   }
@@ -395,7 +463,9 @@ export function buildGeneratedScene(
     });
   }
   if (Array.isArray(parsed.objects)) {
-    parsed.objects.slice(0, MAX_SCENE_OBJECTS).forEach((raw) => {
+    const random = seededRandom(hashSeed(response.slice(0, 2000)));
+    parsed.objects.slice(0, MAX_SCENE_OBJECTS).flatMap((raw) => expandGroup(raw, random)).forEach((raw) => {
+      if (objects.length >= MAX_SCENE_OBJECTS * 1.5) return;
       const object = normalizeObject(raw, createId, knownAssetIds);
       if (object) objects.push(object);
     });
@@ -422,6 +492,77 @@ function seededRandom(seed: number) {
     result ^= result + Math.imul(result ^ result >>> 7, result | 61);
     return ((result ^ result >>> 14) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * Permite que a IA descreva muitas peças com poucos tokens:
+ * - "count" + "area" {x,z,width,depth}: espalha cópias sem sobreposição (florestas, túmulos, casas);
+ * - "count" + "step" {x,z}: fileira a partir de position (bancos de igreja, colunas, barracas);
+ * - "count" + "radius": círculo ao redor de position (cadeiras na mesa, pedras de ritual).
+ */
+function expandGroup(raw: unknown, random: () => number): unknown[] {
+  if (!isRecord(raw)) return [raw];
+  const count = Math.round(numberOr(raw.count ?? raw.quantity, 1, 1, MAX_GROUP_COUNT));
+  if (count <= 1) return [raw];
+
+  const { count: _count, quantity: _quantity, area: rawArea, step: rawStep, radius: rawRadius, ...base } = raw;
+  const position = isRecord(base.position) ? base.position : {};
+  const startX = numberOr(position.x, 0, -WORLD_LIMIT, WORLD_LIMIT);
+  const startZ = numberOr(position.z, 0, -WORLD_LIMIT, WORLD_LIMIT);
+  const baseRotation = numberOr(base.rotationY, 0, -Math.PI * 4, Math.PI * 4);
+  const natural = base.kind === 'vegetation' || base.variant === 'debris' || base.variant === 'rock';
+  const copy = (x: number, z: number, rotationY: number, scaleJitter = 1) => ({
+    ...base,
+    position: { ...position, x, z },
+    rotationY,
+    ...(scaleJitter !== 1 ? {
+      scale: {
+        x: (isRecord(base.scale) ? numberOr(base.scale.x, 1, 0.5, 3) : 1) * scaleJitter,
+        y: (isRecord(base.scale) ? numberOr(base.scale.y, 1, 0.5, 3) : 1) * scaleJitter,
+        z: (isRecord(base.scale) ? numberOr(base.scale.z, 1, 0.5, 3) : 1) * scaleJitter,
+      },
+    } : {}),
+  });
+
+  if (isRecord(rawArea)) {
+    const centerX = numberOr(rawArea.x, startX, -WORLD_LIMIT, WORLD_LIMIT);
+    const centerZ = numberOr(rawArea.z, startZ, -WORLD_LIMIT, WORLD_LIMIT);
+    const width = numberOr(rawArea.width, 10, 1, WORLD_LIMIT * 2);
+    const depth = numberOr(rawArea.depth, 10, 1, WORLD_LIMIT * 2);
+    const spacing = Math.max(0.9, Math.min(4, Math.sqrt((width * depth) / count) * 0.7));
+    const placed: Array<[number, number]> = [];
+    for (let attempt = 0; attempt < count * 25 && placed.length < count; attempt += 1) {
+      const x = clamp(centerX + (random() - 0.5) * width, -WORLD_LIMIT, WORLD_LIMIT);
+      const z = clamp(centerZ + (random() - 0.5) * depth, -WORLD_LIMIT, WORLD_LIMIT);
+      if (placed.every(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 >= spacing * spacing)) placed.push([x, z]);
+    }
+    return placed.map(([x, z]) => copy(
+      x, z,
+      natural || base.randomRotation === true ? random() * Math.PI * 2 : baseRotation,
+      natural ? 0.8 + random() * 0.45 : 1,
+    ));
+  }
+
+  if (isRecord(rawStep)) {
+    const stepX = numberOr(rawStep.x, 0, -12, 12);
+    const stepZ = numberOr(rawStep.z, 0, -12, 12);
+    return Array.from({ length: count }, (_, index) => copy(
+      clamp(startX + stepX * index, -WORLD_LIMIT, WORLD_LIMIT),
+      clamp(startZ + stepZ * index, -WORLD_LIMIT, WORLD_LIMIT),
+      baseRotation,
+    ));
+  }
+
+  const radius = numberOr(rawRadius, 2, 0.5, WORLD_LIMIT);
+  return Array.from({ length: count }, (_, index) => {
+    const angle = (index / count) * Math.PI * 2;
+    // Cada peça olha para o centro do círculo.
+    return copy(
+      clamp(startX + Math.sin(angle) * radius, -WORLD_LIMIT, WORLD_LIMIT),
+      clamp(startZ + Math.cos(angle) * radius, -WORLD_LIMIT, WORLD_LIMIT),
+      angle + Math.PI,
+    );
+  });
 }
 
 type FallbackOptions = {
