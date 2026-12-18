@@ -2,7 +2,7 @@ import { getSupabase } from '@/lib/supabase';
 import { createSoloCampaign } from '@/lib/solo-engine';
 import type { SoloCampaign, SoloChapter, SoloMemory, SoloMessage, SoloRollRecord } from '@/lib/solo-engine';
 
-type SyncState = { messages: Set<string>; rolls: Set<string>; chapters: Set<string> };
+type SyncState = { messages: Set<string>; rolls: Set<string>; chapters: Set<string>; maxSequence: number };
 const syncStates = new Map<string, SyncState>();
 
 export interface SoloCampaignListItem {
@@ -49,7 +49,7 @@ function rollFromRow(row: any): SoloRollRecord {
 }
 
 function stateFor(campaignId: string): SyncState {
-  return syncStates.get(campaignId) || { messages: new Set(), rolls: new Set(), chapters: new Set() };
+  return syncStates.get(campaignId) || { messages: new Set(), rolls: new Set(), chapters: new Set(), maxSequence: -1 };
 }
 
 export const supabaseSoloCampaignStore = {
@@ -91,10 +91,15 @@ export const supabaseSoloCampaignStore = {
     const messages = (messagesResult.data || []).map(messageFromRow);
     const rolls = (rollsResult.data || []).map(rollFromRow);
     const chapters = (chaptersResult.data || []).map(chapterFromRow);
+    const maxSequence = (messagesResult.data || []).reduce(
+      (max: number, row: any) => Math.max(max, Number(row.sequence_number ?? -1)),
+      -1,
+    );
     syncStates.set(campaign.id, {
       messages: new Set(messages.map((item) => item.id)),
       rolls: new Set(rolls.map((item) => item.id)),
       chapters: new Set(chapters.map((item) => item.id)),
+      maxSequence,
     });
 
     const fallback = createSoloCampaign(campaign.title);
@@ -141,19 +146,25 @@ export const supabaseSoloCampaignStore = {
     if (campaignError) return { ok: false, error: campaignError.message };
 
     const previous = stateFor(campaign.id);
-    const newMessages = campaign.messages.flatMap((message, index) => previous.messages.has(message.id) ? [] : [{
+    let nextSeq = Math.max(previous.maxSequence + 1, campaign.messages.length - 1);
+    const unseenMessages = campaign.messages.filter((message) => !previous.messages.has(message.id));
+    nextSeq = Math.max(previous.maxSequence + 1, campaign.messages.length - unseenMessages.length);
+    const newMessages = unseenMessages.map((message, offset) => ({
       id: message.id,
       campaign_id: campaign.id,
       owner_id: ownerId,
       role: message.role,
       content: message.content,
-      sequence_number: index,
+      sequence_number: nextSeq + offset,
       created_at: message.createdAt,
-    }]);
+    }));
     if (newMessages.length) {
-      const { error } = await supabase.from('solo_messages').upsert(newMessages);
+      const { error } = await supabase.from('solo_messages').upsert(newMessages, { onConflict: 'id' });
       if (error) return { ok: false, error: error.message };
-      newMessages.forEach((message) => previous.messages.add(message.id));
+      newMessages.forEach((message) => {
+        previous.messages.add(message.id);
+        previous.maxSequence = Math.max(previous.maxSequence, message.sequence_number);
+      });
     }
 
     const newRolls = campaign.rolls.flatMap((roll) => previous.rolls.has(roll.id) ? [] : [{
@@ -173,9 +184,12 @@ export const supabaseSoloCampaignStore = {
     }
 
     if (campaign.memories.length) {
+      const dedupedMemories = new Map<string, typeof campaign.memories[number]>();
+      for (const memory of campaign.memories) {
+        dedupedMemories.set(`${memory.kind}|${memory.key}`, memory);
+      }
       const { error: memoriesError } = await supabase.from('solo_memories').upsert(
-        campaign.memories.map((memory) => ({
-          id: memory.id,
+        [...dedupedMemories.values()].map((memory) => ({
           campaign_id: campaign.id,
           owner_id: ownerId,
           kind: memory.kind,
@@ -183,7 +197,8 @@ export const supabaseSoloCampaignStore = {
           value: memory.value,
           pinned: memory.pinned === true,
           updated_at: memory.updatedAt,
-        }))
+        })),
+        { onConflict: 'campaign_id,kind,memory_key' },
       );
       if (memoriesError) return { ok: false, error: memoriesError.message };
     }
