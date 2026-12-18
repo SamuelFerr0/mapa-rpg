@@ -33,16 +33,6 @@ export function classifySceneArchetype(description: string): BlueprintArchetype 
     if (/delegacia|\brpd\b|r\.p\.d|policia|escritorio|agencia|detetive|interrogatorio|departamento/.test(segment)) {
       return 'police_station';
     }
-    if (
-      /resident evil|raccoon|meio da cidade|centro da cidade|rua\b|avenida|asfalto|urbano|cidade moderna|predio|carro|viatura|apocalips|zumbi|quarentena/.test(
-        segment,
-      )
-    ) {
-      return 'modern_city';
-    }
-    if (/vila\b|vilarejo|aldeia|irlanda|folclore|vigilia|campones|praca medieval|mercado medieval/.test(segment) && !/mansao|biblioteca/.test(segment)) {
-      return 'medieval_village';
-    }
     if (/mansao|biblioteca|ordem paranormal|casarao|solar\b|estudo oculto/.test(segment)) {
       return 'investigation_mansion';
     }
@@ -58,7 +48,14 @@ export function classifySceneArchetype(description: string): BlueprintArchetype 
     if (/floresta|bosque|mata\b|acampamento|selva/.test(segment)) {
       return 'forest_camp';
     }
-    if (/vila\b|vilarejo|aldeia|praca medieval|mercado medieval/.test(segment)) {
+    if (
+      /resident evil|raccoon|meio da cidade|centro da cidade|rua\b|avenida|asfalto|urbano|cidade moderna|predio|carro|viatura|apocalips|zumbi|quarentena/.test(
+        segment,
+      )
+    ) {
+      return 'modern_city';
+    }
+    if (/vila\b|vilarejo|aldeia|irlanda|folclore|vigilia|campones|praca medieval|mercado medieval/.test(segment)) {
       return 'medieval_village';
     }
     return null;
