@@ -47,6 +47,17 @@ const DEFAULT_DIMENSIONS: Record<string, { x: number; y: number; z: number }> = 
   bush: { x: 1.1, y: 0.85, z: 1.1 },
   fern_02: { x: 0.8, y: 0.65, z: 0.8 },
   npc: { x: 0.75, y: 1.75, z: 0.75 },
+  house: { x: 6.0, y: 4.5, z: 6.0 },
+  building_modern: { x: 7.0, y: 8.0, z: 7.0 },
+  market_stall: { x: 3.2, y: 2.6, z: 2.2 },
+  well: { x: 1.8, y: 1.6, z: 1.8 },
+  car: { x: 4.2, y: 1.5, z: 1.9 },
+  police_car: { x: 4.4, y: 1.6, z: 2.0 },
+  sofa: { x: 2.1, y: 0.9, z: 0.95 },
+  fireplace: { x: 1.8, y: 1.6, z: 0.8 },
+  workbench: { x: 1.8, y: 0.95, z: 0.85 },
+  lab_tank: { x: 1.1, y: 2.2, z: 1.1 },
+  anvil: { x: 0.9, y: 0.85, z: 0.6 },
 };
 
 const MAX_PROP_EXTENT_METERS = 6.5;
