@@ -38,6 +38,7 @@ import {
   createSurvivalHorrorRules,
   getDynamicSheetFields,
 } from '@/lib/campaign-rules';
+import { aabbIntersects2D, computeObjectAABB } from '@/lib/spatial-validator';
 import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
 import { rollExpression, type RollResult } from '@/lib/dice';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
@@ -1098,9 +1099,31 @@ export default function SoloPage() {
       return;
     }
 
+    const isBlockedAt = (px: number, pz: number) => {
+      const objects = campaignRef.current.map?.objects || [];
+      const playerBox = { minX: px - 0.35, maxX: px + 0.35, minY: 0, maxY: 1.8, minZ: pz - 0.35, maxZ: pz + 0.35 };
+      return objects.some((obj) => {
+        if (obj.kind === 'floor' || obj.kind === 'ceiling' || obj.kind === 'light' || obj.variant === 'rug') return false;
+        if (obj.kind === 'door' && obj.open === true) return false;
+        return aabbIntersects2D(playerBox, computeObjectAABB(obj), 0.02);
+      });
+    };
+
     const currentPos = campaignRef.current.playerPosition;
-    const dx = clampedX - currentPos.x;
-    const dz = clampedZ - currentPos.z;
+    let nextX = clampedX;
+    let nextZ = clampedZ;
+    if (isBlockedAt(nextX, nextZ)) {
+      if (!isBlockedAt(nextX, currentPos.z)) {
+        nextZ = currentPos.z;
+      } else if (!isBlockedAt(currentPos.x, nextZ)) {
+        nextX = currentPos.x;
+      } else {
+        return;
+      }
+    }
+
+    const dx = nextX - currentPos.x;
+    const dz = nextZ - currentPos.z;
     if (Math.abs(dx) > 0.05 || Math.abs(dz) > 0.05) {
       setPlayerRotation(Math.atan2(dx, dz));
     }
@@ -2232,7 +2255,7 @@ export default function SoloPage() {
                           ? 'border border-amber-900/45 bg-amber-950/20 text-center text-xs leading-5 text-amber-200/90'
                           : 'border-l-2 border-[#7a4425] bg-[#140907]/85 text-[#eadbc7]'
                   }`}>
-                    {message.content.split('\n').map((line, index) => {
+                    {message.content.replace(/\\n/g, '\n').split('\n').map((line, index) => {
                       const trimmed = line.trim();
                       if (!trimmed) return <div key={index} className="h-2" />;
                       const isHeading = /^#{1,3}\s+/.test(trimmed);

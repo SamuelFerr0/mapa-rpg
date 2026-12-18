@@ -146,14 +146,16 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
   const allProps: Array<Record<string, unknown>> = [];
 
   const coords = [
-    { x: -6, z: -5 },
+    { x: -5, z: -5 },
     { x: 5, z: -5 },
-    { x: -6, z: 4 },
-    { x: 5, z: 4 },
+    { x: -5, z: 5 },
+    { x: 5, z: 5 },
   ];
 
   rooms.slice(0, 4).forEach((room, i) => {
     const pos = coords[i];
+    const w = 10;
+    const d = 10;
     const openings: Array<{ side: string; offset: number; width: number; type: string }> = [];
     if (i === 0) openings.push({ side: 'east', offset: 0, width: 1.6, type: 'door' }, { side: 'south', offset: 0, width: 1.6, type: 'door' });
     if (i === 1) openings.push({ side: 'west', offset: 0, width: 1.6, type: 'door' }, { side: 'south', offset: 0, width: 1.6, type: 'door' });
@@ -163,14 +165,14 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
     placedRooms.push({
       x: pos.x,
       z: pos.z,
-      width: room.width,
-      depth: room.depth,
+      width: w,
+      depth: d,
       height: 3.4,
       floorMaterial: floorMat,
       wallMaterial: wallMat,
       openings,
     });
-    allProps.push(...propsForRoom(room.role, pos.x, pos.z, room.width, room.depth));
+    allProps.push(...propsForRoom(room.role, pos.x, pos.z, w, d));
   });
 
   const built = buildGeneratedScene(
