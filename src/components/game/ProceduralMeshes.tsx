@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBox } from '@react-three/drei';
 import { useMemo } from 'react';
 import type { SceneObject } from '@/types';
 
@@ -238,12 +239,21 @@ function ObjectMaterial({
   return <primitive attach="material" object={material} />;
 }
 
-function Box({ args, position = [0, 0, 0], object }: {
+function Box({ args, position = [0, 0, 0], object, radius }: {
   args: [number, number, number];
   position?: [number, number, number];
   object: SceneObject;
   radius?: number;
 }) {
+  const minDim = Math.min(args[0], args[1], args[2]);
+  const bevel = radius ?? (minDim >= 0.12 ? Math.min(0.032, minDim * 0.15) : 0);
+  if (bevel >= 0.008) {
+    return (
+      <RoundedBox args={args} radius={bevel} smoothness={2} position={position} castShadow receiveShadow>
+        <ObjectMaterial object={object} />
+      </RoundedBox>
+    );
+  }
   return (
     <mesh position={position} castShadow receiveShadow>
       <boxGeometry args={args} />
@@ -707,27 +717,41 @@ function Cart({ object }: { object: SceneObject }) {
 }
 
 function House({ object }: { object: SceneObject }) {
-  const wall = { ...object, material: object.material || 'plaster', color: object.color || '#8c7e6a' };
-  const stone = { ...object, material: 'stone', color: '#54524d' };
-  const wood = { ...object, material: 'wood', color: '#38291e' };
-  const roof = { ...object, material: 'wood', color: '#2b2320' };
+  const wall = { ...object, material: object.material || 'stone', color: object.color || '#6e6559' };
+  const stone = { ...object, material: 'stone', color: '#474540' };
+  const wood = { ...object, material: 'wood', color: '#2e2017' };
+  const roof = { ...object, material: 'wood', color: '#211a17' };
   return (
     <group>
-      <Box object={stone} args={[5.2, 0.75, 4.4]} position={[0, 0.375, 0]} />
-      <Box object={wall} args={[5.05, 2.4, 4.25]} position={[0, 1.95, 0]} />
-      {[-2.52, 0, 2.52].map((x) => (
-        <Box key={x} object={wood} args={[0.16, 2.45, 4.35]} position={[x, 1.95, 0]} />
+      {/* Fundação irregular de pedra e degrau de entrada */}
+      <Box object={stone} args={[5.35, 0.72, 4.55]} position={[0, 0.36, 0]} radius={0.06} />
+      <Box object={stone} args={[1.65, 0.22, 0.65]} position={[0, 0.11, 2.45]} radius={0.04} />
+      {/* Corpo de pedra/reboco rústico com vigas de madeira aparentes */}
+      <Box object={wall} args={[5.05, 2.45, 4.25]} position={[0, 1.92, 0]} radius={0.04} />
+      {[-2.5, -0.85, 0.85, 2.5].map((x) => (
+        <Box key={x} object={wood} args={[0.15, 2.5, 4.34]} position={[x, 1.92, 0]} />
       ))}
-      <mesh position={[0, 3.85, 0]} rotation={[0, Math.PI / 4, 0]} scale={[1.18, 0.75, 1.02]} castShadow receiveShadow>
-        <coneGeometry args={[3.75, 2.3, 4]} />
+      <Box object={wood} args={[5.18, 0.15, 4.36]} position={[0, 3.1, 0]} />
+      {/* Chaminé lateral de pedra */}
+      <Box object={stone} args={[0.82, 4.55, 0.82]} position={[-2.15, 2.28, -0.75]} radius={0.05} />
+      <Box object={stone} args={[0.96, 0.18, 0.96]} position={[-2.15, 4.6, -0.75]} radius={0.03} />
+      {/* Telhado inclinado escuro em duas águas sobrepostas */}
+      <mesh position={[0, 3.9, 0]} rotation={[0, Math.PI / 4, 0]} scale={[1.22, 0.82, 1.05]} castShadow receiveShadow>
+        <coneGeometry args={[3.85, 2.4, 4]} />
         <ObjectMaterial object={roof} />
       </mesh>
-      <Box object={wood} args={[1.05, 2.0, 0.12]} position={[0, 1.0, 2.15]} />
-      {[-1.45, 1.45].map((x) => (
-        <mesh key={x} position={[x, 1.75, 2.16]}>
-          <boxGeometry args={[0.78, 0.78, 0.08]} />
-          <meshStandardMaterial color="#ffd58a" emissive="#ff9f40" emissiveIntensity={1.15} roughness={0.4} />
-        </mesh>
+      {/* Porta rústica em arco/madeira e janelas com luz quente de vela */}
+      <Box object={wood} args={[1.1, 2.05, 0.14]} position={[0, 1.05, 2.16]} />
+      {[-1.5, 1.5].map((x) => (
+        <group key={x} position={[x, 1.78, 2.16]}>
+          <Box object={wood} args={[0.92, 0.92, 0.12]} position={[0, 0, 0]} />
+          <mesh position={[0, 0, 0.03]}>
+            <boxGeometry args={[0.74, 0.74, 0.06]} />
+            <meshStandardMaterial color="#ffd285" emissive="#ff9233" emissiveIntensity={1.35} roughness={0.35} />
+          </mesh>
+          <Box object={wood} args={[0.06, 0.78, 0.14]} position={[0, 0, 0.02]} />
+          <Box object={wood} args={[0.78, 0.06, 0.14]} position={[0, 0, 0.02]} />
+        </group>
       ))}
     </group>
   );
@@ -1200,21 +1224,46 @@ export function ProceduralVegetation({ object }: { object: SceneObject }) {
   }
   if (object.variant === 'flower') return <Flowers object={object} />;
   if (object.variant === 'mushroom') return <Mushrooms object={object} />;
-  const crownColor = object.material === 'leaves' && object.color ? object.color : '#28452e';
+  const bark = { ...object, material: 'wood', color: '#2d2118' };
+  const pineColors = ['#18291c', '#1f3322', '#152418', '#223826', '#192b1d'];
   return (
     <group>
-      <mesh position={[0, 0.95, 0]} castShadow receiveShadow><cylinderGeometry args={[0.12, 0.28, 1.9, 9]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
-      <mesh position={[-0.25, 1.45, 0.1]} rotation={[0.15, 0, 0.6]} castShadow><cylinderGeometry args={[0.04, 0.08, 0.85, 7]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
-      <mesh position={[0.26, 1.6, -0.1]} rotation={[-0.1, 0, -0.55]} castShadow><cylinderGeometry args={[0.04, 0.075, 0.8, 7]} /><ObjectMaterial object={{ ...object, material: 'wood' }} /></mesh>
+      {/* Tronco orgânico cônico com raízes aparentes (pinheiro sombrio estilo A Vigília) */}
+      <mesh position={[0, 1.25, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.11, 0.28, 2.5, 10]} />
+        <ObjectMaterial object={bark} />
+      </mesh>
+      {[0, 1, 2, 3].map((rIdx) => {
+        const ang = (rIdx / 4) * Math.PI * 2 + 0.3;
+        return (
+          <mesh
+            key={`root-${rIdx}`}
+            position={[Math.cos(ang) * 0.22, 0.2, Math.sin(ang) * 0.22]}
+            rotation={[Math.sin(ang) * 0.55, 0, -Math.cos(ang) * 0.55]}
+            castShadow
+          >
+            <cylinderGeometry args={[0.04, 0.1, 0.55, 7]} />
+            <ObjectMaterial object={bark} />
+          </mesh>
+        );
+      })}
+      {/* Camadas irregulares de copa de pinheiro escuro */}
       {[
-        { pos: [0, 2.35, 0], r: 0.95 },
-        { pos: [-0.45, 2.0, 0.22], r: 0.68 },
-        { pos: [0.48, 2.05, -0.18], r: 0.66 },
-        { pos: [0.05, 2.9, 0.05], r: 0.65 },
-      ].map((clump, index) => (
-        <mesh key={index} position={clump.pos as [number, number, number]} scale={[1, 0.85, 1]} castShadow receiveShadow>
-          <dodecahedronGeometry args={[clump.r, 1]} />
-          <meshStandardMaterial color={crownColor} roughness={0.96} />
+        { y: 1.55, r: 1.38, h: 1.25, rot: 0.1, tiltX: 0.04, tiltZ: -0.03 },
+        { y: 2.2, r: 1.16, h: 1.2, rot: 0.8, tiltX: -0.03, tiltZ: 0.04 },
+        { y: 2.82, r: 0.94, h: 1.15, rot: 1.5, tiltX: 0.03, tiltZ: 0.02 },
+        { y: 3.4, r: 0.7, h: 1.05, rot: 2.1, tiltX: -0.02, tiltZ: -0.03 },
+        { y: 3.92, r: 0.44, h: 0.9, rot: 0.5, tiltX: 0.01, tiltZ: 0.01 },
+      ].map((tier, index) => (
+        <mesh
+          key={index}
+          position={[tier.tiltX * 1.5, tier.y, tier.tiltZ * 1.5]}
+          rotation={[tier.tiltX, tier.rot, tier.tiltZ]}
+          castShadow
+          receiveShadow
+        >
+          <coneGeometry args={[tier.r, tier.h, 9]} />
+          <meshStandardMaterial color={pineColors[index % pineColors.length]} roughness={0.95} flatShading />
         </mesh>
       ))}
     </group>

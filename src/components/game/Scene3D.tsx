@@ -95,15 +95,24 @@ function PbrRoom() {
   );
 }
 
-function PolyHavenModel({ asset, url, position, scale = 1, rotationY = 0 }: {
+function PolyHavenModel({
+  asset,
+  url,
+  position,
+  scale = 1,
+  rotationY = 0,
+  fitHeight,
+}: {
   asset: string;
   url?: string;
   position: [number, number, number];
   scale?: number | [number, number, number];
   rotationY?: number;
+  fitHeight?: number;
 }) {
   const { scene } = useGLTF(url || `${ASSETS}/models/${asset}/${asset}_1k.gltf`);
-  const clone = useMemo(() => {
+  const normalized = useMemo(() => {
+    const wrapper = new THREE.Group();
     const model = scene.clone(true);
     model.traverse((object) => {
       if (object instanceof THREE.Mesh) {
@@ -111,10 +120,133 @@ function PolyHavenModel({ asset, url, position, scale = 1, rotationY = 0 }: {
         object.receiveShadow = true;
       }
     });
-    return model;
-  }, [scene]);
+    if (fitHeight) {
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      if (size.y > 0.001) {
+        model.scale.multiplyScalar(fitHeight / size.y);
+      }
+      const fittedBox = new THREE.Box3().setFromObject(model);
+      const center = new THREE.Vector3();
+      fittedBox.getCenter(center);
+      model.position.set(-center.x, -fittedBox.min.y, -center.z);
+    }
+    wrapper.add(model);
+    return wrapper;
+  }, [scene, fitHeight]);
 
-  return <primitive object={clone} position={position} rotation={[0, rotationY, 0]} scale={scale} />;
+  return <primitive object={normalized} position={position} rotation={[0, rotationY, 0]} scale={scale} />;
+}
+
+let cachedAoTexture: THREE.CanvasTexture | null = null;
+function getContactAoTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedAoTexture) return cachedAoTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.62)');
+  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  cachedAoTexture = tex;
+  return tex;
+}
+
+let cachedRadialAlpha: THREE.CanvasTexture | null = null;
+function getRadialGroundAlpha(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedRadialAlpha) return cachedRadialAlpha;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, 256, 256);
+  const grad = ctx.createRadialGradient(128, 128, 62, 128, 128, 126);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.68, '#f2f2f2');
+  grad.addColorStop(0.88, '#7a7a7a');
+  grad.addColorStop(1, '#000000');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  cachedRadialAlpha = tex;
+  return tex;
+}
+
+let cachedMistTexture: THREE.CanvasTexture | null = null;
+function getSoftMistTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedMistTexture) return cachedMistTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 124);
+  grad.addColorStop(0, 'rgba(168, 188, 210, 0.22)');
+  grad.addColorStop(0.5, 'rgba(130, 152, 178, 0.09)');
+  grad.addColorStop(1, 'rgba(90, 110, 135, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  cachedMistTexture = tex;
+  return tex;
+}
+
+function ContactShadow({ rx = 1.4, rz = 1.4, opacity = 0.65 }: { rx?: number; rz?: number; opacity?: number }) {
+  const aoMap = useMemo(() => getContactAoTexture(), []);
+  if (!aoMap) return null;
+  return (
+    <mesh position={[0, 0.036, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+      <planeGeometry args={[rx, rz]} />
+      <meshBasicMaterial map={aoMap} transparent opacity={opacity} depthWrite={false} />
+    </mesh>
+  );
+}
+
+function GroundMist({ active }: { active: boolean }) {
+  const groupRef = useRef<THREE.Group>(null);
+  const mistMap = useMemo(() => getSoftMistTexture(), []);
+  const wisps = useMemo(
+    () => [
+      { x: -7, z: -6, s: 18, y: 0.28, speed: 0.12 },
+      { x: 8, z: -4, s: 16, y: 0.36, speed: -0.09 },
+      { x: -5, z: 7, s: 19, y: 0.32, speed: 0.08 },
+      { x: 7, z: 6, s: 17, y: 0.4, speed: -0.11 },
+      { x: 0, z: 0, s: 22, y: 0.24, speed: 0.06 },
+    ],
+    [],
+  );
+
+  useFrame(({ clock }) => {
+    const g = groupRef.current;
+    if (!g || !active) return;
+    const t = clock.elapsedTime;
+    g.children.forEach((child, i) => {
+      const w = wisps[i];
+      if (!w) return;
+      child.position.x = w.x + Math.sin(t * w.speed + i) * 2.2;
+      child.position.z = w.z + Math.cos(t * w.speed * 0.8 + i) * 1.8;
+    });
+  });
+
+  if (!active || !mistMap) return null;
+  return (
+    <group ref={groupRef}>
+      {wisps.map((w, idx) => (
+        <mesh key={idx} position={[w.x, w.y, w.z]} rotation={[-Math.PI / 2, 0, idx * 0.7]}>
+          <planeGeometry args={[w.s, w.s]} />
+          <meshBasicMaterial map={mistMap} transparent opacity={0.55} depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
+  );
 }
 
 function WallSconce({ x }: { x: number }) {
@@ -272,6 +404,132 @@ function PbrFloor({ object }: { object: SceneObject }) {
   );
 }
 
+function PhotorealGroundFloor({ object }: { object: SceneObject }) {
+  const mat = object.material || 'stone';
+  const width = Math.max(0.1, object.dimensions?.x ?? 4);
+  const depth = Math.max(0.1, object.dimensions?.z ?? 4);
+  const isOutdoorSheet = width >= 24 && depth >= 24;
+  const isUrbanAsphalt = (mat === 'tile' || mat === 'stone') && (isOutdoorSheet || object.color === '#2b3038' || object.color === '#383f49');
+
+  const texUrl = isUrbanAsphalt
+    ? '/assets/grounds/modern_asphalt.jpg'
+    : mat === 'tile' || mat === 'metal'
+      ? '/assets/grounds/modern_lab_floor.jpg'
+      : mat === 'grass' || mat === 'dirt' || mat === 'leaves' || mat === 'sand'
+        ? '/assets/grounds/vigilia_earth.jpg'
+        : '/assets/grounds/vigilia_stone.jpg';
+
+  const rawTex = useLoader(THREE.TextureLoader, texUrl);
+  const alphaMask = useMemo(() => (isOutdoorSheet ? getRadialGroundAlpha() : null), [isOutdoorSheet]);
+
+  const mapped = useMemo(() => {
+    const clone = rawTex.clone();
+    clone.colorSpace = THREE.SRGBColorSpace;
+    clone.wrapS = THREE.RepeatWrapping;
+    clone.wrapT = THREE.RepeatWrapping;
+    if (isUrbanAsphalt && isOutdoorSheet) {
+      clone.repeat.set(1, 1);
+    } else if (mat === 'grass' || mat === 'dirt') {
+      clone.repeat.set(Math.max(1, Math.round(width / 13)), Math.max(1, Math.round(depth / 13)));
+    } else {
+      clone.repeat.set(Math.max(1, Math.round(width / 6.5)), Math.max(1, Math.round(depth / 6.5)));
+    }
+    clone.anisotropy = 8;
+    clone.needsUpdate = true;
+    return clone;
+  }, [rawTex, width, depth, mat, isUrbanAsphalt, isOutdoorSheet]);
+
+  return (
+    <group>
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[width, depth]} />
+        <meshStandardMaterial
+          color="#d8d4ce"
+          map={mapped}
+          bumpMap={mapped}
+          bumpScale={0.035}
+          roughness={mat === 'tile' || mat === 'metal' ? 0.62 : 0.9}
+          metalness={mat === 'metal' ? 0.28 : 0.04}
+          {...(alphaMask ? { alphaMap: alphaMask, transparent: true } : {})}
+        />
+      </mesh>
+      {!isOutdoorSheet && (
+        <mesh position={[0, -0.19, 0]} receiveShadow>
+          <boxGeometry args={[width + 0.24, 0.4, depth + 0.24]} />
+          <meshStandardMaterial color="#131015" roughness={0.95} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+function PbrStoneWall({ object }: { object: SceneObject }) {
+  const [diff, normal, rough] = useLoader(THREE.TextureLoader, [
+    `${MATERIALS}/stone_wall_1k/stone_wall_diff_1k.jpg`,
+    `${MATERIALS}/stone_wall_1k/stone_wall_nor_gl_1k.jpg`,
+    `${MATERIALS}/stone_wall_1k/stone_wall_rough_1k.jpg`,
+  ]);
+  const width = Math.max(0.1, object.dimensions?.x ?? 3);
+  const height = Math.max(0.1, object.dimensions?.y ?? 3);
+  const depth = Math.max(0.05, object.dimensions?.z ?? 0.28);
+  const isCutaway = height < 1.8;
+  const maps = useMemo(() => {
+    const rx = Math.max(1, Math.round(width / 2.4));
+    const ry = Math.max(0.35, height / 2.4);
+    const d = diff.clone();
+    const n = normal.clone();
+    const r = rough.clone();
+    [d, n, r].forEach((tex) => {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(rx, ry);
+      tex.needsUpdate = true;
+    });
+    d.colorSpace = THREE.SRGBColorSpace;
+    return { d, n, r };
+  }, [diff, normal, rough, width, height]);
+
+  const stoneBlocks = useMemo(() => {
+    if (!isCutaway || width < 0.8) return [];
+    const count = Math.min(18, Math.max(2, Math.floor(width / 0.55)));
+    return Array.from({ length: count }, (_, i) => ({
+      x: -width / 2 + ((i + 0.5) * width) / count,
+      w: (width / count) * 0.88,
+      h: 0.045 + ((i * 7) % 3) * 0.015,
+    }));
+  }, [isCutaway, width]);
+
+  return (
+    <group>
+      <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width, height, depth + 0.04]} />
+        <meshStandardMaterial
+          color={object.color || '#8c8882'}
+          map={maps.d}
+          normalMap={maps.n}
+          roughnessMap={maps.r}
+          roughness={0.93}
+        />
+      </mesh>
+      {/* Contrafortes / pilares de pedra nas extremidades para quebrar quinas retas */}
+      {width >= 1.8 && [-width / 2 + 0.14, width / 2 - 0.14].map((px) => (
+        <mesh key={px} position={[px, height / 2 + 0.02, 0]} castShadow receiveShadow>
+          <boxGeometry args={[0.3, height + 0.04, depth + 0.12]} />
+          <meshStandardMaterial color="#4a4744" map={maps.d} normalMap={maps.n} roughness={0.95} />
+        </mesh>
+      ))}
+      {/* Sombra de oclusão na base da parede */}
+      <ContactShadow rx={width + 0.35} rz={depth + 0.75} opacity={0.55} />
+      {isCutaway &&
+        stoneBlocks.map((b, idx) => (
+          <mesh key={idx} position={[b.x, height + b.h / 2, 0]} castShadow>
+            <boxGeometry args={[b.w, b.h, depth + 0.06]} />
+            <meshStandardMaterial color="#2a2729" roughness={0.94} />
+          </mesh>
+        ))}
+    </group>
+  );
+}
 function PbrWall({ object }: { object: SceneObject }) {
   const [diff, normal, rough] = useLoader(THREE.TextureLoader, [
     `${MATERIALS}/beige_wall_001/beige_wall_001_diff_1k.jpg`,
@@ -477,9 +735,18 @@ function SceneObjectMesh({
   let piece: React.ReactNode = null;
   switch (object.kind) {
     case 'wall':
-      piece = (object.material === 'plaster' || object.material === 'stone' || !object.material)
-        ? <Suspense fallback={<ProceduralWall object={object} />}><PbrWall object={object} /></Suspense>
-        : <ProceduralWall object={object} />;
+      piece = (object.material === 'stone' || object.material === 'brick')
+        ? <Suspense fallback={<ProceduralWall object={object} />}><PbrStoneWall object={object} /></Suspense>
+        : (object.material === 'plaster' || !object.material)
+          ? (
+            <Suspense fallback={<ProceduralWall object={object} />}>
+              <group>
+                <PbrWall object={object} />
+                <ContactShadow rx={(object.dimensions?.x ?? 3) + 0.3} rz={0.85} opacity={0.48} />
+              </group>
+            </Suspense>
+          )
+          : <ProceduralWall object={object} />;
       break;
     case 'door': {
       const doorH = Math.max(0.95, object.dimensions?.y ?? 2.2);
@@ -518,7 +785,9 @@ function SceneObjectMesh({
     case 'floor':
       piece = (object.material === 'wood' || !object.material)
         ? <Suspense fallback={<ProceduralFloor object={object} />}><PbrFloor object={object} /></Suspense>
-        : <ProceduralFloor object={object} />;
+        : object.material === 'water'
+          ? <ProceduralFloor object={object} />
+          : <Suspense fallback={<ProceduralFloor object={object} />}><PhotorealGroundFloor object={object} /></Suspense>;
       break;
     case 'ceiling':
       piece = <mesh position={[0, 3.97, 0]} rotation={[Math.PI / 2, 0, 0]} receiveShadow><planeGeometry args={[4, 4]} /><meshStandardMaterial color="#dcd7ca" roughness={0.9} /></mesh>;
@@ -557,15 +826,46 @@ function SceneObjectMesh({
       break;
     case 'furniture': {
       const classicWoodOrFabric = object.material !== 'metal' && object.material !== 'tile' && object.material !== 'glass';
+      const noShadow = object.variant === 'rug' || object.variant === 'road_marking';
+      let inner: React.ReactNode;
+
       if (object.variant === 'table' && classicWoodOrFabric) {
-        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="WoodenTable_01" position={[0, 0, 0]} scale={1.25} /></Suspense>;
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="WoodenTable_01" position={[0, 0, 0]} fitHeight={0.82} /></Suspense>;
+      } else if (object.variant === 'chair' && object.material === 'fabric') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="ArmChair_01" position={[0, 0, 0]} fitHeight={0.98} /></Suspense>;
       } else if (object.variant === 'chair' && classicWoodOrFabric) {
-        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="ArmChair_01" position={[0, 0, 0]} scale={1.15} /></Suspense>;
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="WoodenChair_01" position={[0, 0, 0]} fitHeight={0.95} /></Suspense>;
+      } else if (object.variant === 'sofa') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="Sofa_01" position={[0, 0, 0]} fitHeight={0.88} /></Suspense>;
+      } else if (object.variant === 'bed') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="GothicBed_01" position={[0, 0, 0]} fitHeight={1.25} /></Suspense>;
       } else if (object.variant === 'cabinet' && classicWoodOrFabric) {
-        piece = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="GothicCabinet_01" position={[0, 0, 0]} scale={1.12} /></Suspense>;
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="GothicCabinet_01" position={[0, 0, 0]} fitHeight={2.05} /></Suspense>;
+      } else if (object.variant === 'bookshelf') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="wooden_bookshelf_worn" position={[0, 0, 0]} fitHeight={2.12} /></Suspense>;
+      } else if (object.variant === 'shelf') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="Shelf_01" position={[0, 0, 0]} fitHeight={1.76} /></Suspense>;
+      } else if (object.variant === 'desk') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="metal_office_desk" position={[0, 0, 0]} fitHeight={0.8} /></Suspense>;
+      } else if (object.variant === 'stool') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="bar_chair_round_01" position={[0, 0, 0]} fitHeight={0.66} /></Suspense>;
+      } else if (object.variant === 'barrel') {
+        const barrelAsset = object.material === 'metal' ? 'Barrel_01' : 'wine_barrel_01';
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset={barrelAsset} position={[0, 0, 0]} fitHeight={0.94} /></Suspense>;
+      } else if (object.variant === 'crate') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="wooden_crate_01" position={[0, 0, 0]} fitHeight={0.72} /></Suspense>;
+      } else if (object.variant === 'dumpster') {
+        inner = <Suspense fallback={<ProceduralFurniture object={object} />}><PolyHavenModel asset="metal_trash_can" position={[0, 0, 0]} fitHeight={0.98} /></Suspense>;
       } else {
-        piece = <ProceduralFurniture object={object} />;
+        inner = <ProceduralFurniture object={object} />;
       }
+
+      piece = (
+        <group>
+          {inner}
+          {!noShadow && <ContactShadow rx={1.65} rz={1.45} opacity={0.6} />}
+        </group>
+      );
       break;
     }
     case 'light':
@@ -573,8 +873,19 @@ function SceneObjectMesh({
         piece = (
           <Suspense fallback={<ProceduralLight object={object} enabled={lightEnabled} />}>
             <group>
-              <PolyHavenModel asset="Lantern_01" position={[0, 0.02, 0]} scale={2.1} />
-              {lightEnabled && <pointLight position={[0, 0.6, 0]} color={object.color || '#ffbd72'} intensity={20} distance={11} decay={2} />}
+              <PolyHavenModel asset="Lantern_01" position={[0, 0, 0]} fitHeight={0.55} />
+              <ContactShadow rx={0.85} rz={0.85} opacity={0.5} />
+              {lightEnabled && <pointLight position={[0, 0.72, 0]} color={object.color || '#ffad58'} intensity={24} distance={12} decay={2} />}
+            </group>
+          </Suspense>
+        );
+      } else if (object.variant === 'streetlight') {
+        piece = (
+          <Suspense fallback={<ProceduralLight object={object} enabled={lightEnabled} />}>
+            <group>
+              <PolyHavenModel asset="street_lamp_01" position={[0, 0, 0]} fitHeight={3.85} />
+              <ContactShadow rx={1.1} rz={1.1} opacity={0.55} />
+              {lightEnabled && <pointLight position={[0, 3.45, 0.45]} color={object.color || '#ffd18e'} intensity={32} distance={16} decay={2} />}
             </group>
           </Suspense>
         );
@@ -583,7 +894,41 @@ function SceneObjectMesh({
       }
       break;
     case 'vegetation':
-      piece = <ProceduralVegetation object={object} />;
+      if (object.variant === 'rock') {
+        piece = (
+          <Suspense fallback={<ProceduralVegetation object={object} />}>
+            <group>
+              <PolyHavenModel asset="rock_moss_set_01" position={[0, 0, 0]} fitHeight={0.78} />
+              <ContactShadow rx={1.9} rz={1.9} opacity={0.65} />
+            </group>
+          </Suspense>
+        );
+      } else if (object.variant === 'dead_tree') {
+        piece = (
+          <Suspense fallback={<ProceduralVegetation object={object} />}>
+            <group>
+              <PolyHavenModel asset="dead_tree_trunk" position={[0, 0, 0]} fitHeight={3.7} />
+              <ContactShadow rx={2.2} rz={2.2} opacity={0.68} />
+            </group>
+          </Suspense>
+        );
+      } else if (object.variant === 'bush') {
+        piece = (
+          <Suspense fallback={<ProceduralVegetation object={object} />}>
+            <group>
+              <PolyHavenModel asset="fern_02" position={[0, 0, 0]} fitHeight={0.82} />
+              <ContactShadow rx={1.3} rz={1.3} opacity={0.5} />
+            </group>
+          </Suspense>
+        );
+      } else {
+        piece = (
+          <group>
+            <ProceduralVegetation object={object} />
+            <ContactShadow rx={2.1} rz={2.1} opacity={0.62} />
+          </group>
+        );
+      }
       break;
     case 'npc':
       piece = (
@@ -830,27 +1175,22 @@ export function GameScene({
             <meshBasicMaterial transparent opacity={0} depthWrite={false} />
           </mesh>
         ) : (
-          /* Base de diorama esculpida para cenários externos (sem cones geométricos artificiais) */
-          <group>
-            <mesh
-              position={[0, -0.02, 0]}
-              rotation={[-Math.PI / 2, 0, 0]}
-              receiveShadow
-              onClick={(event) => {
-                if (event.delta > 6 || !onFloorClick) return;
-                event.stopPropagation();
-                onFloorClick({ x: event.point.x, z: event.point.z });
-              }}
-            >
-              <planeGeometry args={[62, 62]} />
-              <meshStandardMaterial color={isDay ? '#2d3a27' : '#171f19'} roughness={0.96} />
-            </mesh>
-            <mesh position={[0, -0.26, 0]}>
-              <boxGeometry args={[62.5, 0.46, 62.5]} />
-              <meshStandardMaterial color="#100e12" roughness={0.96} />
-            </mesh>
-          </group>
+          /* Plano escuro infinito sob terrenos orgânicos com vinheta circular (zero borda quadrada!) */
+          <mesh
+            position={[0, -0.02, 0]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            receiveShadow
+            onClick={(event) => {
+              if (event.delta > 6 || !onFloorClick) return;
+              event.stopPropagation();
+              onFloorClick({ x: event.point.x, z: event.point.z });
+            }}
+          >
+            <planeGeometry args={[120, 120]} />
+            <meshStandardMaterial color="#07090d" roughness={0.98} />
+          </mesh>
         )}
+        <GroundMist active={embedded && !hasBattlemap && objects.length > 0} />
         {visibleObjects.map((object) => (
           <SceneObjectMesh
             key={object.id}
