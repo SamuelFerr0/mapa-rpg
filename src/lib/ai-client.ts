@@ -48,19 +48,28 @@ async function errorMessage(error: unknown): Promise<string> {
     const context = (error as { context?: unknown }).context;
     if (context instanceof Response) {
       try {
-        const payload = await context.clone().json() as {
-          error?: string;
-          message?: string;
-          attempts?: Array<{ provider?: string; status?: number; error?: string }>;
-        };
-        const details = [
-          typeof payload.error === 'string' ? payload.error : payload.message,
-          ...(payload.attempts || []).map((attempt) => {
-            const reason = attempt.status ? `HTTP ${attempt.status}` : attempt.error || 'falha';
-            return `${attempt.provider || 'provedor'} (${reason})`;
-          }),
-        ].filter(Boolean);
-        if (details.length) return `HTTP ${context.status}: ${details.join(' · ')}`;
+        const raw = (await context.clone().text()).trim();
+        if (raw) {
+          try {
+            const payload = JSON.parse(raw) as {
+              error?: string;
+              message?: string;
+              attempts?: Array<{ provider?: string; model?: string; status?: number; error?: string }>;
+            };
+            const details = [
+              typeof payload.error === 'string' ? payload.error : payload.message,
+              ...(payload.attempts || []).map((attempt) => {
+                const reason = attempt.status ? `HTTP ${attempt.status}` : attempt.error || 'falha';
+                const model = attempt.model ? ` [${attempt.model}]` : '';
+                return `${attempt.provider || 'provedor'}${model} (${reason})`;
+              }),
+            ].filter(Boolean);
+            if (details.length) return `HTTP ${context.status}: ${details.join(' · ')}`;
+          } catch {
+            return `HTTP ${context.status}: ${raw.slice(0, 220)}`;
+          }
+        }
+        return `HTTP ${context.status}: resposta vazia da função de IA.`;
       } catch {
         return `HTTP ${context.status}: a função de IA não respondeu corretamente.`;
       }
@@ -190,10 +199,10 @@ export class AIClient {
     json = false,
     task: 'master' | 'map' | 'summary' = 'master'
   ): Promise<string> {
+    this.lastCloudError = null;
     if (this.provider === 'auto') {
       try {
         const result = await this.requestCloud(prompt, systemOverride, json, task);
-        this.lastCloudError = null;
         this.lastRoute = {
           connection: result.connection,
           provider: result.provider,
@@ -207,17 +216,26 @@ export class AIClient {
       }
     }
 
-    const engine = await this.getBrowserEngine();
-    const completion = await engine.chat.completions.create({
-      messages: [
-        { role: 'system', content: systemOverride || 'Você é um Mestre de RPG experiente. Responda em português do Brasil.' },
-        { role: 'user', content: prompt },
-      ],
-      temperature: task === 'map' ? 0.35 : 0.65,
-      max_tokens: json ? 4096 : 1500,
-      ...(json ? { response_format: { type: 'json_object' } } : {}),
-    });
-    const content = completion.choices[0]?.message?.content;
+    let content: string | null | undefined;
+    try {
+      const engine = await this.getBrowserEngine();
+      const completion = await engine.chat.completions.create({
+        messages: [
+          { role: 'system', content: systemOverride || 'Você é um Mestre de RPG experiente. Responda em português do Brasil.' },
+          { role: 'user', content: prompt },
+        ],
+        temperature: task === 'map' ? 0.35 : 0.65,
+        max_tokens: json ? 4096 : 1500,
+        ...(json ? { response_format: { type: 'json_object' } } : {}),
+      });
+      content = completion.choices[0]?.message?.content;
+    } catch (browserError) {
+      const browserReason = browserError instanceof Error ? browserError.message : 'Falha desconhecida no WebGPU.';
+      if (this.lastCloudError && !browserReason.includes(this.lastCloudError)) {
+        throw new Error(`Nuvem falhou (${this.lastCloudError}) e contingência no navegador falhou (${browserReason}).`);
+      }
+      throw browserError;
+    }
     if (typeof content !== 'string' || !content.trim()) {
       throw new Error('A IA do navegador retornou uma resposta vazia.');
     }

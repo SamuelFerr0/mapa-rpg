@@ -38,15 +38,12 @@ export async function ensureSupabaseUser(): Promise<string> {
       if (sessionError) throw sessionError;
       if (sessionData.session?.user.id) return sessionData.session.user.id;
       throw new Error('Entre com seu e-mail para salvar e sincronizar seus dados.');
-    })();
+    })().finally(() => {
+      userIdPromise = null;
+    });
   }
 
-  try {
-    return await userIdPromise;
-  } catch (error) {
-    userIdPromise = null;
-    throw error;
-  }
+  return userIdPromise;
 }
 
 export { supabase };

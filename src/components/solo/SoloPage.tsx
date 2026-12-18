@@ -365,8 +365,6 @@ export default function SoloPage() {
           messages: [...current.messages, masterMessage],
         };
       });
-      setLastRoute(aiClient.getLastRoute());
-      setCloudError(aiClient.getLastCloudError());
       if (userId) void indexCampaignMessage(campaignRef.current, masterMessage, userId);
 
       if (turn.map.action === 'create') {
@@ -395,6 +393,8 @@ export default function SoloPage() {
         ],
       }));
     } finally {
+      setLastRoute(aiClient.getLastRoute());
+      setCloudError(aiClient.getLastCloudError());
       setBusy(false);
     }
   }, [commit, generateMap, maybeCreateChapter, userId]);

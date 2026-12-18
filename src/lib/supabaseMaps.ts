@@ -1,4 +1,5 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { ensureUuid } from '@/lib/localWorkspace';
 import { ensureSupabaseUser, getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { SceneObject } from '@/types';
 
@@ -62,7 +63,7 @@ function toSceneObject(obj: SupabaseMapObject): SceneObject {
 
 function toSupabaseObject(mapId: string, obj: SceneObject): Omit<SupabaseMapObject, 'created_at' | 'updated_at'> {
   return {
-    id: obj.id,
+    id: ensureUuid(obj.id),
     map_id: mapId,
     kind: obj.kind,
     asset_id: obj.assetId || null,

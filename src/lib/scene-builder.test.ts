@@ -31,6 +31,11 @@ describe('scene-builder', () => {
     expect(first.environment.weather).toBe('rain');
     expect(first.environment.timeOfDay).toBe('night');
     expect(first.objects.map(({ id: _id, ...object }) => object)).toEqual(second.objects.map(({ id: _id, ...object }) => object));
+
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const allIds = [...first.objects, ...second.objects].map((object) => object.id);
+    expect(allIds.every((objectId) => uuidPattern.test(objectId))).toBe(true);
+    expect(new Set(allIds).size).toBe(allIds.length);
   });
 
   it('respeita o orçamento máximo da cena', () => {

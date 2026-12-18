@@ -8,6 +8,7 @@ import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
 import { getLocalModelUrl, saveLocalModel } from '@/lib/localAssets';
 import { getCampaignModelUrl, uploadCampaignModel } from '@/lib/supabaseAssets';
 import { generateMapObjects, PROCEDURAL_ASSETS, REAL_ASSETS } from '@/lib/map-generation';
+import { aiClient } from '@/lib/ai-client';
 import { supabaseMaps } from '@/lib/supabaseMaps';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SceneObject, SceneObjectKind } from '@/types';
@@ -351,7 +352,9 @@ export default function MapEditor() {
       setToast({ message: `A IA montou um rascunho com ${imported.length} peças. Revise e ajuste antes de salvar.`, type: 'success' });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';
-      setToast({ message: `Não consegui gerar o mapa: ${message}. As nuvens gratuitas e a contingência foram tentadas; revise sua conexão e a configuração da IA.`, type: 'error' });
+      const cloudDetail = aiClient.getLastCloudError();
+      const detail = cloudDetail && !message.includes(cloudDetail) ? `${message} (${cloudDetail})` : message;
+      setToast({ message: `Não consegui gerar o mapa: ${detail}.`, type: 'error' });
     } finally {
       setGenerating(false);
     }
@@ -384,7 +387,7 @@ export default function MapEditor() {
       if (!parsed || !Array.isArray(parsed.objects)) throw new Error('Arquivo não contém uma lista de objetos válida.');
       const next: SceneObject[] = parsed.objects.map((o: any) => ({
         ...o,
-        id: o.id || createLocalId(),
+        id: createLocalId(),
         assetUrl: undefined,
       }));
       setObjects(next);
