@@ -369,7 +369,7 @@ function BattlemapBoard({
   return (
     <group>
       <mesh
-        position={[0, 0.045, 0]}
+        position={[0, 0.05, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
         onClick={(event) => {
@@ -386,21 +386,21 @@ function BattlemapBoard({
             map={texture}
             emissive="#ffffff"
             emissiveMap={texture}
-            emissiveIntensity={0.45}
-            roughness={0.84}
-            metalness={0.02}
+            emissiveIntensity={0.68}
+            roughness={0.88}
+            metalness={0.0}
           />
         ) : (
           <meshStandardMaterial key="loading" color="#26222b" roughness={0.92} />
         )}
       </mesh>
-      {/* Moldura arquitetônica de diorama estilo Ordem Paranormal / A Vigília */}
-      <mesh position={[0, -0.18, 0]} receiveShadow>
-        <boxGeometry args={[boardW + 0.55, 0.42, boardD + 0.55]} />
+      {/* Moldura arquitetônica de diorama estilo Ordem Paranormal / A Vigília (abaixo do plano y=0.05 para zero z-fighting) */}
+      <mesh position={[0, -0.2, 0]} receiveShadow>
+        <boxGeometry args={[boardW + 0.6, 0.42, boardD + 0.6]} />
         <meshStandardMaterial color="#151116" roughness={0.92} />
       </mesh>
-      <mesh position={[0, 0.035, 0]}>
-        <boxGeometry args={[boardW + 0.22, 0.02, boardD + 0.22]} />
+      <mesh position={[0, 0.015, 0]}>
+        <boxGeometry args={[boardW + 0.26, 0.024, boardD + 0.26]} />
         <meshStandardMaterial color="#784b2c" roughness={0.55} metalness={0.4} />
       </mesh>
     </group>
@@ -740,8 +740,8 @@ export function GameScene({
   );
   const visibleObjects = useMemo(() => {
     if (!hasBattlemap) return objects;
-    // Em modo Mapa 2D Ilustrado (estilo Ordem Paranormal / A Vigília), mantemos luzes, portas e NPCs sobre o mapa ilustrado
-    return objects.filter((object) => object.kind === 'light' || object.kind === 'npc' || object.kind === 'door');
+    // Em modo Mapa 2D Ilustrado, exibe apenas NPCs e luzes suaves sobre a arte 2D (sem portas 3D soltas sem parede)
+    return objects.filter((object) => object.kind === 'npc' || (object.kind === 'light' && object.variant === 'ceiling_light'));
   }, [objects, hasBattlemap]);
 
   const isDay = environment?.timeOfDay === 'day';
@@ -776,7 +776,7 @@ export function GameScene({
     >
       <color attach="background" args={[bgColor]} />
       <fog attach="fog" args={[fogColor, fogNear, fogFar]} />
-      <ambientLight intensity={isMoody ? 0.36 : 0.54} color={environment?.ambientColor || '#9ab0c9'} />
+      <ambientLight intensity={hasBattlemap ? 0.85 : isMoody ? 0.36 : 0.54} color={environment?.ambientColor || '#9ab0c9'} />
       <hemisphereLight color={isMoody ? '#8da4bf' : '#d7e1eb'} groundColor="#1c120d" intensity={isMoody ? 0.52 : 0.8} />
       <directionalLight
         intensity={isMoody ? 1.65 : 2.35}
