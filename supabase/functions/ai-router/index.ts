@@ -77,7 +77,7 @@ const TASK_SYSTEM_PROMPTS: Record<Task, string> = {
 const APP_ORIGIN = Deno.env.get("APP_ORIGIN")?.trim() || "*";
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": APP_ORIGIN,
-  "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info",
+  "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info, x-application-name, x-supabase-api-version",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Max-Age": "86400",
   "Vary": "Origin",

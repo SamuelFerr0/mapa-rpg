@@ -22,9 +22,6 @@ export function getSupabase(): SupabaseClient {
         autoRefreshToken: true,
         detectSessionInUrl: true,
       },
-      global: {
-        headers: { 'x-application-name': 'forja-de-mapas-rpg' },
-      },
     });
   }
   return supabase;
