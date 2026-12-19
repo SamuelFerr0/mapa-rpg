@@ -2246,16 +2246,24 @@ export default function SoloPage() {
                       <span>{message.role === 'user' ? campaign.character.name : isOoc ? 'Mestre (OOC)' : 'Narrador'}</span>
                     </p>
                   )}
-                  <div className={`px-3.5 py-2.5 text-sm leading-6 ${
+                  <div className={`space-y-2.5 px-4 py-3 text-sm leading-7 ${
                     isOoc
                       ? 'border border-sky-800/60 bg-sky-950/25 text-sky-100'
                       : message.role === 'user'
                         ? 'border border-accent-400/40 bg-accent-500/15 text-[#f7ebd9]'
                         : message.role === 'system'
-                          ? 'border border-amber-900/45 bg-amber-950/20 text-center text-xs leading-5 text-amber-200/90'
+                          ? 'border border-amber-900/45 bg-amber-950/20 text-center text-xs leading-6 text-amber-200/90'
                           : 'border-l-2 border-[#7a4425] bg-[#140907]/85 text-[#eadbc7]'
                   }`}>
-                    {message.content.replace(/\\n/g, '\n').split('\n').map((line, index) => {
+                    {message.content
+                      .replace(/\\n/g, '\n')
+                      .split('\n')
+                      .flatMap((line) => {
+                        const t = line.trim();
+                        if (t.length <= 260) return [line];
+                        return t.split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ"«])/);
+                      })
+                      .map((line, index) => {
                       const trimmed = line.trim();
                       if (!trimmed) return <div key={index} className="h-2" />;
                       const isHeading = /^#{1,3}\s+/.test(trimmed);
