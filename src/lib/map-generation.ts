@@ -161,8 +161,10 @@ export async function generateMapScene(description: string, variation = 0): Prom
   if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
 
   try {
+    const { pickRelevantMapExamples } = await import('@/lib/map-examples-catalog');
+    const examples = pickRelevantMapExamples(trimmedDescription, 2);
     const aiResponse = await new AIClient().narrate(
-      `Crie o plano semântico do mapa para:\n${trimmedDescription}`,
+      `Crie o plano semântico do mapa para:\n${trimmedDescription}\n\nReferências de estrutura:\n${examples}`,
       undefined,
       SEMANTIC_PLAN_PROMPT,
       true,
