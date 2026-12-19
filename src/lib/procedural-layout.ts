@@ -95,26 +95,33 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
       },
       objects: isVillage
         ? [
+            // Terreno base + patches orgânicos para quebrar repetição do chão
             { kind: 'floor', variant: 'terrain', material: baseMat, dimensions: { x: 58, y: 0.12, z: 58 }, position: { x: 0, y: 0, z: 0 } },
-            { kind: 'floor', variant: 'terrain', material: pathMat, dimensions: { x: 6, y: 0.13, z: 54 }, position: { x: 0, y: 0, z: 0 } },
-            { kind: 'floor', variant: 'terrain', material: 'stone', dimensions: { x: 16, y: 0.135, z: 14 }, position: { x: 0, y: 0, z: -2 } },
-            // 8 casas alinhadas ao longo da vila
-            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: -13, y: 0, z: -18 }, rotationY: Math.PI / 2 },
-            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: 13, y: 0, z: -18 }, rotationY: -Math.PI / 2 },
-            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: -13, y: 0, z: -8 }, rotationY: Math.PI / 2 },
-            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: 13, y: 0, z: -8 }, rotationY: -Math.PI / 2 },
-            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: -13, y: 0, z: 6 }, rotationY: Math.PI / 2 },
-            { kind: 'furniture', variant: 'house', material: 'stone', position: { x: 13, y: 0, z: -1 }, rotationY: -Math.PI / 2 },
-            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: -13, y: 0, z: 17 }, rotationY: Math.PI / 2 },
-            { kind: 'furniture', variant: 'house', material: 'wood', position: { x: 13, y: 0, z: 14 }, rotationY: -Math.PI / 2 },
+            { kind: 'floor', variant: 'terrain', material: pathMat, dimensions: { x: 5.5, y: 0.13, z: 54 }, position: { x: 0, y: 0, z: 0 } },
+            { kind: 'floor', variant: 'terrain', material: 'dirt', dimensions: { x: 18, y: 0.128, z: 4.5 }, position: { x: -4, y: 0, z: -2 } },
+            { kind: 'floor', variant: 'terrain', material: 'stone', dimensions: { x: 15, y: 0.135, z: 13 }, position: { x: 0, y: 0, z: -2 } },
+            { kind: 'floor', variant: 'terrain', material: 'dirt', dimensions: { x: 9, y: 0.126, z: 8 }, position: { x: -16, y: 0, z: 12 } },
+            { kind: 'floor', variant: 'terrain', material: 'dirt', dimensions: { x: 8, y: 0.126, z: 7 }, position: { x: 16, y: 0, z: -15 } },
+
+            // Casas variadas (materiais, cores e escalas distintas — sem clones)
+            { kind: 'furniture', variant: 'house', material: 'wood', color: '#7a553a', scale: { x: 1.05, y: 1.0, z: 1.0 }, position: { x: -14, y: 0, z: -18 }, rotationY: Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'plaster', color: '#9c8b75', scale: { x: 0.92, y: 0.95, z: 0.95 }, position: { x: 13, y: 0, z: -19 }, rotationY: -Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'brick', color: '#7a4938', scale: { x: 1.12, y: 1.08, z: 1.05 }, position: { x: -13, y: 0, z: -7 }, rotationY: Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'wood', color: '#5e432f', scale: { x: 0.88, y: 0.9, z: 0.9 }, position: { x: 14, y: 0, z: -10 }, rotationY: -Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'plaster', color: '#8a7c68', scale: { x: 1.0, y: 1.05, z: 1.1 }, position: { x: -14, y: 0, z: 7 }, rotationY: Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'wood', color: '#6b4d37', scale: { x: 0.95, y: 0.95, z: 0.95 }, position: { x: -12, y: 0, z: 18 }, rotationY: Math.PI / 2 },
+            { kind: 'furniture', variant: 'house', material: 'brick', color: '#6e4234', scale: { x: 1.08, y: 1.0, z: 1.0 }, position: { x: 13, y: 0, z: 15 }, rotationY: -Math.PI / 2 },
+
+            // Ferraria distinta (pedra escura maior + bigorna + bancada + forja + barril + Ferreiro)
+            { kind: 'furniture', variant: 'house', material: 'stone', color: '#5c554e', scale: { x: 1.25, y: 1.15, z: 1.25 }, position: { x: 13.5, y: 0, z: -1 }, rotationY: -Math.PI / 2 },
+            { kind: 'furniture', variant: 'anvil', material: 'metal', position: { x: 8.0, y: 0, z: -1 }, rotationY: -Math.PI / 2 },
+            { kind: 'furniture', variant: 'workbench', material: 'wood', position: { x: 8.6, y: 0, z: -3.2 }, rotationY: -Math.PI / 2 },
+            { kind: 'light', variant: 'campfire', color: '#ff7b29', position: { x: 8.6, y: 0, z: 1.3 } },
+            { kind: 'asset', assetId: 'Barrel_01', position: { x: 9.0, y: 0, z: 2.9 } },
+            { kind: 'npc', label: 'Ferreiro', assetName: 'Ferreiro da Vila', position: { x: 7.0, y: 0, z: -1 }, rotationY: -Math.PI / 2 },
+
+            // Praça central e mercado
             { kind: 'furniture', variant: 'well', material: 'stone', position: { x: 0, y: 0, z: -2 }, rotationY: 0 },
-            // Ferraria completa encostada na casa de pedra leste (x=13, z=-1)
-            { kind: 'furniture', variant: 'anvil', material: 'metal', position: { x: 8.2, y: 0, z: -1 }, rotationY: -Math.PI / 2 },
-            { kind: 'furniture', variant: 'workbench', material: 'wood', position: { x: 8.8, y: 0, z: -3.2 }, rotationY: -Math.PI / 2 },
-            { kind: 'light', variant: 'campfire', color: '#ff7b29', position: { x: 8.8, y: 0, z: 1.2 } },
-            { kind: 'asset', assetId: 'Barrel_01', position: { x: 9.2, y: 0, z: 2.8 } },
-            { kind: 'npc', label: 'Ferreiro', assetName: 'Ferreiro da Vila', position: { x: 7.2, y: 0, z: -1 }, rotationY: -Math.PI / 2 },
-            // Mercado / Praça (lado oeste)
             { kind: 'furniture', variant: 'market_stall', material: 'wood', position: { x: -7.5, y: 0, z: -2 }, rotationY: Math.PI / 2 },
             { kind: 'asset', assetId: 'Barrel_01', position: { x: -7.5, y: 0, z: -5 } },
             { kind: 'asset', assetId: 'wooden_crate_01', position: { x: -7.5, y: 0, z: 1 } },
@@ -122,32 +129,48 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
             { kind: 'light', variant: 'torch', color: '#ffb86b', position: { x: 4, y: 0, z: -8 } },
             { kind: 'light', variant: 'torch', color: '#ffb86b', position: { x: -4, y: 0, z: 8 } },
             { kind: 'light', variant: 'torch', color: '#ffb86b', position: { x: 4, y: 0, z: 8 } },
-            // Floresta ao redor da vila
-            { kind: 'vegetation', variant: 'tree', position: { x: -22, y: 0, z: -22 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: 22, y: 0, z: -22 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: -23, y: 0, z: -5 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: 23, y: 0, z: -5 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: -22, y: 0, z: 12 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: 22, y: 0, z: 12 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: -20, y: 0, z: 23 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: 20, y: 0, z: 23 } },
+
+            // Vegetação densa estilo A Vigília (árvores variadas, samambaias CC0, arbustos, flores e rochas)
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.2, y: 1.25, z: 1.2 }, position: { x: -22, y: 0, z: -22 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 0.95, y: 1.0, z: 0.95 }, position: { x: -18, y: 0, z: -24 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.3, y: 1.3, z: 1.3 }, position: { x: 22, y: 0, z: -22 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.0, y: 1.1, z: 1.0 }, position: { x: -24, y: 0, z: -12 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.15, y: 1.15, z: 1.15 }, position: { x: 23, y: 0, z: -5 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 0.9, y: 0.95, z: 0.9 }, position: { x: -23, y: 0, z: 2 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.25, y: 1.2, z: 1.25 }, position: { x: -22, y: 0, z: 14 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.1, y: 1.15, z: 1.1 }, position: { x: 22, y: 0, z: 12 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.0, y: 1.05, z: 1.0 }, position: { x: -19, y: 0, z: 24 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.2, y: 1.2, z: 1.2 }, position: { x: 20, y: 0, z: 23 } },
             { kind: 'vegetation', variant: 'bush', position: { x: -8, y: 0, z: 20 } },
+            { kind: 'vegetation', variant: 'bush', position: { x: 7, y: 0, z: 19 } },
+            { kind: 'vegetation', variant: 'bush', position: { x: -9, y: 0, z: -14 } },
+            { kind: 'vegetation', variant: 'bush', position: { x: 9, y: 0, z: -14 } },
+            { kind: 'asset', assetId: 'fern_02', position: { x: -5.5, y: 0, z: 14 } },
+            { kind: 'asset', assetId: 'fern_02', position: { x: 5.5, y: 0, z: 13 } },
+            { kind: 'asset', assetId: 'fern_02', position: { x: -18, y: 0, z: -2 } },
+            { kind: 'vegetation', variant: 'flower', position: { x: -4.5, y: 0, z: 11 } },
+            { kind: 'vegetation', variant: 'flower', position: { x: 4.5, y: 0, z: 11 } },
             { kind: 'asset', assetId: 'rock_moss_set_01', position: { x: 9, y: 0, z: 21 } },
+            { kind: 'asset', assetId: 'rock_moss_set_01', position: { x: -19, y: 0, z: 19 } },
           ]
         : [
             { kind: 'floor', variant: 'terrain', material: baseMat, dimensions: { x: 56, y: 0.12, z: 56 }, position: { x: 0, y: 0, z: 0 } },
             { kind: 'floor', variant: 'terrain', material: pathMat, dimensions: { x: 5.5, y: 0.13, z: 50 }, position: { x: 0, y: 0, z: 0 } },
+            { kind: 'floor', variant: 'terrain', material: 'stone', dimensions: { x: 10, y: 0.125, z: 10 }, position: { x: -10, y: 0, z: -10 } },
             ...(options.theme !== 'forest'
-              ? [{ kind: 'furniture', variant: 'house', material: 'stone', position: { x: 0, y: 0, z: -18 }, rotationY: 0 }]
+              ? [{ kind: 'furniture', variant: 'house', material: 'stone', scale: { x: 1.15, y: 1.1, z: 1.15 }, position: { x: 0, y: 0, z: -18 }, rotationY: 0 }]
               : []),
-            { kind: 'vegetation', variant: 'tree', position: { x: -12, y: 0, z: -12 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: 12, y: 0, z: -11 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: -18, y: 0, z: 0 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: 18, y: 0, z: 2 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: -14, y: 0, z: 12 } },
-            { kind: 'vegetation', variant: 'tree', position: { x: 14, y: 0, z: 14 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.2, y: 1.2, z: 1.2 }, position: { x: -12, y: 0, z: -12 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 0.95, y: 1.0, z: 0.95 }, position: { x: 12, y: 0, z: -11 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.3, y: 1.25, z: 1.3 }, position: { x: -18, y: 0, z: 0 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.1, y: 1.1, z: 1.1 }, position: { x: 18, y: 0, z: 2 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.0, y: 1.05, z: 1.0 }, position: { x: -14, y: 0, z: 12 } },
+            { kind: 'vegetation', variant: 'tree', scale: { x: 1.2, y: 1.2, z: 1.2 }, position: { x: 14, y: 0, z: 14 } },
             { kind: 'vegetation', variant: 'bush', position: { x: -6, y: 0, z: -3 } },
             { kind: 'vegetation', variant: 'bush', position: { x: 6, y: 0, z: 3 } },
+            { kind: 'asset', assetId: 'fern_02', position: { x: -8, y: 0, z: 6 } },
+            { kind: 'asset', assetId: 'fern_02', position: { x: 8, y: 0, z: -6 } },
+            { kind: 'vegetation', variant: 'flower', position: { x: -5, y: 0, z: 7 } },
             { kind: 'asset', assetId: 'rock_moss_set_01', position: { x: -10, y: 0, z: 18 } },
             { kind: 'asset', assetId: 'street_lamp_01', position: { x: 3.5, y: 0, z: -3 } },
             { kind: 'light', variant: 'lantern', color: '#ffd089', position: { x: -3.5, y: 0, z: 5 } },
@@ -155,7 +178,7 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
     };
     const built = buildGeneratedScene(
       JSON.stringify(raw),
-      new Set(['rock_moss_set_01', 'street_lamp_01', 'Barrel_01', 'wooden_crate_01']),
+      new Set(['rock_moss_set_01', 'street_lamp_01', 'Barrel_01', 'wooden_crate_01', 'fern_02']),
       createLocalId,
     );
     const validated = validateAndRepairScene(built.objects);
