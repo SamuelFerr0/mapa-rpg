@@ -176,35 +176,10 @@ export async function generateMapScene(
     return { objects: built.objects, environment: built.environment };
   }
 
-  if (/mans[aã]o.*(g[oó]tica|dois pavimentos|2 pavimentos|por[aã]o|abandonada)/i.test(lower)) {
-    const { buildGothicMansionComplex } = await import('@/lib/architecture-archetypes');
-    const mansion = buildGothicMansionComplex({
-      abandoned: /abandonada/i.test(lower),
-      includeBasement: /por[aã]o/i.test(lower) || true,
-      floors: 2,
-    });
-    return {
-      objects: mansion.objects,
-      environment: { backgroundColor: '#0e1117', fogColor: '#151a24', ambientColor: '#9ab0c9', timeOfDay: 'night', weather: 'fog' },
-    };
-  }
-
-  if (/casa rural|ch[aá]cara|s[ií]tio|cabana.*varanda/i.test(lower)) {
-    const { buildRuralHouseComplex } = await import('@/lib/architecture-archetypes');
-    const rural = buildRuralHouseComplex();
-    return {
-      objects: rural.objects,
-      environment: { backgroundColor: '#141d26', fogColor: '#1b2630', ambientColor: '#b5c9d6', timeOfDay: 'day', weather: 'clear' },
-    };
-  }
-
-  if (/ferraria|casa de ferreiro/i.test(lower)) {
-    const { buildSmithyComplex } = await import('@/lib/architecture-archetypes');
-    const smithy = buildSmithyComplex();
-    return {
-      objects: smithy.objects,
-      environment: { backgroundColor: '#14100d', fogColor: '#1f1712', ambientColor: '#c9a682', timeOfDay: 'dusk', weather: 'clear' },
-    };
+  if (/mans[aã]o|casa rural|ch[aá]cara|s[ií]tio|ferraria|casa de ferreiro|riacho|montanh|irregular/i.test(lower)) {
+    const { generateWorldV2 } = await import('@/lib/world-v2');
+    const v2 = generateWorldV2(trimmedDescription);
+    return { objects: v2.objects, environment: v2.environment };
   }
 
   try {
@@ -224,23 +199,12 @@ export async function generateMapScene(
       return buildSceneFromSemanticPlan(parsed);
     }
   } catch {
-    // Fallback estruturado semântico caso a IA falhe ou esteja offline
+    // Fallback estruturado v2 caso a IA falhe ou esteja offline
   }
 
-  if (/vila|vilarejo|aldeia|viking|n[oó]rdic/.test(lower)) {
-    const { buildSemanticGridScene } = await import('@/lib/procedural-layout');
-    return buildSemanticGridScene({ theme: 'village', outdoor: true });
-  }
-  if (/sai|lado de fora|exterior|jardim|floresta|bosque/.test(lower)) {
-    const { buildSemanticGridScene } = await import('@/lib/procedural-layout');
-    return buildSemanticGridScene({ theme: /floresta|bosque/.test(lower) ? 'forest' : 'mansion', outdoor: true });
-  }
-  if (/mans[aã]o|casar[aã]o|pal[aá]cio/.test(lower)) {
-    const { buildSemanticGridScene } = await import('@/lib/procedural-layout');
-    return buildSemanticGridScene({ theme: 'mansion' });
-  }
-
-  return buildArchitecturalScene(trimmedDescription, createLocalId, variation);
+  const { generateWorldV2 } = await import('@/lib/world-v2');
+  const v2Fallback = generateWorldV2(trimmedDescription);
+  return { objects: v2Fallback.objects, environment: v2Fallback.environment };
 }
 
 export async function generateMapObjects(description: string): Promise<SceneObject[]> {
