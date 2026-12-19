@@ -156,9 +156,25 @@ Responda APENAS um JSON válido descrevendo o plano semântico da cena:
   "elements": ["house", "tree", "campfire", "well", "barrel"]
 }`;
 
-export async function generateMapScene(description: string, variation = 0): Promise<{ objects: SceneObject[]; environment: SceneEnvironment }> {
+export async function generateMapScene(
+  description: string,
+  variation = 0,
+  mode: 'auto' | 'diorama' | 'continuous_world' = 'auto',
+): Promise<{ objects: SceneObject[]; environment: SceneEnvironment }> {
   const trimmedDescription = description.trim();
   if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
+
+  const lower = trimmedDescription.toLowerCase();
+  const isContinuousWorld =
+    mode === 'continuous_world' ||
+    (mode === 'auto' && /mundo aberto|mundo cont[ií]nuo|regi[aã]o|vale|treb ciach|prot[oó]tipo/.test(lower));
+
+  if (isContinuousWorld) {
+    const { createPilotVillageBlueprint, generateWorldFromBlueprint } = await import('@/lib/world-builder');
+    const bp = createPilotVillageBlueprint(2026 + variation);
+    const built = generateWorldFromBlueprint(bp);
+    return { objects: built.objects, environment: built.environment };
+  }
 
   try {
     const { pickRelevantMapExamples } = await import('@/lib/map-examples-catalog');
@@ -180,7 +196,6 @@ export async function generateMapScene(description: string, variation = 0): Prom
     // Fallback estruturado semântico caso a IA falhe ou esteja offline
   }
 
-  const lower = trimmedDescription.toLowerCase();
   if (/vila|vilarejo|aldeia|viking|n[oó]rdic/.test(lower)) {
     const { buildSemanticGridScene } = await import('@/lib/procedural-layout');
     return buildSemanticGridScene({ theme: 'village', outdoor: true });
