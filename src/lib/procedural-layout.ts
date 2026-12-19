@@ -155,11 +155,31 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
           ]
         : [
             { kind: 'floor', variant: 'terrain', material: baseMat, dimensions: { x: 56, y: 0.12, z: 56 }, position: { x: 0, y: 0, z: 0 } },
-            { kind: 'floor', variant: 'terrain', material: pathMat, dimensions: { x: 5.5, y: 0.13, z: 50 }, position: { x: 0, y: 0, z: 0 } },
-            { kind: 'floor', variant: 'terrain', material: 'stone', dimensions: { x: 10, y: 0.125, z: 10 }, position: { x: -10, y: 0, z: -10 } },
+            { kind: 'floor', variant: 'terrain', material: 'stone', dimensions: { x: 5.5, y: 0.13, z: 50 }, position: { x: 0, y: 0, z: 0 } },
+            { kind: 'floor', variant: 'terrain', material: 'stone', dimensions: { x: 14, y: 0.132, z: 12 }, position: { x: 0, y: 0, z: -6 } },
             ...(options.theme !== 'forest'
-              ? [{ kind: 'furniture', variant: 'house', material: 'stone', scale: { x: 1.15, y: 1.1, z: 1.15 }, position: { x: 0, y: 0, z: -18 }, rotationY: 0 }]
+              ? [
+                  { kind: 'furniture', variant: 'house', material: 'stone', color: '#6e655f', scale: { x: 1.35, y: 1.25, z: 1.25 }, position: { x: 0, y: 0, z: -18 }, rotationY: 0 },
+                  // Jardim frontal com fonte, bancos e estátuas
+                  { kind: 'furniture', variant: 'fountain', material: 'stone', position: { x: 0, y: 0, z: -6 }, rotationY: 0 },
+                  { kind: 'furniture', variant: 'bench', material: 'stone', position: { x: -4.2, y: 0, z: -6 }, rotationY: Math.PI / 2 },
+                  { kind: 'furniture', variant: 'bench', material: 'stone', position: { x: 4.2, y: 0, z: -6 }, rotationY: -Math.PI / 2 },
+                  { kind: 'furniture', variant: 'statue', material: 'marble', position: { x: -5.5, y: 0, z: -11 }, rotationY: 0 },
+                  { kind: 'furniture', variant: 'statue', material: 'marble', position: { x: 5.5, y: 0, z: -11 }, rotationY: 0 },
+                  // Grades/cercas perimetrais com abertura no caminho central
+                  { kind: 'furniture', variant: 'fence', material: 'metal', position: { x: -7, y: 0, z: 4 }, rotationY: 0 },
+                  { kind: 'furniture', variant: 'fence', material: 'metal', position: { x: -12, y: 0, z: 4 }, rotationY: 0 },
+                  { kind: 'furniture', variant: 'fence', material: 'metal', position: { x: 7, y: 0, z: 4 }, rotationY: 0 },
+                  { kind: 'furniture', variant: 'fence', material: 'metal', position: { x: 12, y: 0, z: 4 }, rotationY: 0 },
+                  { kind: 'furniture', variant: 'fence', material: 'metal', position: { x: -14, y: 0, z: -6 }, rotationY: Math.PI / 2 },
+                  { kind: 'furniture', variant: 'fence', material: 'metal', position: { x: 14, y: 0, z: -6 }, rotationY: Math.PI / 2 },
+                ]
               : []),
+            // Canteiros de flores, samambaias e árvores ao redor
+            { kind: 'vegetation', variant: 'flower', position: { x: -3.5, y: 0, z: -2 } },
+            { kind: 'vegetation', variant: 'flower', position: { x: 3.5, y: 0, z: -2 } },
+            { kind: 'vegetation', variant: 'flower', position: { x: -3.5, y: 0, z: -9.5 } },
+            { kind: 'vegetation', variant: 'flower', position: { x: 3.5, y: 0, z: -9.5 } },
             { kind: 'vegetation', variant: 'tree', scale: { x: 1.2, y: 1.2, z: 1.2 }, position: { x: -12, y: 0, z: -12 } },
             { kind: 'vegetation', variant: 'tree', scale: { x: 0.95, y: 1.0, z: 0.95 }, position: { x: 12, y: 0, z: -11 } },
             { kind: 'vegetation', variant: 'tree', scale: { x: 1.3, y: 1.25, z: 1.3 }, position: { x: -18, y: 0, z: 0 } },
@@ -170,10 +190,9 @@ export function buildSemanticGridScene(options: SemanticLayoutOptions): {
             { kind: 'vegetation', variant: 'bush', position: { x: 6, y: 0, z: 3 } },
             { kind: 'asset', assetId: 'fern_02', position: { x: -8, y: 0, z: 6 } },
             { kind: 'asset', assetId: 'fern_02', position: { x: 8, y: 0, z: -6 } },
-            { kind: 'vegetation', variant: 'flower', position: { x: -5, y: 0, z: 7 } },
             { kind: 'asset', assetId: 'rock_moss_set_01', position: { x: -10, y: 0, z: 18 } },
-            { kind: 'asset', assetId: 'street_lamp_01', position: { x: 3.5, y: 0, z: -3 } },
-            { kind: 'light', variant: 'lantern', color: '#ffd089', position: { x: -3.5, y: 0, z: 5 } },
+            { kind: 'asset', assetId: 'street_lamp_01', position: { x: 3.5, y: 0, z: 3.5 } },
+            { kind: 'light', variant: 'lantern', color: '#ffd089', position: { x: -3.5, y: 0, z: 3.5 } },
           ],
     };
     const built = buildGeneratedScene(
