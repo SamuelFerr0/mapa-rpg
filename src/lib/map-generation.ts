@@ -176,6 +176,37 @@ export async function generateMapScene(
     return { objects: built.objects, environment: built.environment };
   }
 
+  if (/mans[aã]o.*(g[oó]tica|dois pavimentos|2 pavimentos|por[aã]o|abandonada)/i.test(lower)) {
+    const { buildGothicMansionComplex } = await import('@/lib/architecture-archetypes');
+    const mansion = buildGothicMansionComplex({
+      abandoned: /abandonada/i.test(lower),
+      includeBasement: /por[aã]o/i.test(lower) || true,
+      floors: 2,
+    });
+    return {
+      objects: mansion.objects,
+      environment: { backgroundColor: '#0e1117', fogColor: '#151a24', ambientColor: '#9ab0c9', timeOfDay: 'night', weather: 'fog' },
+    };
+  }
+
+  if (/casa rural|ch[aá]cara|s[ií]tio|cabana.*varanda/i.test(lower)) {
+    const { buildRuralHouseComplex } = await import('@/lib/architecture-archetypes');
+    const rural = buildRuralHouseComplex();
+    return {
+      objects: rural.objects,
+      environment: { backgroundColor: '#141d26', fogColor: '#1b2630', ambientColor: '#b5c9d6', timeOfDay: 'day', weather: 'clear' },
+    };
+  }
+
+  if (/ferraria|casa de ferreiro/i.test(lower)) {
+    const { buildSmithyComplex } = await import('@/lib/architecture-archetypes');
+    const smithy = buildSmithyComplex();
+    return {
+      objects: smithy.objects,
+      environment: { backgroundColor: '#14100d', fogColor: '#1f1712', ambientColor: '#c9a682', timeOfDay: 'dusk', weather: 'clear' },
+    };
+  }
+
   try {
     const { pickRelevantMapExamples } = await import('@/lib/map-examples-catalog');
     const examples = pickRelevantMapExamples(trimmedDescription, 2);

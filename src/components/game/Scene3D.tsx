@@ -152,6 +152,50 @@ function PolyHavenModel({
   return <primitive object={normalized} position={position} rotation={[0, rotationY, 0]} scale={scale} />;
 }
 
+function InstancedGrassField({ width = 46, depth = 46, count = 420 }: { width?: number; depth?: number; count?: number }) {
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const palette = ['#385c2f', '#466e38', '#527a3e', '#617d42', '#2f4d28'];
+    let seed = 1337;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    for (let i = 0; i < count; i += 1) {
+      const x = (rand() - 0.5) * width;
+      const z = (rand() - 0.5) * depth;
+      // Mantém a estrada central livre de grama
+      if (Math.abs(x) < 3.2) {
+        dummy.scale.set(0, 0, 0);
+      } else {
+        const h = 0.22 + rand() * 0.34;
+        dummy.position.set(x, h / 2, z);
+        dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI * 2, (rand() - 0.5) * 0.25);
+        dummy.scale.set(0.8 + rand() * 0.6, h / 0.35, 0.8 + rand() * 0.6);
+      }
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      color.set(palette[i % palette.length]);
+      mesh.setColorAt(i, color);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }, [width, depth, count]);
+
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, count]} receiveShadow>
+      <coneGeometry args={[0.06, 0.35, 4]} />
+      <meshStandardMaterial roughness={0.92} metalness={0.0} />
+    </instancedMesh>
+  );
+}
+
 let cachedAoTexture: THREE.CanvasTexture | null = null;
 function getContactAoTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
@@ -1264,6 +1308,7 @@ export function GameScene({
           </mesh>
         )}
         <GroundMist active={embedded && !hasBattlemap && objects.length > 0} />
+        {visibleObjects.some((o) => o.kind === 'floor' && o.material === 'grass') && <InstancedGrassField />}
         {visibleObjects.map((object) => (
           <SceneObjectMesh
             key={object.id}
