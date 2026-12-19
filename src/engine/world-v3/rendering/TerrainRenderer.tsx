@@ -1,14 +1,31 @@
 import React, { useMemo } from 'react';
 import { RigidBody } from '@react-three/rapier';
 import type { LocationDefinition } from '../schemas/LocationDefinition.schema';
+import { getBiomeProfile } from '../terrain/BiomeSystem';
 import { HeightmapGenerator } from '../terrain/HeightmapGenerator';
 import { buildTerrainChunkGeometry } from '../terrain/TerrainChunkGenerator';
+import { getPBRMaterial } from './PBRMaterialLibrary';
 
 interface TerrainRendererProps {
   location: LocationDefinition;
 }
 
 export const TerrainRenderer: React.FC<TerrainRendererProps> = ({ location }) => {
+  const biomeProfile = useMemo(() => getBiomeProfile(location.biome), [location.biome]);
+
+  const terrainMaterial = useMemo(
+    () =>
+      getPBRMaterial(biomeProfile.primaryMaterial, {
+        repeatX: 10,
+        repeatY: 10,
+        color: '#d8d8d8',
+        roughness: 0.92,
+        metalness: 0.03,
+        vertexColors: true,
+      }),
+    [biomeProfile.primaryMaterial],
+  );
+
   const chunks = useMemo(() => {
     const heightmap = new HeightmapGenerator(location.seed, location.biome);
     const chunkSize = location.bounds.chunkSize;
@@ -34,11 +51,10 @@ export const TerrainRenderer: React.FC<TerrainRendererProps> = ({ location }) =>
         <RigidBody key={`${chunk.chunkX}-${chunk.chunkZ}`} type="fixed" colliders="trimesh">
           <mesh
             geometry={chunk.geometry}
+            material={terrainMaterial}
             position={[chunk.chunkX * chunk.size, 0, chunk.chunkZ * chunk.size]}
             receiveShadow
-          >
-            <meshStandardMaterial vertexColors roughness={0.92} metalness={0.04} />
-          </mesh>
+          />
         </RigidBody>
       ))}
     </group>
