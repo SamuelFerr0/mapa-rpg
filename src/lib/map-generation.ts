@@ -8,9 +8,9 @@ import {
   MAX_SCENE_OBJECTS,
 } from '@/lib/scene-builder';
 import type { SceneEnvironment } from '@/lib/scene-builder';
-import { buildArchitecturalScene, classifySceneArchetype } from '@/lib/architectural-blueprints';
 import { AIClient } from '@/lib/ai-client';
 import { ASSET_CATEGORIES, POLYHAVEN_MODELS } from '@/lib/asset-library';
+import { buildSemanticGridScene } from '@/lib/procedural-layout';
 
 export type { SceneEnvironment } from '@/lib/scene-builder';
 
@@ -140,8 +140,11 @@ export function parseGeneratedObjects(response: string): SceneObject[] {
 
 export function buildProceduralFallback(description: string, variation = 0): { objects: SceneObject[]; environment: SceneEnvironment } {
   try {
-    return buildArchitecturalScene(description, createLocalId, variation);
+    const lower = description.toLowerCase();
+    const theme = /mans[aã]o/.test(lower) ? 'mansion' : /vila|aldeia/.test(lower) ? 'village' : 'forest';
+    return buildSemanticGridScene({ theme, outdoor: theme !== 'mansion' });
   } catch {
+    void variation;
     return createProceduralFallback(description);
   }
 }
@@ -229,10 +232,10 @@ export async function extendMapFromDoor(
   const centerZ = Math.max(-23, Math.min(23, Math.round(door.position.z + dirZ * (roomSize / 2))));
   const entrySide = alongX ? (dirX > 0 ? 'west' : 'east') : (dirZ > 0 ? 'north' : 'south');
 
-  const archetype = classifySceneArchetype(contextDescription);
-  const isLab = archetype === 'modern_laboratory' || archetype === 'hospital_clinic';
-  const isPolice = archetype === 'police_station' || archetype === 'modern_city';
-  const isCrypt = archetype === 'crypt_dungeon';
+  const lowerCtx = contextDescription.toLowerCase();
+  const isLab = /laborat|\blab\b|hospital|clinica|contencao/.test(lowerCtx);
+  const isPolice = /delegacia|policia|cidade|rua|escritorio/.test(lowerCtx);
+  const isCrypt = /cripta|masmorra|catacumba|dungeon/.test(lowerCtx);
 
   const annexRoom = {
     x: centerX,
