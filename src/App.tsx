@@ -8,6 +8,7 @@ import Layout from '@/components/layout/Layout';
 const MapEditor = lazy(() => import('@/components/editor/MapEditor'));
 const SoloPage = lazy(() => import('@/components/solo/SoloPage'));
 const WorkspacePage = lazy(() => import('@/components/workspace/WorkspacePage'));
+const CoopPage = lazy(() => import('@/components/coop/CoopPage'));
 
 function PageLoading() {
   return <div className="flex min-h-screen items-center justify-center bg-[#0b0c10] text-sm text-slate-400"><Loader2 className="mr-2 animate-spin text-accent-400" size={18} /> Carregando área...</div>;
@@ -24,6 +25,7 @@ export default function App() {
               <Route path="/editor" element={<MapEditor />} />
               <Route path="/editor/:mapId" element={<MapEditor />} />
               <Route path="/solo" element={<SoloPage />} />
+              <Route path="/coop" element={<CoopPage />} />
               <Route path="/campaigns" element={<WorkspacePage />} />
               <Route path="/campaigns/history" element={<WorkspacePage />} />
               <Route path="/maps" element={<WorkspacePage />} />

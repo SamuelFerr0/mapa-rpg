@@ -83,6 +83,7 @@ export default function HomePage() {
             <Cloud size={14} className="text-accent-300" /> {user?.email}
           </span>
           <Link to="/solo" className="glass-btn-primary px-4 py-2 text-xs"><Play size={15} /> Jogar Solo</Link>
+          <Link to="/coop" className="glass-btn px-4 py-2 text-xs">Co-op (Mestre IA)</Link>
           <Link to="/editor" className="glass-btn px-4 py-2 text-xs"><MapIcon size={15} /> Editor 3D</Link>
           <button onClick={() => void signOut()} className="glass-btn px-3 py-2" title="Sair da conta" aria-label="Sair da conta">
             <LogOut size={15} />
