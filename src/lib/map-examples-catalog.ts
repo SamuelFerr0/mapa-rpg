@@ -1,4 +1,4 @@
-import type { SemanticMapPlan } from './procedural-layout';
+type SemanticMapPlan = Record<string, unknown>;
 
 export interface MapExampleEntry {
   id: string;

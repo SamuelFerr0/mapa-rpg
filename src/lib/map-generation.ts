@@ -10,7 +10,6 @@ import {
 import type { SceneEnvironment } from '@/lib/scene-builder';
 import { AIClient } from '@/lib/ai-client';
 import { ASSET_CATEGORIES, POLYHAVEN_MODELS } from '@/lib/asset-library';
-import { buildSemanticGridScene } from '@/lib/procedural-layout';
 
 export type { SceneEnvironment } from '@/lib/scene-builder';
 
@@ -95,7 +94,7 @@ const KINDS: SceneObjectKind[] = [
   'wall_module', 'door_module', 'window_module', 'floor_module', 'ceiling_module',
 ];
 
-export const MAP_SYSTEM_PROMPT = `Você é um arquiteto de dioramas isométricos 3D em corte (estilo Enigma do Medo / Ordem Paranormal / Dungeon Alchemist), não um narrador. Retorne SOMENTE JSON válido, sem Markdown.
+export const MAP_SYSTEM_PROMPT = `Você é o planejador semântico do World Engine V3 para mundos 3D exploráveis em perspectiva (não dioramas isométricos). Retorne SOMENTE JSON válido, sem Markdown.
 
 Formato:
 {
@@ -142,7 +141,8 @@ export function buildProceduralFallback(description: string, variation = 0): { o
   try {
     const lower = description.toLowerCase();
     const theme = /mans[aã]o/.test(lower) ? 'mansion' : /vila|aldeia/.test(lower) ? 'village' : 'forest';
-    return buildSemanticGridScene({ theme, outdoor: theme !== 'mansion' });
+    void theme;
+    return createProceduralFallback(description);
   } catch {
     void variation;
     return createProceduralFallback(description);
@@ -162,28 +162,10 @@ Responda APENAS um JSON válido descrevendo o plano semântico da cena:
 export async function generateMapScene(
   description: string,
   variation = 0,
-  mode: 'auto' | 'diorama' | 'continuous_world' = 'auto',
+  _mode: 'auto' | 'diorama' | 'continuous_world' = 'auto',
 ): Promise<{ objects: SceneObject[]; environment: SceneEnvironment }> {
   const trimmedDescription = description.trim();
   if (!trimmedDescription) throw new Error('Descreva o cenário antes de gerar o mapa 3D.');
-
-  const lower = trimmedDescription.toLowerCase();
-  const isContinuousWorld =
-    mode === 'continuous_world' ||
-    (mode === 'auto' && /mundo aberto|mundo cont[ií]nuo|regi[aã]o|vale|treb ciach|prot[oó]tipo/.test(lower));
-
-  if (isContinuousWorld) {
-    const { createPilotVillageBlueprint, generateWorldFromBlueprint } = await import('@/lib/world-builder');
-    const bp = createPilotVillageBlueprint(2026 + variation);
-    const built = generateWorldFromBlueprint(bp);
-    return { objects: built.objects, environment: built.environment };
-  }
-
-  if (/mans[aã]o|casa rural|ch[aá]cara|s[ií]tio|ferraria|casa de ferreiro|riacho|montanh|irregular/i.test(lower)) {
-    const { generateWorldV2 } = await import('@/lib/world-v2');
-    const v2 = generateWorldV2(trimmedDescription);
-    return { objects: v2.objects, environment: v2.environment };
-  }
 
   try {
     const { pickRelevantMapExamples } = await import('@/lib/map-examples-catalog');
@@ -196,18 +178,15 @@ export async function generateMapScene(
       'map',
     );
     const cleaned = aiResponse.replace(/```json|```/gi, '').trim();
-    const parsed = JSON.parse(cleaned) as import('@/lib/procedural-layout').SemanticMapPlan;
-    if (parsed && (parsed.theme || parsed.type || parsed.rooms?.length)) {
-      const { buildSceneFromSemanticPlan } = await import('@/lib/procedural-layout');
-      return buildSceneFromSemanticPlan(parsed);
+    const parsed = JSON.parse(cleaned);
+    if (parsed) {
+      return buildGeneratedScene(parsed, new Set(), () => `v3-${Date.now()}`);
     }
   } catch {
     // Fallback estruturado v2 caso a IA falhe ou esteja offline
   }
 
-  const { generateWorldV2 } = await import('@/lib/world-v2');
-  const v2Fallback = generateWorldV2(trimmedDescription);
-  return { objects: v2Fallback.objects, environment: v2Fallback.environment };
+  return buildProceduralFallback(trimmedDescription, variation);
 }
 
 export async function generateMapObjects(description: string): Promise<SceneObject[]> {

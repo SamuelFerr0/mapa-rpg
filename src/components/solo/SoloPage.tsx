@@ -43,6 +43,9 @@ import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
 import { rollExpression, type RollResult } from '@/lib/dice';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
 import { buildProceduralFallback, extendMapFromDoor, generateMapScene } from '@/lib/map-generation';
+import { CampaignWorldCoordinator } from '@/engine/world-v3/campaign/CampaignWorldCoordinator';
+import { WorldRenderer } from '@/engine/world-v3/rendering/WorldRenderer';
+import type { LocationDefinition } from '@/engine/world-v3/schemas/LocationDefinition.schema';
 import { compileFloorplanIRToScene } from '@/lib/floorplan-ir';
 import { extractFloorplanFromImageFile } from '@/lib/sketch-analyzer';
 import { aiClient, BROWSER_MODELS, supportsBrowserAI } from '@/lib/ai-client';
@@ -92,7 +95,14 @@ import {
   prepareUploadedReferenceImage,
   serializeVisualToAttributes,
 } from '@/lib/character-visuals';
-import { detectExplicitLocationChange } from '@/lib/architectural-blueprints';
+const detectExplicitLocationChange = (
+  text: string,
+  _currentName?: string | null,
+): { changed: boolean; suggestedName?: string } => {
+  const m = text.match(/(?:entrar|ir para|chegar|viajar|voltar)\s+(?:na|no|em|para|ao|à)\s+([a-zA-ZÀ-ÿ0-9\s]{3,40})/i);
+  if (!m) return { changed: false };
+  return { changed: true, suggestedName: m[1].trim() };
+};
 import { BATTLEMAP_PRESETS, buildPresetBattlemapDataUrl, type BattlemapPresetId } from '@/lib/battlemap-presets';
 import { soloCampaignStore } from '@/lib/solo-storage';
 import {
@@ -150,6 +160,8 @@ export default function SoloPage() {
   const [inputMode, setInputMode] = useState<'auto' | 'ic' | 'ooc'>('auto');
   const [busy, setBusy] = useState(false);
   const [generatingMap, setGeneratingMap] = useState(false);
+  const worldCoordinatorRef = useRef(new CampaignWorldCoordinator());
+  const [v3Location, setV3Location] = useState<LocationDefinition | null>(null);
   const [summarizing, setSummarizing] = useState(false);
   const [provider, setProvider] = useState<AIProvider>(() => aiClient.getProvider());
   const [model, setModel] = useState(() => aiClient.getBrowserModel());
@@ -358,6 +370,21 @@ export default function SoloPage() {
 
     setGeneratingMap(true);
     try {
+      const v3Result = await worldCoordinatorRef.current.handleTransition(
+        campaign.id,
+        {
+          action: 'enter_new',
+          locationId: locKey,
+          scope: /interior|dentro|sala|ferraria|igreja|mans[aã]o|taverna/i.test(description) ? 'interior' : 'region',
+          name: name.trim() || 'Cena da campanha',
+          description: description.trim(),
+          requirements: [],
+        },
+      );
+      if (v3Result.activeLocation) {
+        setV3Location(v3Result.activeLocation);
+      }
+
       let scene: ReturnType<typeof buildProceduralFallback>;
       try {
         scene = await generateMapScene(description, variation);
@@ -1730,7 +1757,9 @@ export default function SoloPage() {
       <main className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
         {/* Tabuleiro 3D em tela cheia */}
         <section className="relative min-h-[540px] flex-1 overflow-hidden bg-[#090605] lg:h-full">
-          {campaign.map ? (
+          {v3Location ? (
+            <WorldRenderer location={v3Location} className="h-full w-full" />
+          ) : campaign.map ? (
             <GameScene
               key={campaign.map.id}
               characters={[playerCharacter]}
