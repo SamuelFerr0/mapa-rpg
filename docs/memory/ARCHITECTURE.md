@@ -20,3 +20,10 @@ React + Three.js (Vercel: mapa-rpg.vercel.app)
         ├── Supabase (`supabaseSolo.ts`, `supabaseMaps.ts`, `supabaseWorkspace.ts`, `campaign-memory.ts`)
         └── Edge Function `supabase/functions/ai-router/index.ts` (FREE-ONLY + filtro de segredos)
 ```
+
+## Motor Único de Mapas (`world-v3`)
+- **Fluxo único em `SoloPage.tsx`**: `generateMap` e `generateCurrentScene` usam exclusivamente `CampaignWorldCoordinator` (`src/engine/world-v3/campaign/CampaignWorldCoordinator.ts`) + `generateWorld` (`WorldEngine.ts`) e renderizam via `WorldRenderer.tsx`.
+- **Persistência**: `WorldDefinition` completo (`locations`, `schemaVersion`, `playerModifications`) é salvo em `SoloCampaign.world` (sincronizado via `character_data.__campaignMeta` no Supabase) e em cache local (`solo_world_v3_<campaignId>`).
+- **Transições determinísticas**: `locationId` estável (`slug(nome)` + `parentLocationId` quando interior); retorno a local já visitado usa `action: 'return'` sem regenerar.
+- **Compatibilidade legada**: campanhas antigas com `campaign.map` e sem `campaign.world` abrem no `GameScene` em modo somente leitura.
+

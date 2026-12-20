@@ -119,7 +119,7 @@ function PolyHavenModel({
   fitHeight?: number;
   maxFootprint?: number;
 }) {
-  const { scene } = useGLTF(url || `${ASSETS}/models/${asset}/${asset}_1k.gltf`);
+  const { scene } = useGLTF(url || `${ASSETS}/models/${asset}/${asset}_1k.glb`);
   const normalized = useMemo(() => {
     const wrapper = new THREE.Group();
     const model = scene.clone(true);
@@ -1346,8 +1346,8 @@ export function GameScene({
   );
 }
 
-useGLTF.preload(`${ASSETS}/models/ArmChair_01/ArmChair_01_1k.gltf`);
-useGLTF.preload(`${ASSETS}/models/GothicCabinet_01/GothicCabinet_01_1k.gltf`);
-useGLTF.preload(`${ASSETS}/models/Lantern_01/Lantern_01_1k.gltf`);
-useGLTF.preload(`${ASSETS}/models/Chandelier_02/Chandelier_02_1k.gltf`);
-useGLTF.preload(`${ASSETS}/models/WoodenTable_01/WoodenTable_01_1k.gltf`);
+useGLTF.preload(`${ASSETS}/models/ArmChair_01/ArmChair_01_1k.glb`);
+useGLTF.preload(`${ASSETS}/models/GothicCabinet_01/GothicCabinet_01_1k.glb`);
+useGLTF.preload(`${ASSETS}/models/Lantern_01/Lantern_01_1k.glb`);
+useGLTF.preload(`${ASSETS}/models/Chandelier_02/Chandelier_02_1k.glb`);
+useGLTF.preload(`${ASSETS}/models/WoodenTable_01/WoodenTable_01_1k.glb`);

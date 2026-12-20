@@ -6,8 +6,10 @@ import type { LocationDefinition, PointOfInterest } from '../schemas/LocationDef
 import type { SceneTransition, WorldBrief } from '../schemas/WorldBrief.schema';
 import { WorldBriefSchema } from '../schemas/WorldBrief.schema';
 import type { WorldDefinition } from '../schemas/WorldDefinition.schema';
+import type { WorldPlan } from '../schemas/WorldPlan.schema';
 import { getBiomeProfile } from '../terrain/BiomeSystem';
-import { HeightmapGenerator } from '../terrain/HeightmapGenerator';
+import { TerrainField } from '../terrain/TerrainField';
+import { planSettlement } from '../planning/SettlementPlanner';
 import { generateVegetation } from '../terrain/VegetationGenerator';
 import { generateWaterBodies } from '../terrain/WaterGenerator';
 import { validateLocationDefinition } from '../validation/WorldValidator';
@@ -18,6 +20,7 @@ export interface GenerateWorldInput {
   transition: SceneTransition;
   campaignContext?: string;
   previousWorldState?: WorldDefinition | null;
+  worldPlan?: WorldPlan;
 }
 
 export interface GenerateWorldResult {
@@ -50,6 +53,15 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
   const worldSeed = previousWorldState?.seed ?? deriveSeed(campaignId, 'world-v3');
   const locationSeed = deriveSeed(worldSeed, transition.locationId);
 
+  const wp = input.worldPlan;
+  const effectiveRequirements = [...transition.requirements];
+  if (wp) {
+    if (wp.features.river && !effectiveRequirements.includes('rio')) effectiveRequirements.push('rio');
+    if (wp.features.bridge && !effectiveRequirements.includes('ponte')) effectiveRequirements.push('ponte');
+    if (wp.features.plaza && !effectiveRequirements.includes('praça')) effectiveRequirements.push('praça');
+    if (wp.features.market && !effectiveRequirements.includes('mercado')) effectiveRequirements.push('mercado');
+  }
+
   const brief: WorldBrief = WorldBriefSchema.parse({
     campaignId,
     locationId: transition.locationId,
@@ -57,67 +69,100 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     scope: transition.scope,
     name: transition.name,
     description: transition.description,
-    biome: transition.biome,
-    requirements: transition.requirements,
+    biome: wp?.biome ?? transition.biome,
+    requirements: effectiveRequirements,
     seed: locationSeed,
   });
 
-  const plan = interpretWorldBrief(brief);
+  const basePlan = interpretWorldBrief(brief);
+  const plan = wp
+    ? {
+        ...basePlan,
+        biome: wp.biome,
+        timeOfDay: wp.timeOfDay,
+        weather: wp.weather,
+        buildings: wp.buildings.flatMap((b) =>
+          Array.from({ length: b.count }, (_, idx) => ({
+            buildingFunction: b.function,
+            name: b.count > 1 ? `${b.name} ${idx + 1}` : b.name,
+            style: wp.style,
+            floorCount: b.floors ?? (b.function === 'mansion' ? 2 : 1),
+            hasBasement: b.function === 'mansion',
+          })),
+        ),
+      }
+    : basePlan;
   const biomeProfile = getBiomeProfile(plan.biome);
   const boundsWidth = brief.scope === 'interior' ? 64 : 256;
   const boundsDepth = brief.scope === 'interior' ? 64 : 256;
 
-  const heightmap = new HeightmapGenerator(locationSeed, plan.biome);
+  const terrain = new TerrainField(locationSeed, plan.biome);
   const waterBodies =
     brief.scope === 'interior'
       ? []
-      : generateWaterBodies(locationSeed, plan.biome, boundsWidth, boundsDepth, heightmap, brief.requirements);
+      : generateWaterBodies(locationSeed, plan.biome, boundsWidth, boundsDepth, terrain as never, brief.requirements);
 
-  // Place buildings in a natural settlement / landmark layout
+  const settlement = planSettlement(
+    locationSeed,
+    terrain,
+    waterBodies,
+    plan.buildings,
+    brief.scope === 'interior',
+  );
+  for (const mod of settlement.modifiers) {
+    terrain.addModifier(mod);
+  }
+
+  // Place buildings on planned lots
   const buildings: BuildingDefinition[] = [];
   const pois: PointOfInterest[] = [];
 
-  plan.buildings.forEach((spec, idx) => {
-    const angle = (idx / Math.max(1, plan.buildings.length)) * Math.PI * 2;
-    const radius = brief.scope === 'interior' ? 0 : idx === 0 && plan.buildings.length === 1 ? 0 : 22 + (idx % 3) * 14;
-    const bx = Math.cos(angle) * radius;
-    const bz = Math.sin(angle) * radius;
-    const by = brief.scope === 'interior' ? 0 : heightmap.getHeightAt(bx, bz);
-
+  settlement.lots.forEach((lot, idx) => {
     const bId = `${transition.locationId}-bldg-${idx}`;
     const building = generateBuilding(locationSeed, {
       id: bId,
-      name: spec.name,
-      buildingFunction: spec.buildingFunction,
-      style: spec.style,
-      position: { x: bx, y: by, z: bz },
-      rotationY: brief.scope === 'interior' ? 0 : -angle + Math.PI / 2,
-      floorCount: spec.floorCount,
-      hasBasement: spec.hasBasement,
+      name: lot.spec.name,
+      buildingFunction: lot.spec.buildingFunction,
+      style: lot.spec.style,
+      position: { x: lot.centerX, y: lot.targetHeight, z: lot.centerZ },
+      rotationY: lot.rotationY,
+      floorCount: lot.spec.floorCount,
+      hasBasement: lot.spec.hasBasement,
     });
     buildings.push(building);
+    lot.pad.width = Math.max(lot.pad.width, building.footprint.width);
+    lot.pad.depth = Math.max(lot.pad.depth, building.footprint.depth);
 
+    const sin = Math.sin(lot.rotationY);
+    const cos = Math.cos(lot.rotationY);
+    const doorDist = building.footprint.depth * 0.5 + 2.5;
     pois.push({
       id: `poi-${bId}`,
-      name: spec.name,
+      name: lot.spec.name,
       kind: 'building_entrance',
-      position: { x: bx, y: by, z: bz + building.footprint.depth * 0.5 + 2.5 },
-      linkedLocationId: `${transition.locationId}__${spec.buildingFunction}_${idx}`,
-      description: `Entrada para ${spec.name}`,
+      position: {
+        x: lot.centerX + sin * doorDist,
+        y: lot.targetHeight,
+        z: lot.centerZ + cos * doorDist,
+      },
+      linkedLocationId: `${transition.locationId}__${lot.spec.buildingFunction}_${idx}`,
+      description: `Entrada para ${lot.spec.name}`,
     });
   });
 
   const roads =
     brief.scope === 'interior'
       ? []
-      : generateRoads(locationSeed, plan.biome, boundsWidth, boundsDepth, heightmap, buildings, waterBodies);
+      : generateRoads(locationSeed, plan.biome, boundsWidth, boundsDepth, terrain, buildings, waterBodies, settlement.streets, settlement.lots.map((l) => l.streetPoint));
 
   const vegetation =
     brief.scope === 'interior'
       ? []
-      : generateVegetation(locationSeed, plan.biome, boundsWidth, boundsDepth, heightmap, buildings, roads, waterBodies);
+      : generateVegetation(locationSeed, plan.biome, boundsWidth, boundsDepth, terrain as never, buildings, roads, waterBodies);
 
-  const spawnY = brief.scope === 'interior' ? 0.2 : heightmap.getHeightAt(0, 8) + 0.5;
+  const spawnX = settlement.plazaCenter.x;
+  const spawnZ = settlement.plazaCenter.z + 4;
+  const spawnY = brief.scope === 'interior' ? 0.2 : terrain.heightAt(spawnX, spawnZ) + 0.5;
 
   const location: LocationDefinition = {
     id: transition.locationId,
@@ -132,7 +177,9 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
       chunkSize: 64,
       chunkResolution: 129,
     },
-    spawnPoint: { x: 0, y: spawnY, z: 8 },
+    spawnPoint: { x: spawnX, y: spawnY, z: spawnZ },
+    plan: wp,
+    terrainModifiers: settlement.modifiers,
     buildings,
     roads,
     waterBodies,
@@ -159,7 +206,7 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
   }
 
   const world: WorldDefinition = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     id: previousWorldState?.id ?? `world-${campaignId}`,
     campaignId,
     name: previousWorldState?.name ?? transition.name,

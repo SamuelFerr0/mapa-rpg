@@ -144,8 +144,8 @@ export const BuildingRenderer: React.FC<BuildingRendererProps> = ({
     >
       {/* Foundation */}
       <RigidBody type="fixed" colliders="cuboid">
-        <mesh position={[0, building.foundationHeight / 2, 0]} material={trimMat} receiveShadow castShadow>
-          <boxGeometry args={[fpW + 0.5, building.foundationHeight, fpD + 0.5]} />
+        <mesh position={[0, (building.foundationHeight - 1.2) / 2, 0]} material={trimMat} receiveShadow castShadow>
+          <boxGeometry args={[fpW + 0.5, building.foundationHeight + 1.2, fpD + 0.5]} />
         </mesh>
       </RigidBody>
 
@@ -336,6 +336,66 @@ export const BuildingRenderer: React.FC<BuildingRendererProps> = ({
             </mesh>
           </group>
         ))}
+
+      {/* Covered Front Porch */}
+      {building.hasPorch && !hideRoof && (
+        <group position={[0, building.foundationHeight, fpD * 0.5 + 1.0]}>
+          <mesh position={[-fpW * 0.28, 1.1, 0.8]} material={trimMat} castShadow>
+            <boxGeometry args={[0.16, 2.2, 0.16]} />
+          </mesh>
+          <mesh position={[fpW * 0.28, 1.1, 0.8]} material={trimMat} castShadow>
+            <boxGeometry args={[0.16, 2.2, 0.16]} />
+          </mesh>
+          <mesh position={[0, 2.25, 0.4]} rotation={[0.2, 0, 0]} material={roofMat} castShadow>
+            <boxGeometry args={[fpW * 0.68, 0.12, 2.0]} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Hanging Sign (Tavern / Smithy) */}
+      {building.hasSign && (
+        <group position={[fpW * 0.35, building.foundationHeight + 2.4, fpD * 0.5 + 0.5]}>
+          <mesh position={[0, 0, 0.25]} material={trimMat} castShadow>
+            <boxGeometry args={[0.1, 0.1, 0.8]} />
+          </mesh>
+          <mesh position={[0, -0.32, 0.55]} material={doorMat} castShadow>
+            <boxGeometry args={[0.08, 0.5, 0.7]} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Half-Timber Corner & Mid Beams */}
+      {building.hasHalfTimber && (
+        <group position={[0, building.foundationHeight, 0]}>
+          {[-fpW * 0.5, fpW * 0.5].map((bx, i) =>
+            [-fpD * 0.5, fpD * 0.5].map((bz, j) => (
+              <mesh key={`beam-${i}-${j}`} position={[bx, totalHeight * 0.5, bz]} material={trimMat} castShadow>
+                <boxGeometry args={[0.18, totalHeight, 0.18]} />
+              </mesh>
+            )),
+          )}
+        </group>
+      )}
+
+      {/* L-Shape Side Annex */}
+      {building.annex && (
+        <group
+          position={[
+            (building.annex.side === 'east' ? 1 : -1) * (fpW * 0.5 + building.annex.width * 0.5 - 0.1),
+            building.foundationHeight,
+            0,
+          ]}
+        >
+          <mesh position={[0, 1.4, 0]} material={wallMat} castShadow receiveShadow>
+            <boxGeometry args={[building.annex.width, 2.8, building.annex.depth]} />
+          </mesh>
+          {!hideRoof && (
+            <mesh position={[0, 2.95, 0]} rotation={[0, 0, building.annex.side === 'east' ? -0.25 : 0.25]} material={roofMat} castShadow>
+              <boxGeometry args={[building.annex.width + 0.5, 0.15, building.annex.depth + 0.5]} />
+            </mesh>
+          )}
+        </group>
+      )}
     </group>
   );
 };

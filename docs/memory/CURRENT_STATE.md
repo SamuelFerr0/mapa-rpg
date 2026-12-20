@@ -1,7 +1,7 @@
 # CURRENT_STATE.md — Estado Atual do Projeto
 
-**Data**: 2026-12-18
-**Checkpoint atual**: ETAPA 10 concluída e verificada (10/10 etapas concluídas — `npm run typecheck` OK, `npm test` 10 arquivos / 57 testes passando em 2.28s, `npm run build` 2908 módulos em 21.27s; `deno` não instalado na VM).
+**Data**: 2026-12-19
+**Checkpoint atual**: TAREFA P1 concluída (`world-v3` como motor único em `SoloPage.tsx`, persistência `WorldDefinition` em `SoloCampaign.world` / `solo_world_v3_*`, `public/assets` reduzido para 23 MB com modelos `.glb` Draco/WebP <= 1,5 MB).
 
 ## Situação da plataforma após últimas atualizações
 - **Site em produção (`https://mapa-rpg.vercel.app`)**: ativo (HTTP 200), protegido por `AuthGate` (Magic Link) em todas as rotas, sem erros de console na tela inicial. *(As alterações locais das Etapas 1–10 ainda aguardam commit/deploy na Vercel.)*

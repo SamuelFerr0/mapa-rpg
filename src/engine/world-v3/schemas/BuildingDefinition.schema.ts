@@ -113,6 +113,19 @@ export const BuildingDefinitionSchema = z.object({
   trimMaterial: z.string(),
   hasChimney: z.boolean().default(false),
   hasBellTower: z.boolean().default(false),
+  wallTint: z.string().optional(),
+  roofTint: z.string().optional(),
+  hasPorch: z.boolean().default(false),
+  hasHalfTimber: z.boolean().default(false),
+  hasSign: z.boolean().default(false),
+  isAbandoned: z.boolean().default(false),
+  annex: z
+    .object({
+      width: z.number().positive(),
+      depth: z.number().positive(),
+      side: z.enum(['east', 'west']),
+    })
+    .optional(),
   floors: z.array(FloorDefinitionSchema).min(1),
   exteriorProps: z.array(FurniturePlacementSchema).default([]),
 });

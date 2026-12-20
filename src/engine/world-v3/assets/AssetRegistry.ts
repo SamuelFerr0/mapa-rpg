@@ -8,7 +8,7 @@ const MODEL = (
   fileOverride?: string,
 ): AssetMetadata => ({
   id,
-  file: fileOverride ?? `/assets/polyhaven/models/${id}/${id}_1k.gltf`,
+  file: fileOverride ?? `/assets/polyhaven/models/${id}/${id}_1k.glb`,
   category,
   dimensions,
   origin: 'bottom-center',

@@ -142,6 +142,7 @@ export interface SoloCampaign {
   pendingRolls?: SoloRollRequest[];
   knowledge?: KnowledgeEntry[];
   rulesConfig?: CampaignRulesConfig;
+  world?: import('@/engine/world-v3/schemas/WorldDefinition.schema').WorldDefinition;
   revision: number;
   createdAt: string;
   updatedAt: string;

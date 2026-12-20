@@ -38,14 +38,14 @@ import {
   createSurvivalHorrorRules,
   getDynamicSheetFields,
 } from '@/lib/campaign-rules';
-import { aabbIntersects2D, computeObjectAABB } from '@/lib/spatial-validator';
 import { useSupabaseAuth } from '@/hooks/useSupabaseAuth';
 import { rollExpression, type RollResult } from '@/lib/dice';
 import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
-import { buildProceduralFallback, extendMapFromDoor, generateMapScene } from '@/lib/map-generation';
 import { CampaignWorldCoordinator } from '@/engine/world-v3/campaign/CampaignWorldCoordinator';
+import { planWorldWithAI } from '@/lib/world-plan-client';
 import { WorldRenderer } from '@/engine/world-v3/rendering/WorldRenderer';
 import type { LocationDefinition } from '@/engine/world-v3/schemas/LocationDefinition.schema';
+import type { WorldDefinition } from '@/engine/world-v3/schemas/WorldDefinition.schema';
 import { compileFloorplanIRToScene } from '@/lib/floorplan-ir';
 import { extractFloorplanFromImageFile } from '@/lib/sketch-analyzer';
 import { aiClient, BROWSER_MODELS, supportsBrowserAI } from '@/lib/ai-client';
@@ -131,7 +131,7 @@ import {
   DEFAULT_CAMERA_GROUND_BASIS,
   smoothAngleLerp,
 } from '@/lib/camera-movement';
-import type { Character, SceneObject } from '@/types';
+import type { Character } from '@/types';
 
 function errorMessage(error: unknown) {
   if (error instanceof Error) return error.message;
@@ -324,95 +324,105 @@ export default function SoloPage() {
     }
   }, []);
 
-  const generateMap = useCallback(async (description: string, name: string, variation = 0) => {
-    const locKey = (name.trim() || 'cena').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const cacheStorageKey = `solo_location_maps_${campaignRef.current.id}`;
-    const readCache = (): Record<string, SoloMap> => {
+  const buildStableLocationId = (name: string, parentId?: string) => {
+    const slug = (name.trim() || 'cena')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'cena';
+    return parentId ? `${parentId}__${slug}` : slug;
+  };
+
+  useEffect(() => {
+    const worldKey = `solo_world_v3_${campaign.id}`;
+    let worldToRestore: WorldDefinition | undefined = campaign.world;
+    if (!worldToRestore) {
       try {
-        return JSON.parse(localStorage.getItem(cacheStorageKey) || '{}') as Record<string, SoloMap>;
+        const raw = localStorage.getItem(worldKey);
+        if (raw) worldToRestore = JSON.parse(raw) as WorldDefinition;
       } catch {
-        return {};
+        // ignore parse errors
       }
-    };
-    const writeCache = (cache: Record<string, SoloMap>) => {
+    }
+    if (worldToRestore && worldToRestore.locations) {
+      const restored = worldCoordinatorRef.current.restoreWorld(worldToRestore);
+      setV3Location(restored.activeLocation);
+    } else {
+      setV3Location(null);
+    }
+  }, [campaign.id, campaign.world]);
+
+  const generateMap = useCallback(async (description: string, name: string, variation = 0) => {
+    const currentCampaign = campaignRef.current;
+    const currentWorld = worldCoordinatorRef.current.getState().world ?? currentCampaign.world ?? null;
+    const scope = /interior|dentro|sala|ferraria|igreja|mans[aã]o|taverna/i.test(description) ? 'interior' : 'region';
+    const parentId = scope === 'interior' ? currentWorld?.activeLocationId : undefined;
+    const locKey = buildStableLocationId(name, parentId);
+    const worldStorageKey = `solo_world_v3_${currentCampaign.id}`;
+
+    const writeWorldCache = (world: WorldDefinition) => {
       try {
-        localStorage.setItem(cacheStorageKey, JSON.stringify(cache));
+        localStorage.setItem(worldStorageKey, JSON.stringify(world));
       } catch {
         // ignore quota errors
       }
     };
 
-    // Salva o mapa atual antes de trocar de local
-    const currentMap = campaignRef.current.map;
-    if (currentMap && currentMap.objects.length > 0) {
-      const currentKey = (currentMap.name || 'cena').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const cache = readCache();
-      cache[currentKey] = currentMap;
-      writeCache(cache);
+    if (currentWorld && !worldCoordinatorRef.current.getState().world) {
+      worldCoordinatorRef.current.restoreWorld(currentWorld);
     }
 
-    // Se já visitou este local e não é um pedido explícito de variação, restaura o mapa salvo
-    if (variation === 0) {
-      const cachedMap = readCache()[locKey];
-      if (cachedMap && cachedMap.objects.length > 0) {
-        commit((current) => ({
-          ...current,
-          map: cachedMap,
-          playerPosition: { x: 0, y: 0, z: 3 },
-          messages: [
-            ...current.messages,
-            createSoloMessage('system', `🗺️ Mapa restaurado: ${cachedMap.name} (${cachedMap.objects.length} peças preservadas).`),
-          ],
-        }));
-        return cachedMap;
-      }
-    }
-
+    const existingLoc = variation === 0 ? currentWorld?.locations[locKey] : undefined;
     setGeneratingMap(true);
     try {
+      const worldPlan = existingLoc
+        ? undefined
+        : await planWorldWithAI({
+            name: name.trim() || 'Cena da campanha',
+            description: description.trim(),
+            memorySummary: currentCampaign.summary,
+            scope,
+            seed: currentCampaign.id,
+            provider,
+          });
       const v3Result = await worldCoordinatorRef.current.handleTransition(
-        campaign.id,
+        currentCampaign.id,
         {
-          action: 'enter_new',
+          action: existingLoc ? 'return' : 'enter_new',
           locationId: locKey,
-          scope: /interior|dentro|sala|ferraria|igreja|mans[aã]o|taverna/i.test(description) ? 'interior' : 'region',
+          parentLocationId: parentId,
+          scope,
           name: name.trim() || 'Cena da campanha',
           description: description.trim(),
           requirements: [],
         },
+        currentCampaign.summary,
+        worldPlan,
       );
-      if (v3Result.activeLocation) {
-        setV3Location(v3Result.activeLocation);
+
+      if (v3Result.status === 'failed' || !v3Result.world || !v3Result.activeLocation) {
+        throw new Error(v3Result.error || 'Falha ao gerar mundo 3D v3.');
       }
 
-      let scene: ReturnType<typeof buildProceduralFallback>;
-      try {
-        scene = await generateMapScene(description, variation);
-      } catch {
-        scene = buildProceduralFallback(description, variation);
-      }
-      const map: SoloMap = {
-        id: createLocalId(),
-        name: name.trim() || 'Cena da campanha',
-        description: description.trim(),
-        objects: scene.objects,
-        environment: scene.environment,
-        updatedAt: new Date().toISOString(),
-      };
-      const cache = readCache();
-      cache[locKey] = map;
-      writeCache(cache);
+      setV3Location(v3Result.activeLocation);
+      writeWorldCache(v3Result.world);
+
       commit((current) => ({
         ...current,
-        map,
+        world: v3Result.world ?? current.world,
         playerPosition: { x: 0, y: 0, z: 3 },
         messages: [
           ...current.messages,
-          createSoloMessage('system', `🗺️ Mapa criado: ${map.name} (${scene.objects.length} peças organizadas).`),
+          createSoloMessage(
+            'system',
+            existingLoc
+              ? `🗺️ Local restaurado: ${v3Result.activeLocation?.name} (${v3Result.activeLocation?.buildings.length ?? 0} construções preservadas).`
+              : `🗺️ Mundo 3D criado: ${v3Result.activeLocation?.name} (${v3Result.activeLocation?.buildings.length ?? 0} construções).`,
+          ),
         ],
       }));
-      void persistGeneratedMap(map);
-      return map;
+      return v3Result.activeLocation;
     } catch (error) {
       commit((current) => ({
         ...current,
@@ -425,7 +435,7 @@ export default function SoloPage() {
     } finally {
       setGeneratingMap(false);
     }
-  }, [commit, persistGeneratedMap]);
+  }, [commit]);
 
   const changeProvider = (next: AIProvider) => {
     setProvider(next);
@@ -610,7 +620,7 @@ export default function SoloPage() {
       if (userId) void indexCampaignMessage(campaignRef.current, masterMessage, userId);
 
       const explicitLoc = detectExplicitLocationChange(action, base.map?.description);
-      const shouldBuildMap = turn.map.action === 'create' || Boolean(explicitLoc?.changed) || !campaignRef.current.map;
+      const shouldBuildMap = turn.map.action === 'create' || Boolean(explicitLoc?.changed) || (!campaignRef.current.world && !campaignRef.current.map);
 
       if (shouldBuildMap) {
         const mapDescription = [
@@ -1096,73 +1106,6 @@ export default function SoloPage() {
     applyWorldDeltaMove(move.dx, move.dz, snapAngle);
   }, [applyWorldDeltaMove]);
 
-  const movePlayerTo = useCallback((target: { x: number; z: number }) => {
-    const clampedX = Math.min(30, Math.max(-30, Number(target.x.toFixed(2))));
-    const clampedZ = Math.min(30, Math.max(-30, Number(target.z.toFixed(2))));
-    const activeNpcId = selectedNpcId && campaignRef.current.map?.objects.some((item) => item.id === selectedNpcId)
-      ? selectedNpcId
-      : null;
-
-    if (activeNpcId) {
-      commit((current) => {
-        if (!current.map) return current;
-        return {
-          ...current,
-          map: {
-            ...current.map,
-            objects: current.map.objects.map((item) => {
-              if (item.id !== activeNpcId) return item;
-              const dx = clampedX - item.position.x;
-              const dz = clampedZ - item.position.z;
-              return {
-                ...item,
-                position: { x: clampedX, y: item.position.y, z: clampedZ },
-                rotationY: (Math.abs(dx) > 0.05 || Math.abs(dz) > 0.05) ? Math.atan2(dx, dz) : item.rotationY,
-              };
-            }),
-          },
-        };
-      });
-      return;
-    }
-
-    const isBlockedAt = (px: number, pz: number) => {
-      const objects = campaignRef.current.map?.objects || [];
-      const playerBox = { minX: px - 0.35, maxX: px + 0.35, minY: 0, maxY: 1.8, minZ: pz - 0.35, maxZ: pz + 0.35 };
-      return objects.some((obj) => {
-        if (obj.kind === 'floor' || obj.kind === 'ceiling' || obj.kind === 'light' || obj.variant === 'rug') return false;
-        if (obj.kind === 'door' && obj.open === true) return false;
-        return aabbIntersects2D(playerBox, computeObjectAABB(obj), 0.02);
-      });
-    };
-
-    const currentPos = campaignRef.current.playerPosition;
-    let nextX = clampedX;
-    let nextZ = clampedZ;
-    if (isBlockedAt(nextX, nextZ)) {
-      if (!isBlockedAt(nextX, currentPos.z)) {
-        nextZ = currentPos.z;
-      } else if (!isBlockedAt(currentPos.x, nextZ)) {
-        nextX = currentPos.x;
-      } else {
-        return;
-      }
-    }
-
-    const dx = nextX - currentPos.x;
-    const dz = nextZ - currentPos.z;
-    if (Math.abs(dx) > 0.05 || Math.abs(dz) > 0.05) {
-      setPlayerRotation(Math.atan2(dx, dz));
-    }
-    commit((current) => ({
-      ...current,
-      playerPosition: {
-        x: clampedX,
-        y: current.playerPosition.y,
-        z: clampedZ,
-      },
-    }));
-  }, [commit, selectedNpcId]);
 
   useEffect(() => {
     const pressedKeys = new Set<string>();
@@ -1247,42 +1190,6 @@ export default function SoloPage() {
     };
   }, [moveRelative]);
 
-  const exploreDoor = useCallback(async (door: SceneObject) => {
-    const current = campaignRef.current;
-    if (!current.map || isWorking) return;
-    setGeneratingMap(true);
-    try {
-      const latestMaster = [...current.messages].reverse().find((item) => item.role === 'master');
-      const context = [current.map.description, latestMaster?.content, current.summary].filter(Boolean).join('\n\n');
-      const extended = await extendMapFromDoor(current.map.objects, door, current.playerPosition, context);
-      const updatedMap: SoloMap = {
-        ...current.map,
-        objects: extended.objects,
-        updatedAt: new Date().toISOString(),
-      };
-      setPlayerRotation(Math.atan2(
-        extended.nextPlayerPosition.x - current.playerPosition.x,
-        extended.nextPlayerPosition.z - current.playerPosition.z,
-      ));
-      commit((latest) => ({
-        ...latest,
-        map: updatedMap,
-        playerPosition: extended.nextPlayerPosition,
-        messages: [
-          ...latest.messages,
-          createSoloMessage('system', `🚪 Você abriu a porta e o mapa se estendeu para uma nova área (${extended.objects.length} objetos).`),
-        ],
-      }));
-      void persistGeneratedMap(updatedMap);
-      const base = campaignRef.current;
-      const action = 'Abro a porta e avanço para explorar o próximo cômodo.';
-      const userMessage = createSoloMessage('user', action);
-      commit((latest) => ({ ...latest, messages: [...latest.messages, userMessage] }));
-      await runMasterTurn(action, base);
-    } finally {
-      setGeneratingMap(false);
-    }
-  }, [commit, isWorking, persistGeneratedMap, runMasterTurn]);
 
   const effectiveVisual = useMemo(
     () => campaign.character.visual ?? createCharacterVisualProfile(campaign.character.description || '', campaign.character.archetype),
@@ -1758,7 +1665,69 @@ export default function SoloPage() {
         {/* Tabuleiro 3D em tela cheia */}
         <section className="relative min-h-[540px] flex-1 overflow-hidden bg-[#090605] lg:h-full">
           {v3Location ? (
-            <WorldRenderer location={v3Location} className="h-full w-full" />
+            <WorldRenderer
+              location={v3Location}
+              className="h-full w-full"
+              playerCharacter={playerCharacter}
+              playerPosition={campaign.playerPosition}
+              onPlayerMove={(pos) => commit((current) => ({ ...current, playerPosition: pos }))}
+              npcs={v3Location.npcs}
+              selectedNpcId={selectedNpcId}
+              onNpcClick={(npc) => setSelectedNpcId((prev) => prev === npc.id ? null : npc.id)}
+              onPoiClick={(poi) => {
+                if (isWorking) return;
+                const currentCampaign = campaignRef.current;
+                const posKey = `solo_world_positions_${currentCampaign.id}`;
+                const readPositions = (): Record<string, { x: number; y: number; z: number }> => {
+                  try {
+                    return JSON.parse(localStorage.getItem(posKey) || '{}') as Record<string, { x: number; y: number; z: number }>;
+                  } catch {
+                    return {};
+                  }
+                };
+                const positions = readPositions();
+                positions[v3Location.id] = currentCampaign.playerPosition;
+                try {
+                  localStorage.setItem(posKey, JSON.stringify(positions));
+                } catch {
+                  // ignore quota
+                }
+                const targetId = poi.linkedLocationId || `${v3Location.id}__${poi.id}`;
+                const currentWorld = worldCoordinatorRef.current.getState().world ?? currentCampaign.world;
+                const isReturning = Boolean(currentWorld?.locations[targetId]);
+                const isExitingToParent = targetId === v3Location.parentLocationId;
+                void worldCoordinatorRef.current.handleTransition(
+                  currentCampaign.id,
+                  {
+                    action: isReturning ? 'return' : 'enter_new',
+                    locationId: targetId,
+                    parentLocationId: isExitingToParent ? undefined : v3Location.id,
+                    scope: isExitingToParent ? 'region' : 'interior',
+                    name: poi.name,
+                    description: poi.description,
+                    requirements: [],
+                  },
+                  currentCampaign.summary,
+                ).then((res) => {
+                  if (res.world && res.activeLocation) {
+                    setV3Location(res.activeLocation);
+                    const restoredPos = positions[res.activeLocation.id] ?? res.activeLocation.spawnPoint;
+                    try {
+                      localStorage.setItem(`solo_world_v3_${currentCampaign.id}`, JSON.stringify(res.world));
+                    } catch {
+                      // ignore
+                    }
+                    commit((current) => ({
+                      ...current,
+                      world: res.world ?? current.world,
+                      playerPosition: restoredPos,
+                    }));
+                  }
+                });
+              }}
+              cameraBasisRef={cameraBasisRef}
+              cameraKeyboardEnabled={false}
+            />
           ) : campaign.map ? (
             <GameScene
               key={campaign.map.id}
@@ -1767,8 +1736,6 @@ export default function SoloPage() {
               environment={campaign.map.environment}
               quality="medium"
               selectedNpcId={selectedNpcId}
-              onFloorClick={movePlayerTo}
-              onDoorClick={(door) => void exploreDoor(door)}
               onNpcClick={(npc) => setSelectedNpcId((prev) => prev === npc.id ? null : npc.id)}
               cameraBasisRef={cameraBasisRef}
               cameraKeyboardEnabled={false}
@@ -1789,7 +1756,7 @@ export default function SoloPage() {
           <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-3">
             <div className="glass-panel px-3 py-2">
               <p className="text-[10px] uppercase tracking-[0.18em] text-[#b09884]">Local atual</p>
-              <h2 className="font-serif text-base font-bold text-[#fbf0df]">{campaign.map?.name || 'Cena ainda não criada'}</h2>
+              <h2 className="font-serif text-base font-bold text-[#fbf0df]">{v3Location?.name || campaign.map?.name || 'Cena ainda não criada'}</h2>
               {isSupabaseConfigured && cloudStatus !== 'idle' && (
                 <p className={`mt-0.5 flex items-center gap-1 text-[10px] ${cloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`}>
                   <Cloud size={11} /> {cloudStatus === 'saving' ? 'Salvando mapa...' : cloudStatus === 'saved' ? 'Mapa salvo na nuvem' : 'Salvo localmente; nuvem indisponível'}

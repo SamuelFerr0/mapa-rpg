@@ -163,6 +163,7 @@ export const supabaseSoloCampaignStore = {
       pendingRolls,
       knowledge: Array.isArray(campaignMeta?.knowledge) ? campaignMeta.knowledge : [],
       rulesConfig: normalizeCampaignRules(campaignMeta?.rulesConfig),
+      world: campaignMeta?.world,
       revision: Number(campaign.revision || 0),
       createdAt: campaign.created_at,
       updatedAt: campaign.updated_at,
@@ -190,6 +191,7 @@ export const supabaseSoloCampaignStore = {
         __campaignMeta: {
           knowledge: campaign.knowledge || [],
           rulesConfig: campaign.rulesConfig,
+          world: campaign.world,
           oocMessageIds: campaign.messages.filter((m) => m.channel === 'ooc').map((m) => m.id),
         },
       },

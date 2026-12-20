@@ -24,10 +24,22 @@ export class CampaignWorldCoordinator {
     return this.state;
   }
 
+  public restoreWorld(world: WorldDefinition): CoordinatorState {
+    const activeLocation = world.locations[world.activeLocationId] ?? Object.values(world.locations)[0] ?? null;
+    this.state = {
+      status: 'ready',
+      world,
+      activeLocation,
+      error: null,
+    };
+    return this.state;
+  }
+
   public async handleTransition(
     campaignId: string,
     transition: SceneTransition,
     campaignContext?: string,
+    worldPlan?: import('../schemas/WorldPlan.schema').WorldPlan,
   ): Promise<CoordinatorState> {
     if (transition.action === 'none' || transition.action === 'stay') {
       return this.state;
@@ -42,6 +54,7 @@ export class CampaignWorldCoordinator {
         transition,
         campaignContext,
         previousWorldState: this.state.world,
+        worldPlan,
       });
 
       this.state = {

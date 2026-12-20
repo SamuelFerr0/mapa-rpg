@@ -1,6 +1,6 @@
 # ASSET_LICENSES.md — Biblioteca Local de Modelos 3D e Materiais PBR
 
-Todos os modelos 3D (`.gltf` + `.bin` + texturas) e conjuntos de materiais PBR (Diffuse, Normal, Roughness, AO) listados abaixo estão armazenados localmente em `public/assets/polyhaven/` e são licenciados sob **CC0 1.0 Universal (Public Domain)** via **Poly Haven** (`https://polyhaven.com`).
+Todos os modelos 3D (`.glb` otimizados com Draco + texturas WebP <= 1k via `@gltf-transform/cli`) e conjuntos de materiais PBR (Diffuse, Normal, Roughness, AO) listados abaixo estão armazenados localmente em `public/assets/polyhaven/` e são licenciados sob **CC0 1.0 Universal (Public Domain)** via **Poly Haven** (`https://polyhaven.com`).
 
 ## Modelos 3D (46 modelos locais)
 - **Mobiliário**: `ArmChair_01`, `bar_chair_round_01`, `GothicBed_01`, `GothicCabinet_01`, `metal_office_desk`, `Shelf_01`, `Sofa_01`, `wooden_bookshelf_worn`, `WoodenChair_01`, `WoodenTable_01`, `ClassicConsole_01`, `ClassicNightstand_01`, `CoffeeTable_01`, `BarberShopChair_01`
