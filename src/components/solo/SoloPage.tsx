@@ -44,6 +44,8 @@ import { createLocalId, localWorkspace } from '@/lib/localWorkspace';
 import { CampaignWorldCoordinator } from '@/engine/world-v3/campaign/CampaignWorldCoordinator';
 import { planWorldWithAI } from '@/lib/world-plan-client';
 import { WorldRenderer } from '@/engine/world-v3/rendering/WorldRenderer';
+import { resolvePlayerMove } from '@/engine/world-v3/core/WorldNavigation';
+import { TerrainField } from '@/engine/world-v3/terrain/TerrainField';
 import type { LocationDefinition } from '@/engine/world-v3/schemas/LocationDefinition.schema';
 import type { WorldDefinition } from '@/engine/world-v3/schemas/WorldDefinition.schema';
 import { compileFloorplanIRToScene } from '@/lib/floorplan-ir';
@@ -162,6 +164,13 @@ export default function SoloPage() {
   const [generatingMap, setGeneratingMap] = useState(false);
   const worldCoordinatorRef = useRef(new CampaignWorldCoordinator());
   const [v3Location, setV3Location] = useState<LocationDefinition | null>(null);
+  const v3Terrain = useMemo(
+    () => (v3Location ? new TerrainField(v3Location.seed, v3Location.biome, v3Location.terrainModifiers ?? []) : null),
+    [v3Location],
+  );
+  // movimento (teclado/D-pad) no mundo v3: usa colisão e altura reais, sem o limite antigo de ±30 m
+  const v3Ref = useRef<{ location: LocationDefinition; terrain: TerrainField } | null>(null);
+  v3Ref.current = v3Location && v3Terrain ? { location: v3Location, terrain: v3Terrain } : null;
   const [summarizing, setSummarizing] = useState(false);
   const [provider, setProvider] = useState<AIProvider>(() => aiClient.getProvider());
   const [model, setModel] = useState(() => aiClient.getBrowserModel());
@@ -217,11 +226,50 @@ export default function SoloPage() {
     setCampaign(next);
   }, []);
 
+  const saveTimerRef = useRef<number | null>(null);
+  const lastSeenCampaignRef = useRef<SoloCampaign>(campaign);
+
   useEffect(() => {
     campaignRef.current = campaign;
-    if (!soloCampaignStore.save(campaign)) setStorageWarning(true);
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+
+    // Andar muda só `playerPosition`: salva no máximo 1×/s (serializar a campanha com o mundo v3 a cada passo travava o jogo).
+    const prev = lastSeenCampaignRef.current as unknown as Record<string, unknown>;
+    const cur = campaign as unknown as Record<string, unknown>;
+    lastSeenCampaignRef.current = campaign;
+    const onlyPosition =
+      prev.id === cur.id &&
+      Object.keys(cur).every((k) => k === 'revision' || k === 'updatedAt' || k === 'playerPosition' || prev[k] === cur[k]);
+
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (onlyPosition) {
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        if (!soloCampaignStore.save(campaignRef.current)) setStorageWarning(true);
+      }, 1000);
+    } else if (!soloCampaignStore.save(campaign)) {
+      setStorageWarning(true);
+    }
   }, [campaign]);
+
+  // grava o que estiver pendente ao fechar a aba ou sair da tela
+  useEffect(() => {
+    const flush = () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        soloCampaignStore.save(campaignRef.current);
+      }
+    };
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      flush();
+    };
+  }, []);
 
   useEffect(() => {
     aiClient.setBrowserModel(model);
@@ -411,7 +459,7 @@ export default function SoloPage() {
       commit((current) => ({
         ...current,
         world: v3Result.world ?? current.world,
-        playerPosition: { x: 0, y: 0, z: 3 },
+        playerPosition: v3Result.activeLocation?.spawnPoint ?? current.playerPosition,
         messages: [
           ...current.messages,
           createSoloMessage(
@@ -1089,6 +1137,16 @@ export default function SoloPage() {
       return;
     }
 
+    const v3 = v3Ref.current;
+    if (v3) {
+      commit((current) => {
+        const p = current.playerPosition;
+        const next = resolvePlayerMove(p, { x: p.x + dx, z: p.z + dz }, v3.location, v3.terrain);
+        return { ...current, playerPosition: { x: Number(next.x.toFixed(3)), y: next.y, z: Number(next.z.toFixed(3)) } };
+      });
+      return;
+    }
+
     setPlayerRotation((prev) => (snapAngle ? targetRotation : smoothAngleLerp(prev, targetRotation, 0.55)));
     commit((current) => ({
       ...current,
@@ -1135,6 +1193,7 @@ export default function SoloPage() {
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (v3Ref.current) return; // no mundo v3 o WASD é tratado dentro do WorldRenderer
       const target = event.target as HTMLElement | null;
       if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target?.tagName || '')) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -1726,7 +1785,7 @@ export default function SoloPage() {
                 });
               }}
               cameraBasisRef={cameraBasisRef}
-              cameraKeyboardEnabled={false}
+              cameraKeyboardEnabled
             />
           ) : campaign.map ? (
             <GameScene

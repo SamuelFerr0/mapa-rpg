@@ -32,6 +32,8 @@ function getFootprintForFunction(
       return { width: 10 + Math.round(rng() * 2), depth: 8 + Math.round(rng() * 2), defaultFloors: 1 };
     case 'tavern':
       return { width: 13 + Math.round(rng() * 2), depth: 10 + Math.round(rng() * 2), defaultFloors: 2 };
+    case 'laboratory':
+      return { width: 14 + Math.round(rng() * 3), depth: 10 + Math.round(rng() * 2), defaultFloors: 1 };
     case 'rural_house':
     default:
       return {
@@ -42,10 +44,58 @@ function getFootprintForFunction(
   }
 }
 
+interface RolledShape {
+  width: number;
+  depth: number;
+  defaultFloors: number;
+  /** sorteio do telhado (só rural_house/generic); null nos demais */
+  roofRoll: number | null;
+  annex?: { width: number; depth: number; side: 'east' | 'west' };
+}
+
+/**
+ * Sorteia a forma do prédio. A ORDEM das chamadas ao `rng` é a mesma do gerador antigo
+ * (pegada -> telhado -> anexo), então o resultado de seeds já existentes não muda.
+ */
+function rollShape(fn: BuildingFunction, rng: () => number): RolledShape {
+  const { width, depth, defaultFloors } = getFootprintForFunction(fn, rng);
+  const roofRoll = fn === 'rural_house' || fn === 'generic' ? rng() : null;
+  const hasAnnex = (fn === 'rural_house' || fn === 'tavern') && rng() < 0.35;
+  const annex = hasAnnex
+    ? {
+        width: 3.5 + Math.round(rng() * 1.5),
+        depth: 4 + Math.round(rng() * 2),
+        side: (rng() < 0.5 ? 'east' : 'west') as 'east' | 'west',
+      }
+    : undefined;
+  return { width, depth, defaultFloors, roofRoll, annex };
+}
+
+/** Quanto o prédio avança à frente da fachada (degraus, varanda, placa) para reservar espaço. */
+export const BUILDING_FRONT_EXTENSION = 2.3;
+
+/**
+ * Pegada real do prédio ANTES de gerá-lo, para o planejador reservar lotes do tamanho certo.
+ * `width` já inclui o anexo (conservador: simétrico).
+ */
+export function planBuildingFootprint(
+  seed: string,
+  id: string,
+  fn: BuildingFunction,
+): { width: number; depth: number; annexWidth: number; annexShift: number } {
+  const rng = createSeededRng(deriveSeed(seed, id));
+  const shape = rollShape(fn, rng);
+  const annexWidth = shape.annex ? shape.annex.width : 0;
+  // 'east' = +X local. O retângulo total (corpo + anexo) fica deslocado para o lado do anexo.
+  const annexShift = shape.annex ? (shape.annex.side === 'east' ? 1 : -1) * (shape.annex.width / 2) : 0;
+  return { width: shape.width + annexWidth, depth: shape.depth, annexWidth, annexShift };
+}
+
 export function generateBuilding(seed: string, req: BuildingRequest): BuildingDefinition {
   const rng = createSeededRng(deriveSeed(seed, req.id));
   const styleProfile = getStyleProfile(req.style);
-  const { width, depth, defaultFloors } = getFootprintForFunction(req.buildingFunction, rng);
+  const shape = rollShape(req.buildingFunction, rng);
+  const { width, depth, defaultFloors } = shape;
   const floorCount = req.floorCount ?? defaultFloors;
   const hasBasement = req.hasBasement ?? (req.buildingFunction === 'mansion');
 
@@ -69,20 +119,13 @@ export function generateBuilding(seed: string, req: BuildingRequest): BuildingDe
   const roofType =
     req.buildingFunction === 'church'
       ? 'spire'
-      : req.buildingFunction === 'rural_house' || req.buildingFunction === 'generic'
-        ? rng() < 0.5
+      : shape.roofRoll !== null
+        ? shape.roofRoll < 0.5
           ? 'gable'
           : 'hip'
         : styleProfile.roofType;
 
-  const hasAnnex = (req.buildingFunction === 'rural_house' || req.buildingFunction === 'tavern') && rng() < 0.35;
-  const annex = hasAnnex
-    ? {
-        width: 3.5 + Math.round(rng() * 1.5),
-        depth: 4 + Math.round(rng() * 2),
-        side: (rng() < 0.5 ? 'east' : 'west') as 'east' | 'west',
-      }
-    : undefined;
+  const annex = shape.annex;
 
   const exteriorProps: FurniturePlacement[] = [];
   if (req.buildingFunction === 'smithy') {

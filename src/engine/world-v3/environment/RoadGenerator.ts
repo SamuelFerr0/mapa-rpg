@@ -4,6 +4,7 @@ import type { BiomeType } from '../schemas/WorldBrief.schema';
 import type { StreetPolyline } from '../planning/SettlementPlanner';
 import { getBiomeProfile } from '../terrain/BiomeSystem';
 import type { TerrainField } from '../terrain/TerrainField';
+import { getBuildingDoor } from '../core/CollisionWorld';
 
 function resamplePolyline(
   rawPoints: Array<{ x: number; y: number; z: number }>,
@@ -36,6 +37,7 @@ function findNearestStreetPoint(
   streets: StreetPolyline[],
   forwardX?: number,
   forwardZ?: number,
+  minDot = 0.85,
 ): { x: number; y: number; z: number } | null {
   let bestDistSq = Infinity;
   let best: { x: number; y: number; z: number } | null = null;
@@ -44,23 +46,24 @@ function findNearestStreetPoint(
     for (let i = 0; i < st.points.length - 1; i++) {
       const a = st.points[i];
       const b = st.points[i + 1];
-      const abx = b.x - a.x;
-      const abz = b.z - a.z;
-      const lenSq = abx * abx + abz * abz;
-      const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - a.x) * abx + (pz - a.z) * abz) / lenSq)) : 0;
-      const cx = a.x + abx * t;
-      const cz = a.z + abz * t;
-      const dx = cx - px;
-      const dz = cz - pz;
-      const dSq = dx * dx + dz * dz;
-      if (forwardX !== undefined && forwardZ !== undefined) {
-        const d = Math.sqrt(dSq) || 1;
-        const dot = (dx / d) * forwardX + (dz / d) * forwardZ;
-        if (dot < 0.5) continue;
-      }
-      if (dSq < bestDistSq) {
-        bestDistSq = dSq;
-        best = { x: cx, y: a.y + (b.y - a.y) * t, z: cz };
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const n = Math.max(1, Math.ceil(len / 1.0));
+      for (let k = 0; k <= n; k++) {
+        const t = k / n;
+        const cx = a.x + (b.x - a.x) * t;
+        const cz = a.z + (b.z - a.z) * t;
+        const dx = cx - px;
+        const dz = cz - pz;
+        const dSq = dx * dx + dz * dz;
+        if (forwardX !== undefined && forwardZ !== undefined) {
+          const d = Math.sqrt(dSq) || 1;
+          const dot = (dx / d) * forwardX + (dz / d) * forwardZ;
+          if (dot < minDot) continue;
+        }
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          best = { x: cx, y: a.y + (b.y - a.y) * t, z: cz };
+        }
       }
     }
   }
@@ -76,7 +79,7 @@ export function generateRoads(
   buildings: BuildingDefinition[],
   waterBodies: WaterBody[],
   streets: StreetPolyline[] = [],
-  lotStreetPoints?: Array<{ x: number; y: number; z: number }>,
+  _lotStreetPoints?: Array<{ x: number; y: number; z: number }>,
 ): RoadSegment[] {
   const profile = getBiomeProfile(biome);
   const roads: RoadSegment[] = [];
@@ -93,26 +96,25 @@ export function generateRoads(
     });
   }
 
-  // 2. Connect each building's front door to the nearest point on the street graph
+  // 2. Liga a porta de cada prédio (a porta REAL desenhada) ao ponto mais próximo da rua à frente
   if (streets.length > 0) {
     buildings.forEach((b, idx) => {
       const sin = Math.sin(b.rotationY);
       const cos = Math.cos(b.rotationY);
-      const doorOffset = b.footprint.depth * 0.5 + 0.6;
-      const nearest =
-        lotStreetPoints?.[idx] ??
-        findNearestStreetPoint(b.position.x, b.position.z, streets, sin, cos) ??
-        findNearestStreetPoint(b.position.x, b.position.z, streets);
-      if (nearest) {
-        const distToStreet = Math.hypot(nearest.x - b.position.x, nearest.z - b.position.z);
-        const clampedOffset = Math.min(doorOffset, distToStreet * 0.8);
-        const doorX = b.position.x + sin * clampedOffset;
-        const doorZ = b.position.z + cos * clampedOffset;
+      const door = getBuildingDoor(b);
+      const inFront = findNearestStreetPoint(door.outside.x, door.outside.z, streets, sin, cos);
+      const near =
+        inFront && Math.hypot(inFront.x - door.outside.x, inFront.z - door.outside.z) <= 16 ? inFront : null;
+      // sem rua à frente: segue em linha reta para a frente (praça ou gramado)
+      const ahead = {
+        x: door.outside.x + sin * 3.0,
+        y: terrain.heightAt(door.outside.x + sin * 3.0, door.outside.z + cos * 3.0),
+        z: door.outside.z + cos * 3.0,
+      };
+      const nearest = near ?? ahead;
+      {
         const pathPoints = resamplePolyline(
-          [
-            { x: doorX, y: terrain.heightAt(doorX, doorZ), z: doorZ },
-            nearest,
-          ],
+          [{ x: door.outside.x, y: terrain.heightAt(door.outside.x, door.outside.z), z: door.outside.z }, nearest],
           terrain,
           1.0,
         );

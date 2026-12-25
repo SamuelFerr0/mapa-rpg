@@ -1,11 +1,23 @@
 import type { BuildingDefinition } from '../schemas/BuildingDefinition.schema';
 import type { LocationDefinition } from '../schemas/LocationDefinition.schema';
 import type { TerrainField } from '../terrain/TerrainField';
+import {
+  inferHint,
+  isBlockedAtGround,
+  resolveCircleMove,
+  surfaceAt,
+  type FloorHint,
+} from './CollisionWorld';
 
 export interface Vec3Point {
   x: number;
   y: number;
   z: number;
+}
+
+export interface PlayerPose extends Vec3Point {
+  floor: number;
+  buildingId: string | null;
 }
 
 export function clampToLocationBounds(
@@ -23,8 +35,7 @@ export function clampToLocationBounds(
 }
 
 /**
- * Checks if a 2D point (x, z) collides with any building's exterior wall segments,
- * leaving a doorway gap on the front (+Z) wall.
+ * Há parede sólida (do térreo) neste ponto? Usa a mesma geometria que o renderer desenha.
  */
 export function isBlockedByBuildingWalls(
   x: number,
@@ -32,59 +43,35 @@ export function isBlockedByBuildingWalls(
   buildings: BuildingDefinition[],
   playerRadius = 0.4,
 ): boolean {
-  const wallThickness = 0.45 + playerRadius;
-  const doorHalfWidth = 1.25;
-
-  for (const b of buildings) {
-    const dx = x - b.position.x;
-    const dz = z - b.position.z;
-    const cos = Math.cos(b.rotationY);
-    const sin = Math.sin(b.rotationY);
-    const lx = dx * cos - dz * sin;
-    const lz = dx * sin + dz * cos;
-
-    const hw = b.footprint.width * 0.5;
-    const hd = b.footprint.depth * 0.5;
-
-    if (Math.abs(lx) > hw + wallThickness || Math.abs(lz) > hd + wallThickness) {
-      continue;
-    }
-
-    // Back wall (-hd)
-    if (Math.abs(lz + hd) <= wallThickness && Math.abs(lx) <= hw + wallThickness) return true;
-    // Left wall (-hw)
-    if (Math.abs(lx + hw) <= wallThickness && Math.abs(lz) <= hd + wallThickness) return true;
-    // Right wall (+hw)
-    if (Math.abs(lx - hw) <= wallThickness && Math.abs(lz) <= hd + wallThickness) return true;
-    // Front wall (+hd) with door gap at |lx| < doorHalfWidth
-    if (Math.abs(lz - hd) <= wallThickness && Math.abs(lx) <= hw + wallThickness) {
-      if (Math.abs(lx) >= doorHalfWidth) return true;
-    }
-  }
-  return false;
+  return isBlockedAtGround(x, z, buildings, playerRadius);
 }
 
+/**
+ * Move o jogador do ponto `from` para `to` sem atravessar paredes (varredura em passos curtos,
+ * com deslize) e devolve a altura certa da superfície (terreno, piso do andar, escada ou degrau).
+ */
 export function resolvePlayerMove(
   from: Vec3Point,
   to: { x: number; z: number },
   location: LocationDefinition,
   terrain: TerrainField,
-): Vec3Point {
+  hint?: FloorHint | null,
+): PlayerPose {
   const clamped = clampToLocationBounds(to.x, to.z, location.bounds);
-  let nextX = clamped.x;
-  let nextZ = clamped.z;
+  const h = hint ?? inferHint(location.buildings, from);
+  const p = resolveCircleMove({ x: from.x, z: from.z }, clamped, location.buildings, h);
+  const s = surfaceAt(location.buildings, terrain, p.x, p.z, h);
+  return { x: p.x, y: s.y, z: p.z, floor: s.floor, buildingId: s.buildingId };
+}
 
-  if (isBlockedByBuildingWalls(nextX, nextZ, location.buildings)) {
-    if (!isBlockedByBuildingWalls(nextX, from.z, location.buildings)) {
-      nextZ = from.z;
-    } else if (!isBlockedByBuildingWalls(from.x, nextZ, location.buildings)) {
-      nextX = from.x;
-    } else {
-      nextX = from.x;
-      nextZ = from.z;
-    }
-  }
-
-  const y = location.scope === 'interior' ? 0.05 : terrain.heightAt(nextX, nextZ);
-  return { x: nextX, y, z: nextZ };
+/** Altura e andar de um ponto (sem mover). */
+export function poseAt(
+  at: Vec3Point,
+  location: LocationDefinition,
+  terrain: TerrainField,
+  hint?: FloorHint | null,
+): PlayerPose {
+  const h = hint ?? inferHint(location.buildings, at);
+  const s = surfaceAt(location.buildings, terrain, at.x, at.z, h);
+  return { x: at.x, y: s.y, z: at.z, floor: s.floor, buildingId: s.buildingId };
 }

@@ -38,6 +38,8 @@ export const PointOfInterestSchema = z.object({
   kind: z.enum(['plaza', 'building_entrance', 'landmark', 'bridge', 'camp', 'quest']),
   position: Vec3Schema,
   linkedLocationId: z.string().optional(),
+  /** prédio do próprio local ao qual a entrada pertence (entrar = atravessar a porta, sem trocar de local) */
+  buildingId: z.string().optional(),
   description: z.string(),
 });
 export type PointOfInterest = z.infer<typeof PointOfInterestSchema>;

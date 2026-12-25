@@ -12,3 +12,11 @@
 | BUG-08 | Menus (`HomePage`, `SoloPage`, `MapEditor`) | Botões e ações duplicados (ex.: 2 botões Ficha no Solo, 2 barras de dados livres, 2 blocos de upload `.glb` no MapEditor, múltiplos links redundantes na Home). | Resolvido (Etapa 9) |
 | ENV-01 | Multiplayer (`/room/*`) | Fluxo multiplayer continua incompleto (fora do escopo de simulação; mantido honesto). | Conhecido / Documentado |
 | ENV-02 | Deploy remoto (Vercel / Supabase) | Migração `20261218000000_rpg_evolution.sql`, Edge Function `ai-router` e frontend local ainda não aplicados/publicados em produção; cliente usa fallback JSONB para compatibilidade imediata. | Pendente de deploy manual |
+| BUG-09 | world-v3 (`SoloPage.tsx`) | `cameraKeyboardEnabled={false}` no v3 e teclado antigo com limite de ±30 m sem colisão; câmera não acompanhava; clique teletransportava. | Resolvido (WorldRenderer/PlayerController) |
+| BUG-10 | world-v3 (`WorldNavigation.ts` / `BuildingRenderer.tsx`) | Colisão só do retângulo externo com porta fixa no centro; paredes por cômodo sem colisão; porta desenhada em local errado (parede interna); piso 0,5 m acima dos pés. | Resolvido (BuildingGeometry + CollisionWorld) |
+| BUG-11 | world-v3 (interior) | Entrar numa casa gerava OUTRO prédio por palavras-chave; spawn em cima da parede; saída fixa; fundo preto; luz estourada. | Resolvido (modo interior no mesmo prédio; interior avulso com spawn/saída pela porta) |
+| BUG-12 | world-v3 (`PBRMaterialLibrary.ts`) | Nomes de textura errados (`_diff_` x `_diffuse_`, `stone_wall_1k`) davam 404 e material branco. | Resolvido (tabela de arquivos + teste de existência) |
+| BUG-13 | world-v3 (`SettlementPlanner.ts`) | Lotes sorteados menores que as casas e anel de fallback colocavam casas sobre ruas. | Resolvido (pegada real, clearance a todas as ruas, sem anel) |
+| BUG-14 | world-v3 (`TerrainRenderer.tsx`) | Shader usava a cor como proxy de declive e pintava o chão todo de rocha cinza. | Resolvido (declive pela normal) — confirmar visualmente |
+| VIS-01 | world-v3 (natureza) | Sem árvores vivas, grama e props de rua; vegetação clonada sem instanciar. | Pendente |
+| BUG-15 | world-v3 (`WorldRenderer.tsx`) | `LIGHT_EMITTING_ASSETS` comparava ids em minúsculas com ids do registro em maiúsculas (`Lantern_01`, `Chandelier_01`): lampiões e lustres nunca acendiam. | Resolvido (comparação sem diferenciar maiúsculas) |

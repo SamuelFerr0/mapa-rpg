@@ -8,6 +8,7 @@ import type {
 import type { InterpretedWorldPlan } from './WorldInterpreter';
 type BuildingPlanSpec = InterpretedWorldPlan['buildings'][number];
 import type { TerrainField } from '../terrain/TerrainField';
+import { BUILDING_FRONT_EXTENSION, planBuildingFootprint } from '../architecture/BuildingGenerator';
 
 export interface StreetPolyline {
   id: string;
@@ -17,7 +18,11 @@ export interface StreetPolyline {
 }
 
 export interface PlannedLot {
+  /** id do prédio (estável): usado para gerar o prédio e ligar POIs e estradas */
+  id: string;
   spec: BuildingPlanSpec;
+  /** pegada real do prédio (largura já inclui o anexo) */
+  footprint: { width: number; depth: number; annexWidth: number; annexShift: number };
   centerX: number;
   centerZ: number;
   targetHeight: number;
@@ -33,6 +38,15 @@ export interface SettlementPlanResult {
   streets: StreetPolyline[];
   lots: PlannedLot[];
   modifiers: TerrainModifier[];
+  /** prédios pedidos que não couberam em lugar nenhum (nunca são postos sobre rua) */
+  omitted: BuildingPlanSpec[];
+}
+
+export interface PlanSettlementOptions {
+  /** id do prédio a partir do índice (na ordem final dos lotes) */
+  buildingId?: (index: number) => string;
+  /** seed usada pelo BuildingGenerator (precisa ser a mesma da geração) */
+  buildingSeed?: string;
 }
 
 function distToWater(x: number, z: number, waterBodies: WaterBody[]): number {
@@ -73,14 +87,19 @@ export function planSettlement(
   waterBodies: WaterBody[],
   buildingSpecs: BuildingPlanSpec[],
   isInterior: boolean,
+  options: PlanSettlementOptions = {},
 ): SettlementPlanResult {
   const rng = createSeededRng(deriveSeed(seed, 'settlement-planner'));
+  const idOf = options.buildingId ?? ((i: number) => `bldg-${i}`);
+  const bSeed = options.buildingSeed ?? seed;
 
   if (isInterior) {
     const centerH = terrain.heightAt(0, 0);
     const lots: PlannedLot[] = buildingSpecs.map((spec, idx) => {
-      const width = 10;
-      const depth = 10;
+      const id = idOf(idx);
+      const fp = planBuildingFootprint(bSeed, id, spec.buildingFunction);
+      const width = fp.width + 1;
+      const depth = fp.depth + 1;
       const pad: TerrainPadModifier = {
         kind: 'pad',
         id: `pad-interior-${idx}`,
@@ -95,7 +114,9 @@ export function planSettlement(
         surface: 'pad',
       };
       return {
+        id,
         spec,
+        footprint: fp,
         centerX: 0,
         centerZ: 0,
         targetHeight: centerH,
@@ -103,7 +124,7 @@ export function planSettlement(
         depth,
         rotationY: 0,
         pad,
-        streetPoint: { x: 0, y: centerH, z: 6 },
+        streetPoint: { x: 0, y: centerH, z: fp.depth / 2 + 3 },
       };
     });
     return {
@@ -111,6 +132,7 @@ export function planSettlement(
       streets: [],
       lots,
       modifiers: lots.map((l) => l.pad),
+      omitted: [],
     };
   }
 
@@ -199,133 +221,290 @@ export function planSettlement(
     falloff: 4.0,
   }));
 
-  // 4. Prioritize building placement: tavern/church near plaza, smithy along main road, others along streets
+  // 4. Ordem de colocação: taverna/igreja (de frente para a praça), ferraria, depois o resto
   const sortedSpecs = [...buildingSpecs].sort((a, b) => {
     const rank = (fn: string) => (fn === 'tavern' || fn === 'church' ? 0 : fn === 'smithy' ? 1 : 2);
     return rank(a.buildingFunction) - rank(b.buildingFunction);
   });
 
-  // Generate candidate lot anchors along streets
+  // ---------- helpers geométricos ----------
+  interface Obb {
+    cx: number;
+    cz: number;
+    hw: number;
+    hd: number;
+    rot: number;
+  }
+  const obbOf = (cx: number, cz: number, rot: number, w: number, d: number, shift = 0): Obb => {
+    // inclui a frente (degraus/varanda/placa): o centro do OBB avança metade da extensão;
+    // `shift` desloca o retângulo (corpo + anexo) para o lado do anexo
+    const fx = Math.sin(rot);
+    const fz = Math.cos(rot);
+    return {
+      cx: cx + Math.cos(rot) * shift + fx * (BUILDING_FRONT_EXTENSION / 2),
+      cz: cz - Math.sin(rot) * shift + fz * (BUILDING_FRONT_EXTENSION / 2),
+      hw: w / 2,
+      hd: (d + BUILDING_FRONT_EXTENSION) / 2,
+      rot,
+    };
+  };
+  const distPointToObb = (px: number, pz: number, o: Obb): number => {
+    const dx = px - o.cx;
+    const dz = pz - o.cz;
+    const c = Math.cos(o.rot);
+    const sn = Math.sin(o.rot);
+    const lx = dx * c - dz * sn;
+    const lz = dx * sn + dz * c;
+    return Math.hypot(Math.max(Math.abs(lx) - o.hw, 0), Math.max(Math.abs(lz) - o.hd, 0));
+  };
+  const obbOverlap = (a: Obb, b: Obb, margin: number): boolean => {
+    const axes = [
+      { x: Math.cos(a.rot), z: -Math.sin(a.rot) },
+      { x: Math.sin(a.rot), z: Math.cos(a.rot) },
+      { x: Math.cos(b.rot), z: -Math.sin(b.rot) },
+      { x: Math.sin(b.rot), z: Math.cos(b.rot) },
+    ];
+    const radiusOn = (o: Obb, ax: { x: number; z: number }) => {
+      const ux = Math.cos(o.rot);
+      const uz = -Math.sin(o.rot);
+      const vx = Math.sin(o.rot);
+      const vz = Math.cos(o.rot);
+      return (o.hw + margin / 2) * Math.abs(ux * ax.x + uz * ax.z) + (o.hd + margin / 2) * Math.abs(vx * ax.x + vz * ax.z);
+    };
+    for (const ax of axes) {
+      const dist = Math.abs((b.cx - a.cx) * ax.x + (b.cz - a.cz) * ax.z);
+      if (dist > radiusOn(a, ax) + radiusOn(b, ax)) return false; // eixo separador
+    }
+    return true;
+  };
+
+  // amostras densas (1 m) de todas as ruas, para medir distância à rua mais próxima
+  interface StreetSample {
+    x: number;
+    z: number;
+    half: number;
+  }
+  const streetSamples: StreetSample[] = [];
+  const addStreetSamples = (st: StreetPolyline) => {
+    for (let i = 0; i < st.points.length - 1; i++) {
+      const a = st.points[i];
+      const b = st.points[i + 1];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const n = Math.max(1, Math.ceil(len / 1));
+      for (let k = 0; k <= n; k++) {
+        const t = k / n;
+        streetSamples.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, half: st.width / 2 });
+      }
+    }
+  };
+  streets.forEach(addStreetSamples);
+
   interface Candidate {
-    street: StreetPolyline;
     sx: number;
     sy: number;
     sz: number;
-    nx: number;
+    nx: number; // normal apontando da rua para o lote
     nz: number;
-    distToPlaza: number;
+    streetHalf: number;
+    plaza: boolean;
+    sortKey: number;
   }
-  const candidates: Candidate[] = [];
-  for (const st of streets) {
-    for (let i = 1; i < st.points.length - 1; i++) {
-      const prev = st.points[i - 1];
-      const curr = st.points[i];
-      const next = st.points[i + 1];
-      const tx = next.x - prev.x;
-      const tz = next.z - prev.z;
-      const len = Math.hypot(tx, tz) || 1;
-      const nx = -tz / len;
-      const nz = tx / len;
-      for (const frac of [0, 0.5]) {
-        const sx = curr.x + (next.x - curr.x) * frac;
-        const sy = curr.y + (next.y - curr.y) * frac;
-        const sz = curr.z + (next.z - curr.z) * frac;
+  const makeStreetCandidates = (list: StreetPolyline[]): Candidate[] => {
+    const out: Candidate[] = [];
+    for (const st of list) {
+      // reamostra por comprimento de arco a cada 4 m
+      const dense: Array<{ x: number; y: number; z: number; tx: number; tz: number }> = [];
+      for (let i = 0; i < st.points.length - 1; i++) {
+        const a = st.points[i];
+        const b = st.points[i + 1];
+        const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const n = Math.max(1, Math.ceil(len / 4));
+        for (let k = 0; k < n; k++) {
+          const t = k / n;
+          dense.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t, tx: (b.x - a.x) / len, tz: (b.z - a.z) / len });
+        }
+      }
+      for (const p of dense) {
+        const d = Math.hypot(p.x - plazaCenter.x, p.z - plazaCenter.z);
+        if (d < 8) continue;
         for (const side of [1, -1]) {
-          candidates.push({
-            street: st,
-            sx,
-            sy,
-            sz,
-            nx: nx * side,
-            nz: nz * side,
-            distToPlaza: Math.hypot(sx - plazaCenter.x, sz - plazaCenter.z),
+          out.push({
+            sx: p.x,
+            sy: p.y,
+            sz: p.z,
+            nx: -p.tz * side,
+            nz: p.tx * side,
+            streetHalf: st.width / 2,
+            plaza: false,
+            sortKey: d + rng() * 6,
           });
         }
       }
     }
-  }
-  candidates.sort((a, b) => a.distToPlaza - b.distToPlaza);
+    return out.sort((a, b) => a.sortKey - b.sortKey);
+  };
 
   const lots: PlannedLot[] = [];
   const pads: TerrainPadModifier[] = [plazaPad];
+  const lotObbs: Obb[] = [];
+  const omitted: BuildingPlanSpec[] = [];
+  const idxById = new Map<string, number>();
+  const BOUND = 105;
 
-  for (let idx = 0; idx < sortedSpecs.length; idx++) {
-    const spec = sortedSpecs[idx];
-    const lotWidth = 8 + rng() * 6; // 8..14 m
-    const lotDepth = 8 + rng() * 4; // 8..12 m
-    const setback = 2 + rng() * 2; // 2..4 m
-    const jitterAngle = ((rng() - 0.5) * 12 * Math.PI) / 180; // +-6 deg
+  // Para cada especificação, tenta colocar o prédio em algum candidato válido.
+  const tryPlace = (
+    spec: BuildingPlanSpec,
+    idx: number,
+    fp: { width: number; depth: number; annexWidth: number; annexShift: number },
+    candidates: Candidate[],
+  ): PlannedLot | null => {
+    const setback = 1.6 + rng() * 1.0;
+    const jitterAngle = ((rng() - 0.5) * 10 * Math.PI) / 180;
+    const isPlazaFacing = spec.buildingFunction === 'tavern' || spec.buildingFunction === 'church';
+    const plazaMinDist = isPlazaFacing ? 8.0 : 9.5;
 
-    let chosen: { cx: number; cz: number; h: number; rotY: number; sx: number; sy: number; sz: number } | null = null;
+    const attempt = (cx: number, cz: number, baseRot: number, cand: Candidate | null, streetPoint: { x: number; y: number; z: number }): PlannedLot | null => {
+      if (Math.abs(cx) > BOUND || Math.abs(cz) > BOUND) return null;
+      const rot = baseRot + jitterAngle;
+      const obb = obbOf(cx, cz, rot, fp.width, fp.depth, fp.annexShift);
+
+      // praça
+      if (distPointToObb(plazaCenter.x, plazaCenter.z, obb) < plazaMinDist) return null;
+      // qualquer rua (a própria incluída): a frente já está dentro do OBB
+      for (const sm of streetSamples) {
+        if (distPointToObb(sm.x, sm.z, obb) < sm.half + 1.2) return null;
+      }
+      // água e declive em 9 pontos da pegada
+      const c = Math.cos(rot);
+      const sn = Math.sin(rot);
+      let maxSlope = 0;
+      for (const fx of [-1, 0, 1]) {
+        for (const fz of [-1, 0, 1]) {
+          const lx = fp.annexShift + fx * (fp.width / 2);
+          const lz = fz * (fp.depth / 2);
+          const wx = cx + lx * c + lz * sn;
+          const wz = cz - lx * sn + lz * c;
+          if (distToWater(wx, wz, waterBodies) < 4) return null;
+          maxSlope = Math.max(maxSlope, terrain.sampleAt(wx, wz).slope);
+        }
+      }
+      if (maxSlope > 0.4) return null;
+      // outros prédios (3 m de folga entre OBBs)
+      if (lotObbs.some((o) => obbOverlap(o, obb, 3.0))) return null;
+
+      const baseH = terrain.baseHeightAt(cx, cz);
+      const h = cand ? (baseH + cand.sy) / 2 : baseH;
+      const pad: TerrainPadModifier = {
+        kind: 'pad',
+        id: `pad-bldg-${idx}`,
+        centerX: cx + Math.cos(rot) * fp.annexShift,
+        centerZ: cz - Math.sin(rot) * fp.annexShift,
+        width: fp.width + 0.4,
+        depth: fp.depth + BUILDING_FRONT_EXTENSION * 0.6,
+        rotationY: rot,
+        targetHeight: h,
+        margin: 1.0,
+        falloff: 4.0,
+        surface: 'pad',
+      };
+      lotObbs.push(obb);
+      pads.push(pad);
+      idxById.set(idOf(idx), idx);
+      return {
+        id: idOf(idx),
+        spec,
+        footprint: fp,
+        centerX: cx,
+        centerZ: cz,
+        targetHeight: h,
+        width: pad.width,
+        depth: pad.depth,
+        rotationY: rot,
+        pad,
+        streetPoint,
+      };
+    };
+
+    // taverna e igreja: de frente para a praça
+    if (isPlazaFacing) {
+      const start = rng() * Math.PI * 2;
+      for (let k = 0; k < 24; k++) {
+        const a = start + (k * Math.PI * 2) / 24;
+        const dx = Math.cos(a);
+        const dz = Math.sin(a);
+        const dist = 10.5 + BUILDING_FRONT_EXTENSION + fp.depth / 2;
+        const cx = plazaCenter.x + dx * dist;
+        const cz = plazaCenter.z + dz * dist;
+        const rot = Math.atan2(-dx, -dz);
+        const sp = { x: plazaCenter.x + dx * 8, y: plazaCenter.y, z: plazaCenter.z + dz * 8 };
+        const lot = attempt(cx, cz, rot, null, sp);
+        if (lot) return lot;
+      }
+    }
 
     for (const cand of candidates) {
-      const offset = cand.street.width * 0.5 + setback + lotDepth * 0.5;
+      const offset = cand.streetHalf + setback + BUILDING_FRONT_EXTENSION + fp.depth / 2;
       const cx = cand.sx + cand.nx * offset;
       const cz = cand.sz + cand.nz * offset;
-
-      if (Math.hypot(cx - plazaCenter.x, cz - plazaCenter.z) < 10) continue;
-      if (distToWater(cx, cz, waterBodies) < 4) continue;
-
-      const sample = terrain.sampleAt(cx, cz);
-      if (sample.slope > 0.35) continue;
-
-      // Minimum 3m clearance between buildings
-      const radius = Math.hypot(lotWidth * 0.5, lotDepth * 0.5);
-      const overlaps = lots.some((other) => {
-        const otherR = Math.hypot(other.width * 0.5, other.depth * 0.5);
-        return Math.hypot(cx - other.centerX, cz - other.centerZ) < radius + otherR + 3.0;
-      });
-      if (overlaps) continue;
-
-      // Door (+Z in local space) faces the street (-cand.nx, -cand.nz)
-      const baseRotY = Math.atan2(-cand.nx, -cand.nz);
-      const rotY = baseRotY + jitterAngle;
-      chosen = { cx, cz, h: cand.sy, rotY, sx: cand.sx, sy: cand.sy, sz: cand.sz };
-      break;
+      // a porta (+Z local) olha para a rua: direção (-nx, -nz)
+      const rot = Math.atan2(-cand.nx, -cand.nz);
+      const lot = attempt(cx, cz, rot, cand, { x: cand.sx, y: cand.sy, z: cand.sz });
+      if (lot) return lot;
     }
+    return null;
+  };
 
-    // Fallback if all candidates were filtered
-    if (!chosen) {
-      const angle = (idx / Math.max(1, sortedSpecs.length)) * Math.PI * 2;
-      const cx = plazaCenter.x + Math.cos(angle) * (24 + idx * 4);
-      const cz = plazaCenter.z + Math.sin(angle) * (24 + idx * 4);
-      const h = terrain.baseHeightAt(cx, cz);
-      const rotY = Math.atan2(plazaCenter.x - cx, plazaCenter.z - cz);
-      chosen = { cx, cz, h, rotY, sx: plazaCenter.x, sy: plazaCenter.y, sz: plazaCenter.z };
+  let candidates = makeStreetCandidates(streets);
+  const unplaced: Array<{ spec: BuildingPlanSpec; idx: number; fp: { width: number; depth: number; annexWidth: number; annexShift: number } }> = [];
+
+  sortedSpecs.forEach((spec, idx) => {
+    const fp = planBuildingFootprint(bSeed, idOf(idx), spec.buildingFunction);
+    const lot = tryPlace(spec, idx, fp, candidates);
+    if (lot) lots.push(lot);
+    else unplaced.push({ spec, idx, fp });
+  });
+
+  // Faltou lote: cria novos ramais (até 3) e tenta de novo, em vez de jogar prédio sobre a rua.
+  let extra = 0;
+  while (unplaced.length > 0 && extra < 3) {
+    const base = streets[extra % streets.length];
+    const ai = Math.min(base.points.length - 2, Math.max(1, Math.floor(base.points.length * (0.25 + 0.25 * extra))));
+    const anchor = base.points[ai];
+    const sideSign = extra % 2 === 0 ? -1 : 1;
+    const tx = base.points[ai + 1].x - base.points[ai].x;
+    const tz = base.points[ai + 1].z - base.points[ai].z;
+    const baseAngle = Math.atan2(tz, tx) + sideSign * (Math.PI * 0.5 + (rng() - 0.5) * 0.3);
+    const raw: Array<{ x: number; y: number; z: number }> = [];
+    for (let d = 0; d <= 70; d += 10) {
+      const x = anchor.x + Math.cos(baseAngle) * d;
+      const z = anchor.z + Math.sin(baseAngle) * d;
+      raw.push({ x, y: terrain.baseHeightAt(x, z), z });
     }
-
-    const pad: TerrainPadModifier = {
-      kind: 'pad',
-      id: `pad-bldg-${idx}`,
-      centerX: chosen.cx,
-      centerZ: chosen.cz,
-      width: lotWidth,
-      depth: lotDepth,
-      rotationY: chosen.rotY,
-      targetHeight: chosen.h,
-      margin: 1.0,
-      falloff: 4.0,
-      surface: 'pad',
-    };
-    pads.push(pad);
-
-    lots.push({
-      spec,
-      centerX: chosen.cx,
-      centerZ: chosen.cz,
-      targetHeight: chosen.h,
-      width: lotWidth,
-      depth: lotDepth,
-      rotationY: chosen.rotY,
-      pad,
-      streetPoint: { x: chosen.sx, y: chosen.sy, z: chosen.sz },
-    });
+    const st: StreetPolyline = { id: `street-extra-${extra}`, kind: 'secondary_path', width: 3.5, points: smoothHeights(raw, 2) };
+    streets.push(st);
+    corridorModifiers.push({ kind: 'corridor', id: `corridor-${st.id}`, points: st.points, width: st.width, shoulder: 1.5, falloff: 4.0 });
+    addStreetSamples(st);
+    candidates = makeStreetCandidates([st]);
+    for (let i = unplaced.length - 1; i >= 0; i--) {
+      const u = unplaced[i];
+      const lot = tryPlace(u.spec, u.idx, u.fp, candidates);
+      if (lot) {
+        lots.push(lot);
+        unplaced.splice(i, 1);
+      }
+    }
+    extra++;
   }
+  for (const u of unplaced) omitted.push(u.spec);
+
+  // mesma ordem dos índices (id estável)
+  lots.sort((a, b) => (idxById.get(a.id) ?? 0) - (idxById.get(b.id) ?? 0));
 
   return {
     plazaCenter,
     streets,
     lots,
     modifiers: [...corridorModifiers, ...pads],
+    omitted,
   };
 }

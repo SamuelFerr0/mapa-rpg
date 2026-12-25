@@ -1,4 +1,5 @@
 import { createSeededRng, deriveSeed } from '../core/WorldSeed';
+import { ASSET_REGISTRY } from '../assets/AssetRegistry';
 import type { FurniturePlacement, RoomDefinition } from '../schemas/BuildingDefinition.schema';
 
 interface RoomFurnishRule {
@@ -70,6 +71,25 @@ const ROOM_RULES: Record<string, RoomFurnishRule[]> = {
     { assetId: 'CoffeeTable_01', role: 'coffee_table', scale: 1.0 },
     { assetId: 'ArmChair_01', role: 'armchair', scale: 1.0 },
   ],
+  lab: [
+    { assetId: 'metal_office_desk', role: 'lab_bench_1', scale: 1.5 },
+    { assetId: 'metal_office_desk', role: 'lab_bench_2', scale: 1.5 },
+    { assetId: 'Shelf_01', role: 'reagent_shelf', scale: 1.1 },
+    { assetId: 'bench_vice_01', role: 'instrument', scale: 2.0 },
+    { assetId: 'wooden_crate_01', role: 'equipment_case', scale: 0.8 },
+    { assetId: 'ammo_box', role: 'sample_case', scale: 1.4 },
+  ],
+  sample_room: [
+    { assetId: 'Shelf_01', role: 'sample_shelf_1', scale: 1.1 },
+    { assetId: 'Shelf_01', role: 'sample_shelf_2', scale: 1.1 },
+    { assetId: 'metal_office_desk', role: 'analysis_desk', scale: 1.2 },
+    { assetId: 'ammo_box', role: 'sample_case', scale: 1.4 },
+  ],
+  cold_room: [
+    { assetId: 'Shelf_01', role: 'cold_shelf_1', scale: 1.1 },
+    { assetId: 'Shelf_01', role: 'cold_shelf_2', scale: 1.1 },
+    { assetId: 'wooden_crate_01', role: 'frozen_crate', scale: 0.9 },
+  ],
   basement: [
     { assetId: 'wine_barrel_01', role: 'cellar_barrel', scale: 1.0 },
     { assetId: 'wooden_crate_01', role: 'old_crate', scale: 1.0 },
@@ -80,29 +100,72 @@ const ROOM_RULES: Record<string, RoomFurnishRule[]> = {
   ],
 };
 
+/**
+ * Posiciona a mobília ENCOSTADA nas paredes, de frente para o centro da sala, longe do meio das paredes
+ * (onde ficam as portas). Luminárias de teto ficam no centro, penduradas.
+ */
 export function furnishRoom(seed: string, room: RoomDefinition): FurniturePlacement[] {
   const rng = createSeededRng(deriveSeed(seed, `furnish-${room.id}`));
   const rules = ROOM_RULES[room.type] ?? [{ assetId: 'WoodenTable_01', role: 'table', scale: 1.0 }];
   const placements: FurniturePlacement[] = [];
 
-  const usableW = Math.max(1.2, room.bounds.width - 1.4);
-  const usableD = Math.max(1.2, room.bounds.depth - 1.4);
+  const hw = room.bounds.width / 2;
+  const hd = room.bounds.depth / 2;
+  const inset = 0.75;
+  const spanX = Math.max(0, room.bounds.width - inset * 2 - 1.0);
+  const spanZ = Math.max(0, room.bounds.depth - inset * 2 - 1.0);
 
+  const sides: Array<'n' | 'e' | 's' | 'w'> = ['n', 'e', 's', 'w'];
+  for (let i = sides.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [sides[i], sides[j]] = [sides[j], sides[i]];
+  }
+
+  let wallIdx = 0;
   rules.forEach((rule, idx) => {
-    const angle = (idx / Math.max(1, rules.length)) * Math.PI * 2;
-    const rx = Math.cos(angle) * (usableW * 0.28) + (rng() - 0.5) * 0.4;
-    const rz = Math.sin(angle) * (usableD * 0.28) + (rng() - 0.5) * 0.4;
+    const meta = ASSET_REGISTRY[rule.assetId];
+    const scale = rule.scale ?? 1.0;
+    const isCeiling = meta?.category === 'lighting' && (meta.tags.includes('chandelier') || meta.tags.includes('lantern'));
+
+    let x = room.bounds.x;
+    let z = room.bounds.z;
+    let y = 0;
+    let rotationY = rng() * Math.PI * 2;
+
+    if (isCeiling && meta?.tags.includes('chandelier')) {
+      // pendurado no centro, perto do teto
+      y = Math.max(0, room.height - 0.25 - meta.dimensions.height * scale);
+    } else {
+      const side = sides[wallIdx % 4];
+      const slot = Math.floor(wallIdx / 4);
+      wallIdx++;
+      // longe do centro da parede (portas); alterna os lados e avança com o número de peças na mesma parede
+      const sign = slot % 2 === 0 ? 1 : -1;
+      const t = sign * (0.24 + 0.1 * Math.floor(slot / 2) + rng() * 0.08);
+      if (side === 'n') {
+        x += t * spanX;
+        z -= hd - inset;
+      } else if (side === 's') {
+        x += t * spanX;
+        z += hd - inset;
+      } else if (side === 'e') {
+        z += t * spanZ;
+        x += hw - inset;
+      } else {
+        z += t * spanZ;
+        x -= hw - inset;
+      }
+      // de frente para o centro da sala
+      rotationY = Math.atan2(room.bounds.x - x, room.bounds.z - z) + (rng() - 0.5) * 0.12;
+    }
+
     placements.push({
       id: `furn-${room.id}-${idx}`,
       assetId: rule.assetId,
       role: rule.role,
-      position: {
-        x: room.bounds.x + rx,
-        y: 0,
-        z: room.bounds.z + rz,
-      },
-      rotationY: rng() * Math.PI * 2,
-      scale: rule.scale ?? 1.0,
+      position: { x, y, z },
+      rotationY,
+      scale,
     });
   });
 

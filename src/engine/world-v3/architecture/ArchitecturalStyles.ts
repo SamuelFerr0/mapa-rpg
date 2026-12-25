@@ -91,7 +91,7 @@ export const ARCHITECTURAL_STYLES: Record<ArchitecturalStyle, StyleProfile> = {
     wallMaterial: 'plastered_wall',
     roofMaterial: 'rock_face',
     trimMaterial: 'rock_face',
-    floorMaterial: 'wood_planks',
+    floorMaterial: 'modern_lab_floor',
     roofType: 'flat',
     wallColor: '#d2d4d6',
     roofColor: '#404347',

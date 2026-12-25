@@ -27,6 +27,9 @@ export const RoomTypeSchema = z.enum([
   'living_room',
   'workshop',
   'cellar',
+  'lab',
+  'sample_room',
+  'cold_room',
 ]);
 export type RoomType = z.infer<typeof RoomTypeSchema>;
 

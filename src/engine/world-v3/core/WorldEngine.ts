@@ -1,8 +1,8 @@
-import { generateBuilding } from '../architecture/BuildingGenerator';
+import { generateBuilding, planBuildingFootprint } from '../architecture/BuildingGenerator';
 import { generateRoads } from '../environment/RoadGenerator';
-import { interpretWorldBrief } from '../planning/WorldInterpreter';
+import { interpretWorldBrief, type InterpretedBuildingSpec } from '../planning/WorldInterpreter';
 import type { BuildingDefinition } from '../schemas/BuildingDefinition.schema';
-import type { LocationDefinition, PointOfInterest } from '../schemas/LocationDefinition.schema';
+import type { LocationDefinition, NpcPlacement, PointOfInterest } from '../schemas/LocationDefinition.schema';
 import type { SceneTransition, WorldBrief } from '../schemas/WorldBrief.schema';
 import { WorldBriefSchema } from '../schemas/WorldBrief.schema';
 import type { WorldDefinition } from '../schemas/WorldDefinition.schema';
@@ -13,7 +13,8 @@ import { planSettlement } from '../planning/SettlementPlanner';
 import { generateVegetation } from '../terrain/VegetationGenerator';
 import { generateWaterBodies } from '../terrain/WaterGenerator';
 import { validateLocationDefinition } from '../validation/WorldValidator';
-import { deriveSeed } from './WorldSeed';
+import { createSeededRng, deriveSeed } from './WorldSeed';
+import { getBuildingDoor, surfaceAt } from './CollisionWorld';
 
 export interface GenerateWorldInput {
   campaignId: string;
@@ -26,6 +27,81 @@ export interface GenerateWorldInput {
 export interface GenerateWorldResult {
   world: WorldDefinition;
   activeLocation: LocationDefinition;
+}
+
+
+const NPC_NAMES = ['Joaquim', 'Marta', 'Tomé', 'Beatriz', 'Anselmo', 'Inês', 'Gaspar', 'Leonor', 'Rui', 'Teresa', 'Baltasar', 'Clara', 'Duarte', 'Helena'];
+
+/**
+ * Uma vila de verdade tem taverna, ferraria e capela, e não só casas.
+ * Completa o plano (sem remover nada do que foi pedido).
+ */
+function ensureSettlementEssentials(
+  buildings: InterpretedBuildingSpec[],
+  size: 'hamlet' | 'village' | 'town',
+): InterpretedBuildingSpec[] {
+  if (size === 'hamlet') return buildings;
+  const out = [...buildings];
+  const style = out[0]?.style ?? 'medieval_european';
+  const has = (fn: string) => out.some((b) => b.buildingFunction === fn);
+  if (!has('tavern')) out.push({ name: 'Taverna', buildingFunction: 'tavern', style, floorCount: 2 });
+  if (!has('smithy')) out.push({ name: 'Ferraria', buildingFunction: 'smithy', style, floorCount: 1 });
+  if (!has('church')) out.push({ name: 'Capela', buildingFunction: 'church', style, floorCount: 1 });
+  const minTotal = size === 'town' ? 12 : 7;
+  let n = out.filter((b) => b.buildingFunction === 'rural_house').length;
+  while (out.length < minTotal) {
+    n++;
+    out.push({ name: `Casa ${n}`, buildingFunction: 'rural_house', style });
+  }
+  return out;
+}
+
+function generateNpcs(
+  seed: string,
+  buildings: BuildingDefinition[],
+  plaza: { x: number; y: number; z: number },
+  terrain: { heightAt(x: number, z: number): number },
+  withVillagers: boolean,
+): NpcPlacement[] {
+  const rng = createSeededRng(deriveSeed(seed, 'npcs'));
+  const names = [...NPC_NAMES];
+  const pickName = () => names.splice(Math.floor(rng() * names.length), 1)[0] ?? 'Viajante';
+  const out: NpcPlacement[] = [];
+  const roleFor: Record<string, string> = { smithy: 'Ferreiro', tavern: 'Taverneiro', church: 'Sacerdote' };
+  for (const b of buildings) {
+    const role = roleFor[b.buildingFunction];
+    if (!role) continue;
+    const d = getBuildingDoor(b);
+    // ao lado da porta, do lado de fora
+    const sx = -d.nz * 1.6;
+    const sz = d.nx * 1.6;
+    const x = d.outside.x + sx;
+    const z = d.outside.z + sz;
+    out.push({
+      id: `npc-${b.id}`,
+      name: pickName(),
+      role,
+      position: { x, y: terrain.heightAt(x, z), z },
+      disposition: 'friendly',
+    });
+  }
+  if (withVillagers) {
+    const count = 2 + Math.floor(rng() * 3);
+    for (let i = 0; i < count; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 2.5 + rng() * 3.5;
+      const x = plaza.x + Math.cos(a) * r;
+      const z = plaza.z + Math.sin(a) * r;
+      out.push({
+        id: `npc-villager-${i}`,
+        name: pickName(),
+        role: 'Aldeão',
+        position: { x, y: terrain.heightAt(x, z), z },
+        disposition: 'neutral',
+      });
+    }
+  }
+  return out;
 }
 
 /**
@@ -93,8 +169,25 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
       }
     : basePlan;
   const biomeProfile = getBiomeProfile(plan.biome);
-  const boundsWidth = brief.scope === 'interior' ? 64 : 256;
-  const boundsDepth = brief.scope === 'interior' ? 64 : 256;
+  const isInterior = brief.scope === 'interior';
+
+  // Vila de verdade = taverna + ferraria + capela + casas (a IA/interpretador pode ter pedido só casas)
+  const descText = `${brief.name} ${brief.description}`.toLowerCase();
+  const wantsSettlement = !isInterior && (wp ? wp.kind === 'settlement' : /\b(vila|vilarejo|aldeia|povoado|cidade|village|town)\b/.test(descText));
+  if (wantsSettlement) {
+    const size = wp ? wp.size : /\b(cidade|town)\b/.test(descText) ? 'town' : 'village';
+    plan.buildings = ensureSettlementEssentials(plan.buildings, size);
+  }
+
+  const buildingIdOf = (i: number) => `${transition.locationId}-bldg-${i}`;
+  let boundsWidth = 256;
+  let boundsDepth = 256;
+  if (isInterior) {
+    const first = plan.buildings[0];
+    const fp = first ? planBuildingFootprint(locationSeed, buildingIdOf(0), first.buildingFunction) : { width: 10, depth: 10, annexWidth: 0 };
+    boundsWidth = Math.max(28, Math.ceil(fp.width + 18));
+    boundsDepth = Math.max(28, Math.ceil(fp.depth + 18));
+  }
 
   const terrain = new TerrainField(locationSeed, plan.biome);
   const waterBodies =
@@ -107,7 +200,8 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     terrain,
     waterBodies,
     plan.buildings,
-    brief.scope === 'interior',
+    isInterior,
+    { buildingId: buildingIdOf, buildingSeed: locationSeed },
   );
   for (const mod of settlement.modifiers) {
     terrain.addModifier(mod);
@@ -117,8 +211,8 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
   const buildings: BuildingDefinition[] = [];
   const pois: PointOfInterest[] = [];
 
-  settlement.lots.forEach((lot, idx) => {
-    const bId = `${transition.locationId}-bldg-${idx}`;
+  settlement.lots.forEach((lot) => {
+    const bId = lot.id;
     const building = generateBuilding(locationSeed, {
       id: bId,
       name: lot.spec.name,
@@ -130,25 +224,32 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
       hasBasement: lot.spec.hasBasement,
     });
     buildings.push(building);
-    lot.pad.width = Math.max(lot.pad.width, building.footprint.width);
-    lot.pad.depth = Math.max(lot.pad.depth, building.footprint.depth);
 
-    const sin = Math.sin(lot.rotationY);
-    const cos = Math.cos(lot.rotationY);
-    const doorDist = building.footprint.depth * 0.5 + 2.5;
+    // A entrada fica NA porta desenhada (geometria única), do lado de fora.
+    const door = getBuildingDoor(building);
     pois.push({
       id: `poi-${bId}`,
       name: lot.spec.name,
       kind: 'building_entrance',
-      position: {
-        x: lot.centerX + sin * doorDist,
-        y: lot.targetHeight,
-        z: lot.centerZ + cos * doorDist,
-      },
-      linkedLocationId: `${transition.locationId}__${lot.spec.buildingFunction}_${idx}`,
+      position: { x: door.outside.x, y: terrain.heightAt(door.outside.x, door.outside.z), z: door.outside.z },
+      linkedLocationId: `${transition.locationId}__${lot.spec.buildingFunction}_${lot.id}`,
+      buildingId: bId,
       description: `Entrada para ${lot.spec.name}`,
     });
   });
+
+  // Interior avulso: a saída é a própria porta (leva de volta ao local de origem)
+  if (isInterior && transition.parentLocationId && buildings[0]) {
+    const door = getBuildingDoor(buildings[0]);
+    pois.push({
+      id: `poi-exit-${transition.locationId}`,
+      name: 'Saída',
+      kind: 'building_entrance',
+      position: { x: door.outside.x, y: terrain.heightAt(door.outside.x, door.outside.z), z: door.outside.z },
+      linkedLocationId: transition.parentLocationId,
+      description: 'Sair e voltar ao local anterior',
+    });
+  }
 
   const roads =
     brief.scope === 'interior'
@@ -160,9 +261,18 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
       ? []
       : generateVegetation(locationSeed, plan.biome, boundsWidth, boundsDepth, terrain as never, buildings, roads, waterBodies);
 
-  const spawnX = settlement.plazaCenter.x;
-  const spawnZ = settlement.plazaCenter.z + 4;
-  const spawnY = brief.scope === 'interior' ? 0.2 : terrain.heightAt(spawnX, spawnZ) + 0.5;
+  let spawnX = settlement.plazaCenter.x;
+  let spawnZ = settlement.plazaCenter.z + 4;
+  let spawnY = terrain.heightAt(spawnX, spawnZ);
+  if (isInterior && buildings[0]) {
+    // nasce logo depois da porta, na altura do piso
+    const door = getBuildingDoor(buildings[0]);
+    spawnX = door.inside.x;
+    spawnZ = door.inside.z;
+    spawnY = surfaceAt(buildings, terrain, spawnX, spawnZ, { buildingId: buildings[0].id, floor: 0 }).y;
+  }
+
+  const npcs = isInterior ? [] : generateNpcs(locationSeed, buildings, settlement.plazaCenter, terrain, wantsSettlement);
 
   const location: LocationDefinition = {
     id: transition.locationId,
@@ -185,7 +295,7 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     waterBodies,
     vegetation,
     pointsOfInterest: pois,
-    npcs: [],
+    npcs,
     atmosphere: {
       timeOfDay: plan.timeOfDay,
       weather: plan.weather,

@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import { RigidBody } from '@react-three/rapier';
 import type { LocationDefinition } from '../schemas/LocationDefinition.schema';
 import { getBiomeProfile } from '../terrain/BiomeSystem';
 import { TerrainField } from '../terrain/TerrainField';
@@ -17,26 +16,31 @@ export const TerrainRenderer: React.FC<TerrainRendererProps> = ({ location }) =>
     const mat = getPBRMaterial(biomeProfile.primaryMaterial, {
       repeatX: 10,
       repeatY: 10,
-      color: '#d8d8d8',
+      color: '#ffffff',
       roughness: 0.92,
       metalness: 0.03,
       vertexColors: true,
     });
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\nvarying float vWorldNormalY;')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWorldNormalY = normalize(mat3(modelMatrix) * objectNormal).y;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;\nvarying float vWorldNormalY;')
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
-          float macroNoise = sin(vWorldPos.x * 0.07) * cos(vWorldPos.z * 0.07) * 0.5 + 0.5;
-          vec3 secondaryTint = mix(vec3(0.42, 0.48, 0.32), vec3(0.55, 0.49, 0.38), macroNoise);
-          vec3 rockTint = vec3(0.42, 0.41, 0.39);
-          float slopeFactor = smoothstep(0.25, 0.65, 1.0 - diffuseColor.g);
-          diffuseColor.rgb = mix(diffuseColor.rgb, secondaryTint, macroNoise * 0.28);
-          diffuseColor.rgb = mix(diffuseColor.rgb, rockTint, slopeFactor * 0.55);`,
+          // macro variation: breaks texture tiling
+          float macroA = sin(vWorldPos.x * 0.07) * cos(vWorldPos.z * 0.07) * 0.5 + 0.5;
+          float macroB = sin(vWorldPos.x * 0.021 + 1.7) * sin(vWorldPos.z * 0.019) * 0.5 + 0.5;
+          vec3 tintWarm = vec3(1.10, 1.05, 0.86);
+          vec3 tintCool = vec3(0.84, 0.94, 0.78);
+          diffuseColor.rgb *= mix(tintCool, tintWarm, macroA * 0.6 + macroB * 0.4);
+          // rock only on truly steep terrain (uses the normal, not the color)
+          float slopeFactor = smoothstep(0.86, 0.66, vWorldNormalY);
+          vec3 rockTint = vec3(0.46, 0.44, 0.41);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.35 + rockTint * 0.65, slopeFactor * 0.8);`,
         );
     };
     return mat;
@@ -64,14 +68,13 @@ export const TerrainRenderer: React.FC<TerrainRendererProps> = ({ location }) =>
   return (
     <group name="terrain-chunks">
       {chunks.map((chunk) => (
-        <RigidBody key={`${chunk.chunkX}-${chunk.chunkZ}`} type="fixed" colliders="trimesh">
-          <mesh
-            geometry={chunk.geometry}
-            material={terrainMaterial}
-            position={[chunk.chunkX * chunk.size, 0, chunk.chunkZ * chunk.size]}
-            receiveShadow
-          />
-        </RigidBody>
+        <mesh
+          key={`${chunk.chunkX}-${chunk.chunkZ}`}
+          geometry={chunk.geometry}
+          material={terrainMaterial}
+          position={[chunk.chunkX * chunk.size, 0, chunk.chunkZ * chunk.size]}
+          receiveShadow
+        />
       ))}
     </group>
   );

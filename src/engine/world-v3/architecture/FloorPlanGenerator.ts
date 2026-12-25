@@ -69,6 +69,13 @@ function getRoomProgram(fn: BuildingFunction, floorIndex: number): RoomSpec[] {
             { name: 'Quarto 1', type: 'bedroom', weight: 1.2 },
             { name: 'Quarto 2', type: 'bedroom', weight: 1.2 },
           ];
+    case 'laboratory':
+      return [
+        { name: 'Laboratório Principal', type: 'lab', weight: 2.6 },
+        { name: 'Sala de Amostras', type: 'sample_room', weight: 1.5 },
+        { name: 'Depósito', type: 'storage', weight: 1.2 },
+        { name: 'Câmara Fria', type: 'cold_room', weight: 1.1 },
+      ];
     case 'rural_house':
     default:
       return [

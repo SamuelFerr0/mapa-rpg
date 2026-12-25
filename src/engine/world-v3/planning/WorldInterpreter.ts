@@ -56,7 +56,9 @@ export function interpretWorldBrief(brief: WorldBrief): InterpretedWorldPlan {
   const buildings: InterpretedBuildingSpec[] = [];
 
   if (brief.scope === 'interior') {
-    const fn: BuildingFunction = text.includes('ferraria') || text.includes('forja')
+    const fn: BuildingFunction = text.includes('laborat')
+      ? 'laboratory'
+      : text.includes('ferraria') || text.includes('forja')
       ? 'smithy'
       : text.includes('igreja') || text.includes('templo')
         ? 'church'
@@ -69,13 +71,16 @@ export function interpretWorldBrief(brief: WorldBrief): InterpretedWorldPlan {
     buildings.push({
       name: brief.name,
       buildingFunction: fn,
-      style: defaultStyle,
+      style: fn === 'laboratory' && !brief.architecturalStyle ? (text.includes('abandonad') ? 'abandoned' : 'contemporary') : defaultStyle,
       floorCount: fn === 'mansion' ? 2 : 1,
       hasBasement: text.includes('porão') || text.includes('porao') || fn === 'mansion',
     });
   } else {
     if (text.includes('ferraria') || text.includes('forja')) {
       buildings.push({ name: 'Ferraria', buildingFunction: 'smithy', style: defaultStyle });
+    }
+    if (text.includes('laborat')) {
+      buildings.push({ name: 'Laboratório', buildingFunction: 'laboratory', style: brief.architecturalStyle ?? 'contemporary' });
     }
     if (text.includes('igreja') || text.includes('capela') || text.includes('templo')) {
       buildings.push({ name: 'Igreja Antiga', buildingFunction: 'church', style: defaultStyle });
