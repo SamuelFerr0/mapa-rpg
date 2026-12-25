@@ -16,8 +16,19 @@ import {
 } from '../architecture/BuildingGeometry';
 import type { BuildingDefinition, FurniturePlacement } from '../schemas/BuildingDefinition.schema';
 import { getPBRMaterial } from './PBRMaterialLibrary';
+import { isProcProp, ProceduralPropMesh } from './ProceduralProps';
 
 const GltfAsset: React.FC<{ placement: FurniturePlacement }> = ({ placement }) => {
+  if (isProcProp(placement.assetId)) {
+    return (
+      <ProceduralPropMesh
+        kind={placement.assetId}
+        position={[placement.position.x, placement.position.y, placement.position.z]}
+        rotationY={placement.rotationY}
+        scale={placement.scale}
+      />
+    );
+  }
   const meta = ASSET_REGISTRY[placement.assetId];
   if (!meta) return null;
   const { scene } = useGLTF(meta.file);

@@ -172,6 +172,15 @@ export default function SoloPage() {
   const v3Ref = useRef<{ location: LocationDefinition; terrain: TerrainField } | null>(null);
   v3Ref.current = v3Location && v3Terrain ? { location: v3Location, terrain: v3Terrain } : null;
   const [summarizing, setSummarizing] = useState(false);
+  const [renderQuality, setRenderQuality] = useState<'low' | 'medium' | 'high'>(() => {
+    try {
+      const saved = localStorage.getItem('world_v3_quality');
+      if (saved === 'low' || saved === 'medium' || saved === 'high') return saved;
+    } catch {
+      // ignore
+    }
+    return 'medium';
+  });
   const [provider, setProvider] = useState<AIProvider>(() => aiClient.getProvider());
   const [model, setModel] = useState(() => aiClient.getBrowserModel());
   const [lastRoute, setLastRoute] = useState<AIRoute | null>(null);
@@ -1786,6 +1795,7 @@ export default function SoloPage() {
               }}
               cameraBasisRef={cameraBasisRef}
               cameraKeyboardEnabled
+              quality={renderQuality}
             />
           ) : campaign.map ? (
             <GameScene
@@ -1815,7 +1825,27 @@ export default function SoloPage() {
           <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-3">
             <div className="glass-panel px-3 py-2">
               <p className="text-[10px] uppercase tracking-[0.18em] text-[#b09884]">Local atual</p>
-              <h2 className="font-serif text-base font-bold text-[#fbf0df]">{v3Location?.name || campaign.map?.name || 'Cena ainda não criada'}</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="font-serif text-base font-bold text-[#fbf0df]">{v3Location?.name || campaign.map?.name || 'Cena ainda não criada'}</h2>
+                <select
+                  aria-label="Qualidade 3D"
+                  value={renderQuality}
+                  onChange={(e) => {
+                    const next = e.target.value as 'low' | 'medium' | 'high';
+                    setRenderQuality(next);
+                    try {
+                      localStorage.setItem('world_v3_quality', next);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="pointer-events-auto rounded border border-[#5c4636] bg-[#1a130e]/90 px-1.5 py-0.5 text-[10px] text-[#e5d2ba]"
+                >
+                  <option value="low">Baixa</option>
+                  <option value="medium">Média</option>
+                  <option value="high">Alta</option>
+                </select>
+              </div>
               {isSupabaseConfigured && cloudStatus !== 'idle' && (
                 <p className={`mt-0.5 flex items-center gap-1 text-[10px] ${cloudStatus === 'error' ? 'text-amber-400' : 'text-emerald-400'}`}>
                   <Cloud size={11} /> {cloudStatus === 'saving' ? 'Salvando mapa...' : cloudStatus === 'saved' ? 'Mapa salvo na nuvem' : 'Salvo localmente; nuvem indisponível'}

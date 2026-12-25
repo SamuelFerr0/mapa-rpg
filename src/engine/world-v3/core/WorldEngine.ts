@@ -1,5 +1,6 @@
 import { generateBuilding, planBuildingFootprint } from '../architecture/BuildingGenerator';
 import { generateRoads } from '../environment/RoadGenerator';
+import { generateVillageProps } from '../environment/PropGenerator';
 import { interpretWorldBrief, type InterpretedBuildingSpec } from '../planning/WorldInterpreter';
 import type { BuildingDefinition } from '../schemas/BuildingDefinition.schema';
 import type { LocationDefinition, NpcPlacement, PointOfInterest } from '../schemas/LocationDefinition.schema';
@@ -272,6 +273,11 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     spawnY = surfaceAt(buildings, terrain, spawnX, spawnZ, { buildingId: buildings[0].id, floor: 0 }).y;
   }
 
+  const props =
+    brief.scope === 'interior'
+      ? []
+      : generateVillageProps(locationSeed, terrain, buildings, roads, waterBodies, settlement.plazaCenter);
+
   const npcs = isInterior ? [] : generateNpcs(locationSeed, buildings, settlement.plazaCenter, terrain, wantsSettlement);
 
   const location: LocationDefinition = {
@@ -294,6 +300,7 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     roads,
     waterBodies,
     vegetation,
+    props,
     pointsOfInterest: pois,
     npcs,
     atmosphere: {

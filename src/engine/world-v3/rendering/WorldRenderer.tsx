@@ -1,7 +1,7 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { OrbitControls, PerspectiveCamera, Sky, useGLTF } from '@react-three/drei';
+import { OrbitControls, PerspectiveCamera, Sky } from '@react-three/drei';
 import CharacterAvatar from '@/components/game/CharacterAvatar';
 import {
   computeRelativeMoveVector,
@@ -9,7 +9,6 @@ import {
   type CameraGroundBasis,
 } from '@/lib/camera-movement';
 import type { Character } from '@/types';
-import { ASSET_REGISTRY } from '../assets/AssetRegistry';
 import { getStyleProfile } from '../architecture/ArchitecturalStyles';
 import { FLOOR_SLAB_THICKNESS, getBuildingGeometry } from '../architecture/BuildingGeometry';
 import { getBuildingDoor, localToWorld, surfaceAt } from '../core/CollisionWorld';
@@ -21,6 +20,8 @@ import { BuildingRenderer } from './BuildingRenderer';
 import { getPBRMaterial } from './PBRMaterialLibrary';
 import { buildRibbonGeometry } from './RibbonGeometry';
 import { TerrainRenderer } from './TerrainRenderer';
+import { InstancedGrassField, InstancedProceduralVegetation } from './ProceduralVegetation';
+import { ProceduralPropMesh } from './ProceduralProps';
 
 const LIGHT_EMITTING_ASSETS = new Set([
   'street_lamp_01',
@@ -35,28 +36,6 @@ const WALK_SPEED = 4.2;
 const RUN_SPEED = 7.0;
 const REPORT_INTERVAL = 0.5;
 const INTERIOR_LIGHT_SLOTS = 6;
-
-const VegetationMesh: React.FC<{ assetId: string; position: [number, number, number]; rotationY: number; scale: number }> = ({
-  assetId,
-  position,
-  rotationY,
-  scale,
-}) => {
-  const meta = ASSET_REGISTRY[assetId];
-  if (!meta) return null;
-  const { scene } = useGLTF(meta.file);
-  const cloned = useMemo(() => scene.clone(), [scene]);
-  return (
-    <primitive
-      object={cloned}
-      position={position}
-      rotation={[0, rotationY, 0]}
-      scale={scale * meta.scale}
-      castShadow
-      receiveShadow
-    />
-  );
-};
 
 type Vec3 = { x: number; y: number; z: number };
 
@@ -685,18 +664,25 @@ export const WorldRenderer: React.FC<WorldRendererProps> = ({
           </mesh>
         ))}
 
-        {/* Vegetação */}
-        <Suspense fallback={null}>
-          {location.vegetation.map((v) => (
-            <VegetationMesh
-              key={v.id}
-              assetId={v.assetId}
-              position={[v.position.x, v.position.y, v.position.z]}
-              rotationY={v.rotationY}
-              scale={v.scale}
+        {/* Vegetação viva instanciada (zero clones por planta) + grama ao redor do jogador */}
+        {!isInterior && (
+          <>
+            <InstancedProceduralVegetation vegetation={location.vegetation} />
+            <InstancedGrassField terrain={terrain} center={{ x: startPos.x, z: startPos.z }} quality={quality} />
+          </>
+        )}
+
+        {/* Props procedurais da vila */}
+        {!isInterior &&
+          (location.props ?? []).map((prop) => (
+            <ProceduralPropMesh
+              key={prop.id}
+              kind={prop.kind}
+              position={[prop.position.x, prop.position.y, prop.position.z]}
+              rotationY={prop.rotationY}
+              scale={prop.scale}
             />
           ))}
-        </Suspense>
       </Canvas>
     </div>
   );

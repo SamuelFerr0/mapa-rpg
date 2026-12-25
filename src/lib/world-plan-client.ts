@@ -10,7 +10,7 @@ const WORLD_PLAN_SYSTEM_PROMPT = `Você é um planejador espacial de RPG. Respon
   "timeOfDay": "dawn" | "day" | "dusk" | "night",
   "weather": "clear" | "overcast" | "mist" | "rain" | "snow",
   "size": "hamlet" | "village" | "town",
-  "buildings": [{ "function": "smithy"|"church"|"mansion"|"rural_house"|"tavern"|"market_stall"|"guardhouse"|"warehouse"|"tower"|"ruin"|"laboratory"|"generic", "name": "string<=120", "count": 1..24, "floors": 1..5 }],
+  "buildings": [{ "function": "smithy"|"church"|"mansion"|"rural_house"|"tavern"|"market_stall"|"guardhouse"|"warehouse"|"tower"|"ruin"|"laboratory"|"office"|"shop"|"clinic"|"prison"|"generic", "name": "string<=120", "count": 1..24, "floors": 1..5 }],
   "features": { "plaza": boolean, "river": boolean, "bridge": boolean, "walls": boolean, "market": boolean },
   "landmarks": ["string<=120"],
   "mood": "string<=120",

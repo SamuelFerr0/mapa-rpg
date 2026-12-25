@@ -105,6 +105,17 @@ export const LocationDefinitionSchema = z.object({
   roads: z.array(RoadSegmentSchema),
   waterBodies: z.array(WaterBodySchema),
   vegetation: z.array(VegetationInstanceSchema),
+  props: z
+    .array(
+      z.object({
+        id: z.string(),
+        kind: z.string(),
+        position: Vec3Schema,
+        rotationY: z.number(),
+        scale: z.number().positive().default(1),
+      }),
+    )
+    .optional(),
   pointsOfInterest: z.array(PointOfInterestSchema),
   npcs: z.array(NpcPlacementSchema),
   atmosphere: z.object({

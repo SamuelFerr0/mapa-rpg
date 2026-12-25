@@ -41,6 +41,10 @@ export const BuildingFunctionSchema = z.enum([
   'tower',
   'ruin',
   'laboratory',
+  'office',
+  'shop',
+  'clinic',
+  'prison',
   'generic',
 ]);
 export type BuildingFunction = z.infer<typeof BuildingFunctionSchema>;
