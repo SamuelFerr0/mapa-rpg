@@ -1,4 +1,5 @@
 import type {
+  TerrainChannelModifier,
   TerrainCorridorModifier,
   TerrainModifier,
   TerrainPadModifier,
@@ -15,6 +16,41 @@ export interface TerrainSample extends HeightSample {
 function smoothstep(t: number): number {
   const c = Math.max(0, Math.min(1, t));
   return c * c * (3 - 2 * c);
+}
+
+function evaluateChannel(
+  channel: TerrainChannelModifier,
+  x: number,
+  z: number,
+): { weight: number; bedHeight: number } {
+  const pts = channel.points;
+  if (pts.length < 2) return { weight: 0, bedHeight: 0 };
+
+  let bestDistSq = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const abx = b.x - a.x;
+    const abz = b.z - a.z;
+    const lenSq = abx * abx + abz * abz;
+    const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / lenSq)) : 0;
+    const px = a.x + abx * t;
+    const pz = a.z + abz * t;
+    const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (dSq < bestDistSq) bestDistSq = dSq;
+  }
+
+  const dist = Math.sqrt(bestDistSq);
+  const halfW = channel.width * 0.5;
+  const bedHeight = channel.waterLevel - channel.depth;
+  if (dist <= halfW) {
+    return { weight: 1, bedHeight };
+  }
+  const outDist = dist - halfW;
+  if (outDist >= channel.bankWidth) {
+    return { weight: 0, bedHeight };
+  }
+  return { weight: 1 - smoothstep(outDist / channel.bankWidth), bedHeight };
 }
 
 function evaluatePad(
@@ -110,6 +146,15 @@ export class TerrainField {
 
   public heightAt(x: number, z: number): number {
     let h = this.base.getHeightAt(x, z);
+
+    // 0. Apply channel modifiers (carve real riverbeds/streams)
+    for (const mod of this.modifiers) {
+      if (mod.kind !== 'channel') continue;
+      const res = evaluateChannel(mod, x, z);
+      if (res.weight > 0 && res.bedHeight < h) {
+        h = h * (1 - res.weight) + res.bedHeight * res.weight;
+      }
+    }
 
     // 1. Apply corridor modifiers (roads)
     let bestCorridorWeight = 0;

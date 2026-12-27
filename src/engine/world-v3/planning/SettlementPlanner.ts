@@ -9,6 +9,8 @@ import type { InterpretedWorldPlan } from './WorldInterpreter';
 type BuildingPlanSpec = InterpretedWorldPlan['buildings'][number];
 import type { TerrainField } from '../terrain/TerrainField';
 import { BUILDING_FRONT_EXTENSION, planBuildingFootprint } from '../architecture/BuildingGenerator';
+import type { BiomeType } from '../schemas/WorldBrief.schema';
+import { pickCityTemplate } from './cityTemplates';
 
 export interface StreetPolyline {
   id: string;
@@ -49,6 +51,8 @@ export interface PlanSettlementOptions {
   buildingSeed?: string;
   /** cidade maior: praça mais ampla */
   isTown?: boolean;
+  /** bioma para selecionar template de malha viária urbana */
+  biome?: BiomeType;
 }
 
 function distToWater(x: number, z: number, waterBodies: WaterBody[]): number {
@@ -270,27 +274,46 @@ export function planSettlement(
     },
   ];
 
-  // 3. 1 to 3 branch streets
-  const branchCount = 1 + Math.floor(rng() * 3); // 1..3
-  for (let b = 0; b < branchCount; b++) {
-    const anchorIdx = Math.min(mainPoints.length - 3, Math.max(2, Math.floor((mainPoints.length / (branchCount + 1)) * (b + 1))));
-    const anchor = mainPoints[anchorIdx];
-    const side = b % 2 === 0 ? 1 : -1;
-    const bAngle = mainAngle + side * (Math.PI * 0.42 + (rng() - 0.5) * 0.3);
-    const bDirX = Math.cos(bAngle);
-    const bDirZ = Math.sin(bAngle);
-    const branchRaw: Array<{ x: number; y: number; z: number }> = [];
-    for (let d = 0; d <= 50; d += 10) {
-      const x = anchor.x + bDirX * d;
-      const z = anchor.z + bDirZ * d;
-      branchRaw.push({ x, y: terrain.baseHeightAt(x, z), z });
-    }
-    streets.push({
-      id: `street-branch-${b}`,
-      kind: 'secondary_path',
-      width: 3.5,
-      points: smoothHeights(branchRaw, 2),
+  // 3. Em cidade (`isTown`), usa template de malha viária medieval compatível com o bioma; em vila, 1 a 3 ramais
+  if (options.isTown) {
+    const template = pickCityTemplate(options.biome ?? 'temperate_forest', rng);
+    const cosA = Math.cos(mainAngle);
+    const sinA = Math.sin(mainAngle);
+    template.branches.forEach((br, idx) => {
+      const pts = br.points.map(([tx, tz]) => {
+        const x = plazaCenter.x + tx * cosA - tz * sinA;
+        const z = plazaCenter.z + tx * sinA + tz * cosA;
+        return { x, y: terrain.baseHeightAt(x, z), z };
+      });
+      streets.push({
+        id: `street-tpl-${template.id}-${idx}`,
+        kind: br.kind,
+        width: br.width,
+        points: smoothHeights(pts, 2),
+      });
     });
+  } else {
+    const branchCount = 1 + Math.floor(rng() * 3); // 1..3
+    for (let b = 0; b < branchCount; b++) {
+      const anchorIdx = Math.min(mainPoints.length - 3, Math.max(2, Math.floor((mainPoints.length / (branchCount + 1)) * (b + 1))));
+      const anchor = mainPoints[anchorIdx];
+      const side = b % 2 === 0 ? 1 : -1;
+      const bAngle = mainAngle + side * (Math.PI * 0.42 + (rng() - 0.5) * 0.3);
+      const bDirX = Math.cos(bAngle);
+      const bDirZ = Math.sin(bAngle);
+      const branchRaw: Array<{ x: number; y: number; z: number }> = [];
+      for (let d = 0; d <= 50; d += 10) {
+        const x = anchor.x + bDirX * d;
+        const z = anchor.z + bDirZ * d;
+        branchRaw.push({ x, y: terrain.baseHeightAt(x, z), z });
+      }
+      streets.push({
+        id: `street-branch-${b}`,
+        kind: 'secondary_path',
+        width: 3.5,
+        points: smoothHeights(branchRaw, 2),
+      });
+    }
   }
 
   // Build corridor modifiers for streets

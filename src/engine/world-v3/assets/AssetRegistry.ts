@@ -126,3 +126,23 @@ export function getAssetCount(): number {
 export function getPbrMaterialCount(): number {
   return Object.keys(PBR_MATERIAL_REGISTRY).length;
 }
+
+/**
+ * Resolve a URL de um modelo 3D: se `VITE_WORLD_ASSETS_CDN_URL` estiver configurada
+ * (ex.: bucket público `world-assets` do Supabase Storage), usa a CDN para assets remotos;
+ * caso contrário mantém o fallback local `/assets/polyhaven/...`.
+ */
+export function resolveAssetUrl(assetId: string): string | null {
+  const meta = ASSET_REGISTRY[assetId];
+  if (!meta) return null;
+  if (meta.file.startsWith('http://') || meta.file.startsWith('https://')) {
+    return meta.file;
+  }
+  const cdn =
+    typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_WORLD_ASSETS_CDN_URL;
+  if (cdn && meta.file.startsWith('/assets/polyhaven/')) {
+    return `${cdn.replace(/\/$/, '')}${meta.file.replace('/assets/polyhaven', '')}`;
+  }
+  return meta.file;
+}
+

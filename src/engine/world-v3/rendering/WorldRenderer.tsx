@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { OrbitControls, PerspectiveCamera, Sky } from '@react-three/drei';
+import { Environment, Html, Lightformer, OrbitControls, PerspectiveCamera, Sky } from '@react-three/drei';
 import CharacterAvatar from '@/components/game/CharacterAvatar';
 import {
   computeRelativeMoveVector,
@@ -447,7 +447,10 @@ export const WorldRenderer: React.FC<WorldRendererProps> = ({
     return list;
   }, [location.pointsOfInterest, location.buildings, location.parentLocationId, isInterior, isLocalBuildingPoi]);
   const clickablePois = useMemo(
-    () => location.pointsOfInterest.filter((p) => p.kind === 'building_entrance'),
+    () =>
+      location.pointsOfInterest.filter(
+        (p) => p.kind === 'building_entrance' || p.kind === 'landmark' || p.kind === 'bridge' || p.kind === 'camp',
+      ),
     [location.pointsOfInterest],
   );
 
@@ -553,6 +556,35 @@ export const WorldRenderer: React.FC<WorldRendererProps> = ({
           <Sky sunPosition={[location.atmosphere.sunPosition.x, location.atmosphere.sunPosition.y, location.atmosphere.sunPosition.z]} />
         )}
 
+        {/* IBL procedural leve (sem download de HDRI externo): reflexos realistas em metal, vidro e água */}
+        {quality !== 'low' && (
+          <Environment resolution={64} frames={1} environmentIntensity={isNightOrDusk ? 0.3 : location.biome === 'snowy' ? 0.85 : 0.6}>
+            <Lightformer
+              form="ring"
+              intensity={isNightOrDusk ? 0.8 : 1.6}
+              color={isNightOrDusk ? '#8aa8d8' : location.atmosphere.timeOfDay === 'dusk' ? '#ffb37c' : '#d8ebff'}
+              scale={18}
+              position={[0, 12, 0]}
+              rotation={[Math.PI / 2, 0, 0]}
+            />
+            <Lightformer
+              form="circle"
+              intensity={isNightOrDusk ? 0.6 : 2.2}
+              color={location.atmosphere.sunColor}
+              scale={8}
+              position={[12, 10, 8]}
+            />
+            <Lightformer
+              form="rect"
+              intensity={0.45}
+              color={biomeProfile.groundColor}
+              scale={[30, 30, 1]}
+              position={[0, -6, 0]}
+              rotation={[-Math.PI / 2, 0, 0]}
+            />
+          </Environment>
+        )}
+
         {localizedLights.map((l) => (
           <pointLight key={l.id} position={l.position} color={l.color} intensity={l.intensity} distance={l.distance} decay={2} />
         ))}
@@ -641,17 +673,31 @@ export const WorldRenderer: React.FC<WorldRendererProps> = ({
           );
         })}
 
-        {/* Portas e saídas clicáveis */}
-        {clickablePois.map((poi) => (
-          <mesh
-            key={poi.id}
-            position={[poi.position.x, poi.position.y + 1.0, poi.position.z]}
-            onClick={(e) => handlePoiClick(poi, e)}
-          >
-            <octahedronGeometry args={[0.35, 0]} />
-            <meshStandardMaterial color="#f59e0b" emissive="#d97706" emissiveIntensity={0.6} />
-          </mesh>
-        ))}
+        {/* Portas, landmarks e saídas clicáveis com rótulo discreto */}
+        {clickablePois.map((poi) => {
+          const showLabel =
+            poi.kind !== 'building_entrance' ||
+            !/^(Casa|Cabana|Sobrado)\s+\d+/i.test(poi.name);
+          return (
+            <group key={poi.id} position={[poi.position.x, poi.position.y, poi.position.z]}>
+              <mesh position={[0, 1.0, 0]} onClick={(e) => handlePoiClick(poi, e)}>
+                <octahedronGeometry args={[0.35, 0]} />
+                <meshStandardMaterial color="#f59e0b" emissive="#d97706" emissiveIntensity={0.6} />
+              </mesh>
+              {showLabel && (
+                <Html position={[0, 1.75, 0]} center distanceFactor={36} zIndexRange={[10, 0]}>
+                  <button
+                    type="button"
+                    onClick={() => onPoiClick?.(poi)}
+                    className="whitespace-nowrap rounded bg-slate-950/75 px-1.5 py-0.5 text-[10px] font-medium text-amber-100 ring-1 ring-amber-400/35 backdrop-blur-sm transition hover:bg-amber-900/80"
+                  >
+                    {poi.name}
+                  </button>
+                </Html>
+              )}
+            </group>
+          );
+        })}
 
         {/* Estradas e pontes */}
         {roadMeshes.map((r) => (

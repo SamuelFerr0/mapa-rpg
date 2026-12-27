@@ -36,4 +36,13 @@
 - **Praça urbana e mercado** (`PropGenerator.ts`): `proc:fountain` + `proc:notice_board` + até 4 `proc:market_stall` em cidades.
 - **Verificação**: `npm run typecheck` OK, `npm test` (14 arquivos, 82 testes) OK, `npm run build` OK.
 
+## Atualização 2026-12-27 (c) — Banco de Assets/Prefabs, Landmarks, Rios Escavados, Templates Urbanos e IBL
+- **Fase 1 (Banco & CDN CC0)**: migração idempotente `supabase/migrations/20261227000000_world_assets_and_prefabs.sql` (`world_asset_catalog`, `world_prefabs`, bucket público `world-assets`, RLS ativo); script `scripts/sync-cc0-assets.mjs` (API pública Poly Haven, `User-Agent` único); `resolveAssetUrl()` em `AssetRegistry.ts` com fallback local.
+- **Fase 2 (Prefabs/Landmarks)**: `PrefabDefinition.schema.ts`, `PrefabLibrary.ts` (9 prefabs) e `LandmarkPlacer.ts` posicionando automaticamente pontes (`proc:stone_bridge`), muralha + portão (`proc:city_wall_segment` / `proc:city_gate`), moinho com pás animadas (`proc:windmill`), cemitério (`proc:cemetery`), cais + barco (`proc:wooden_pier`), acampamento (`proc:wilderness_camp`) e círculo de pedras (`proc:stone_circle`).
+- **Fase 3 (Malhas Urbanas)**: `cityTemplates.ts` (`crossroads_market`, `walled_ring`, `coastal_port`) integrado ao `SettlementPlanner.ts` para `isTown`.
+- **Fase 4 (Rios escavados & IBL)**: modificador `channel` em `LocationDefinition.schema.ts` e `TerrainField.ts` escavando o leito dos rios antes do planejamento; `<Environment>`/`<Lightformer>` procedural em `WorldRenderer.tsx` (sem download externo).
+- **Fase 5 (POIs interativos)**: rótulos HTML discretos em prédios especiais e landmarks em `WorldRenderer.tsx`; clique em landmarks preenche ação de exame no chat do Mestre em `SoloPage.tsx`.
+- **Verificação**: `npm run typecheck` OK, `npm test` (14 arquivos, 84 testes) OK, `npm run build` OK.
+
+
 

@@ -1,6 +1,7 @@
 import { generateBuilding, planBuildingFootprint } from '../architecture/BuildingGenerator';
 import { generateRoads } from '../environment/RoadGenerator';
 import { generateVillageProps } from '../environment/PropGenerator';
+import { placeLandmarks } from '../environment/LandmarkPlacer';
 import { interpretWorldBrief, type InterpretedBuildingSpec } from '../planning/WorldInterpreter';
 import type { BuildingDefinition } from '../schemas/BuildingDefinition.schema';
 import type { LocationDefinition, NpcPlacement, PointOfInterest } from '../schemas/LocationDefinition.schema';
@@ -251,6 +252,20 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
       ? []
       : generateWaterBodies(locationSeed, plan.biome, boundsWidth, boundsDepth, terrain as never, brief.requirements);
 
+  // Escava o leito real de rios/riachos antes de planejar lotes e estradas
+  const channelModifiers = waterBodies.map((wb) => ({
+    kind: 'channel' as const,
+    id: `channel-${wb.id}`,
+    points: wb.points,
+    width: wb.width,
+    depth: wb.depth,
+    bankWidth: Math.max(3.5, wb.width * 0.7),
+    waterLevel: wb.waterLevel,
+  }));
+  for (const mod of channelModifiers) {
+    terrain.addModifier(mod);
+  }
+
   const isTown = wantsSettlement && (wp ? wp.size === 'town' : /\b(cidade|capital|metr[oó]pole|town|city)\b/.test(descText));
   const hasMarket = Boolean(wp?.features.market || /\b(mercado|feira|banca)\b/.test(descText) || isTown);
 
@@ -260,7 +275,7 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     waterBodies,
     plan.buildings,
     isInterior,
-    { buildingId: buildingIdOf, buildingSeed: locationSeed, isTown },
+    { buildingId: buildingIdOf, buildingSeed: locationSeed, isTown, biome: plan.biome },
   );
   for (const mod of settlement.modifiers) {
     terrain.addModifier(mod);
@@ -356,6 +371,26 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
           hasMarket,
         });
 
+  const landmarks =
+    brief.scope === 'interior'
+      ? { props: [], pois: [] }
+      : placeLandmarks({
+          seed: locationSeed,
+          locationId: transition.locationId,
+          biome: plan.biome,
+          description: descText,
+          plan: wp,
+          terrain,
+          buildings,
+          roads,
+          waterBodies,
+          plazaCenter: settlement.plazaCenter,
+          wantsSettlement,
+          isTown,
+        });
+  const allProps = [...props, ...landmarks.props];
+  const allPois = [...pois, ...landmarks.pois];
+
   const npcs = isInterior ? [] : generateNpcs(locationSeed, buildings, settlement.plazaCenter, terrain, wantsSettlement);
 
   const location: LocationDefinition = {
@@ -373,13 +408,13 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     },
     spawnPoint: { x: spawnX, y: spawnY, z: spawnZ },
     plan: wp,
-    terrainModifiers: settlement.modifiers,
+    terrainModifiers: [...channelModifiers, ...settlement.modifiers],
     buildings,
     roads,
     waterBodies,
     vegetation,
-    props,
-    pointsOfInterest: pois,
+    props: allProps,
+    pointsOfInterest: allPois,
     npcs,
     atmosphere: {
       timeOfDay: plan.timeOfDay,

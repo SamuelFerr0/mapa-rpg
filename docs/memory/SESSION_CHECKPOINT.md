@@ -18,4 +18,10 @@
 - **Checkpoint**: `cidade`/`town` com mix urbano real, praça com fonte/quadro/bancas, paralelepípedo e NPCs urbanos; `exteriorProps` renderizado; ferraria com alpendre aberto, fornalha acesa, bigorna e suporte de armas; identidade visual e cômodos próprios para `shop`, `guardhouse`, `tower`, `warehouse`, `clinic`, `prison` e `office`.
 - **Verificação**: `npm run typecheck`, `npm test` (82/82) e `npm run build` verdes.
 
+## Atualização 2026-12-27 (c) — Prefabs, Rios Escavados, Templates Urbanos, IBL e POIs
+- **Checkpoint**: migração SQL `20261227000000_world_assets_and_prefabs.sql` + `sync-cc0-assets.mjs` + `resolveAssetUrl()`; 9 prefabs/landmarks prontos (`LandmarkPlacer.ts`, `ProceduralProps.tsx`); `channel` escavando leito de rios em `TerrainField.ts`; templates viários urbanos (`cityTemplates.ts`); `<Environment>` IBL procedural; rótulos clicáveis de POIs em `WorldRenderer.tsx`/`SoloPage.tsx`.
+- **Verificação**: `npm run typecheck`, `npm test` (84/84) e `npm run build` verdes.
+- **Próximo passo opcional**: aplicar a migração SQL no Supabase remoto e popular o bucket `world-assets` se desejar escalar para 200+ modelos fora do Git; validar visualmente na Vercel.
+
+
 

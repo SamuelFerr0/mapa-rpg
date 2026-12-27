@@ -79,9 +79,21 @@ export const TerrainCorridorModifierSchema = z.object({
 });
 export type TerrainCorridorModifier = z.infer<typeof TerrainCorridorModifierSchema>;
 
+export const TerrainChannelModifierSchema = z.object({
+  kind: z.literal('channel'),
+  id: z.string(),
+  points: z.array(Vec3Schema).min(2),
+  width: z.number().positive(),
+  depth: z.number().positive().default(1.2),
+  bankWidth: z.number().positive().default(4),
+  waterLevel: z.number(),
+});
+export type TerrainChannelModifier = z.infer<typeof TerrainChannelModifierSchema>;
+
 export const TerrainModifierSchema = z.discriminatedUnion('kind', [
   TerrainPadModifierSchema,
   TerrainCorridorModifierSchema,
+  TerrainChannelModifierSchema,
 ]);
 export type TerrainModifier = z.infer<typeof TerrainModifierSchema>;
 

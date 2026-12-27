@@ -401,6 +401,46 @@ describe('Regressões: Vila Viking na Neve, Mansão sem casa sobreposta e biomas
       expect(id.startsWith('proc:') || id in ASSET_REGISTRY, `asset inválido: ${id}`).toBe(true);
     }
   });
+
+  it('cidade murada usa template viário, gera muralha/portão e cemitério junto à igreja', () => {
+    const res = generateWorld({
+      campaignId: 'walled-city-test',
+      transition: {
+        action: 'enter_new',
+        locationId: 'cidade-murada',
+        scope: 'region',
+        name: 'Fortaleza de Pedralta',
+        description: 'Uma cidade medieval cercada por muralhas de pedra com mercado e igreja.',
+        requirements: [],
+      },
+    });
+    const loc = res.activeLocation;
+    expect(loc.roads.some((r) => r.id.startsWith('street-tpl-'))).toBe(true);
+    expect(loc.props?.some((p) => p.kind === 'proc:city_gate')).toBe(true);
+    expect(loc.props?.some((p) => p.kind === 'proc:wall_segment')).toBe(true);
+    expect(loc.props?.some((p) => p.kind === 'proc:cemetery')).toBe(true);
+    expect(loc.pointsOfInterest.some((p) => p.kind === 'landmark' && p.name === 'Portão da Cidade')).toBe(true);
+  });
+
+  it('bioma costa escava leito (channel) e gera cais; acampamento e círculo de pedras aparecem quando pedidos', () => {
+    const res = generateWorld({
+      campaignId: 'coast-camp-test',
+      transition: {
+        action: 'enter_new',
+        locationId: 'baia-antiga',
+        scope: 'region',
+        name: 'Baía das Ruínas',
+        description: 'Uma costa com cais, rio, acampamento e um círculo de pedras antigo.',
+        requirements: [],
+      },
+    });
+    const loc = res.activeLocation;
+    expect(loc.terrainModifiers.some((m) => m.kind === 'channel')).toBe(true);
+    expect(loc.props?.some((p) => p.kind === 'proc:wooden_pier')).toBe(true);
+    expect(loc.props?.some((p) => p.kind === 'proc:wilderness_camp')).toBe(true);
+    expect(loc.props?.some((p) => p.kind === 'proc:stone_circle')).toBe(true);
+  });
 });
+
 
 

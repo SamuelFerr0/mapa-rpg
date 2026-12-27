@@ -1773,6 +1773,10 @@ export default function SoloPage() {
               selectedNpcId={selectedNpcId}
               onNpcClick={(npc) => setSelectedNpcId((prev) => prev === npc.id ? null : npc.id)}
               onPoiClick={(poi) => {
+                if (poi.kind !== 'building_entrance') {
+                  setInput(`Observo e examino ${poi.name}.`);
+                  return;
+                }
                 if (isWorking) return;
                 const currentCampaign = campaignRef.current;
                 const posKey = `solo_world_positions_${currentCampaign.id}`;
