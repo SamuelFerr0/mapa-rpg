@@ -22,3 +22,11 @@
 - **Salvar**: `SoloPage` salva no máximo 1×/s quando só a posição muda (antes serializava a campanha com o mundo a cada passo); teclado antigo (±30 m, sem colisão) desligado no v3.
 - **Laboratório**: nova função de prédio `laboratory` (cômodos: laboratório, amostras, depósito, câmara fria), estilo contemporâneo com piso de laboratório; mobília agora encostada nas paredes.
 - **Testes**: `world-v3.gameplay.test.ts` (porta atravessável, parede bloqueia, salas alcançáveis, escada, vila fora das ruas, interior avulso, arquivos de textura/modelo existem).
+
+## Atualização 2026-12-27 — Vegetação CC0 instanciada, Vila Viking na Neve e correção de sobreposição
+- **Assets CC0 reais (Poly Haven)**: 9 modelos adicionados/otimizados (variante única centralizada, Draco + WebP 512px, todos < 950 KB): `fir_sapling`, `pine_sapling_small`, `island_tree_02`, `shrub_01`, `shrub_02`, `grass_medium_01`, `grass_medium_02`, `tree_stump_01` e `stone_fire_pit`. `public/assets` = `27M` (nenhum arquivo > 2 MB). Registrados em `AssetRegistry.ts` e `ASSET_LICENSES.md`.
+- **Vegetação & grama instanciadas** (`ProceduralVegetation.tsx`, `VegetationGenerator.ts`): `InstancedGltfAssetGroup` extrai sub-malhas dos `.glb` para `THREE.InstancedMesh` (alphaTest, ancoragem no solo, frost tint na neve) e substitui as árvores pirulito; grama em tufos cruzados cônicos com vento GPU seguindo o jogador (esparsa e fria em bioma `snowy`).
+- **Vila Viking na Neve** (`WorldInterpreter.ts`, `HeightmapGenerator.ts`, `TerrainChunkGenerator.ts`, `TerrainRenderer.tsx`, `BuildingRenderer.tsx`, `ProceduralProps.tsx`): detecção nórdica/viking (`snowy`, estilo `rural`, nomes nórdicos, fogueira central `stone_fire_pit`), bacia suave central em biomas `snowy`/`mountainous`/`rocky` (antes picos de 15 m no centro impediam 100% dos lotes), neve clara sem tint marrom/cinza escuro e telhados nevados (`snow_02`).
+- **Correção de sobreposição / Mansão** (`SoloPage.tsx`, `WorldEngine.ts`, `SettlementPlanner.ts`): `mansão`/`taverna`/`ferraria`/`igreja` não forçam mais `scope = 'interior'` em cenas externas; `isInterior` limitado a 1 prédio (sem empilhar tudo em `0, 0`); `rural_house` filtrado em cenas de mansão/laboratório; folga OBB entre prédios = `4.2 m`.
+- **Verificação**: `npm run typecheck` OK, `npm test` (14 arquivos, 80 testes) OK, `npm run build` OK.
+

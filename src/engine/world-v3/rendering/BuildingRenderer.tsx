@@ -133,6 +133,7 @@ export interface ActiveBuilding {
 interface BuildingRendererProps {
   building: BuildingDefinition;
   isNightOrDusk?: boolean;
+  isSnowy?: boolean;
   /** jogador dentro deste prédio: some o telhado e o que está acima; paredes entre a câmera e o jogador ficam transparentes */
   active?: ActiveBuilding | null;
   playerRef?: React.MutableRefObject<{ x: number; y: number; z: number }>;
@@ -151,6 +152,7 @@ interface FadeEntry {
 export const BuildingRenderer: React.FC<BuildingRendererProps> = ({
   building,
   isNightOrDusk = false,
+  isSnowy = false,
   active = null,
   playerRef,
   onFloorClick,
@@ -176,8 +178,11 @@ export const BuildingRenderer: React.FC<BuildingRendererProps> = ({
     [interiorWallMaterial, style.id],
   );
   const roofMat = useMemo(
-    () => getPBRMaterial(building.roofMaterial, { repeatX: 1, repeatY: 1, color: building.roofTint ?? style.roofColor, roughness: 0.82 }),
-    [building.roofMaterial, building.roofTint, style.roofColor],
+    () =>
+      isSnowy
+        ? getPBRMaterial('snow_02', { repeatX: 1, repeatY: 1, color: '#e6eef6', roughness: 0.8 })
+        : getPBRMaterial(building.roofMaterial, { repeatX: 1, repeatY: 1, color: building.roofTint ?? style.roofColor, roughness: 0.82 }),
+    [building.roofMaterial, building.roofTint, style.roofColor, isSnowy],
   );
   const trimMat = useMemo(
     () => getPBRMaterial(building.trimMaterial, { repeatX: 1, repeatY: 1, color: style.trimColor, roughness: 0.82 }),

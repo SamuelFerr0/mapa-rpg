@@ -1,5 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { Suspense, useMemo } from 'react';
+import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { ASSET_REGISTRY } from '../assets/AssetRegistry';
+
+const StoneFirePitGltf: React.FC = () => {
+  const meta = ASSET_REGISTRY.stone_fire_pit;
+  const { scene } = useGLTF(meta.file);
+  const cloned = useMemo(() => scene.clone(), [scene]);
+  return <primitive object={cloned} scale={1.15} castShadow receiveShadow />;
+};
 
 export interface ProcPropSpec {
   id: string;
@@ -23,6 +32,7 @@ export const PROC_PROPS: Record<string, ProcPropSpec> = {
   'proc:bookshelf': { id: 'proc:bookshelf', width: 1.5, height: 2.1, depth: 0.42, collides: true },
   'proc:cell_bars': { id: 'proc:cell_bars', width: 2.4, height: 2.5, depth: 0.18, collides: true },
   well: { id: 'well', width: 1.8, height: 2.1, depth: 1.8, collides: true },
+  campfire: { id: 'campfire', width: 1.5, height: 1.1, depth: 1.5, collides: true },
   lamp_post: { id: 'lamp_post', width: 0.35, height: 3.6, depth: 0.35, collides: true },
   bench: { id: 'bench', width: 1.8, height: 0.55, depth: 0.55, collides: true },
   cart: { id: 'cart', width: 2.2, height: 1.2, depth: 1.3, collides: true },
@@ -70,6 +80,25 @@ export const ProceduralPropMesh: React.FC<{
           <mesh position={[0, 2.2, 0]} rotation={[0, Math.PI / 4, 0]} material={matWood} castShadow>
             <coneGeometry args={[1.35, 0.85, 4]} />
           </mesh>
+        </>
+      )}
+
+      {kind === 'campfire' && (
+        <>
+          <Suspense fallback={null}>
+            <StoneFirePitGltf />
+          </Suspense>
+          <mesh position={[0, 0.22, 0]} rotation={[0.3, 0.4, 1.3]} material={matWood}>
+            <cylinderGeometry args={[0.07, 0.08, 0.85, 7]} />
+          </mesh>
+          <mesh position={[0, 0.22, 0]} rotation={[-0.3, -0.6, 1.3]} material={matWood}>
+            <cylinderGeometry args={[0.07, 0.08, 0.85, 7]} />
+          </mesh>
+          <mesh position={[0, 0.36, 0]}>
+            <coneGeometry args={[0.26, 0.58, 7]} />
+            <meshStandardMaterial color="#ffb347" emissive="#ff5e00" emissiveIntensity={1.8} transparent opacity={0.88} />
+          </mesh>
+          <pointLight position={[0, 0.85, 0]} color="#ff8c3a" intensity={4.2} distance={14} decay={2} />
         </>
       )}
 

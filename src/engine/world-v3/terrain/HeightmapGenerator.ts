@@ -54,11 +54,17 @@ export class HeightmapGenerator {
 
     let height = profile.baseElevation + combined * profile.amplitude;
 
-    // Valley biome: flatten central basin slightly while raising outer rim
+    // Valley & steep mountain/snowy biomes: gentle central valley/clearing surrounded by taller outer peaks
     if (this.biome === 'valley') {
       const distFromCenter = Math.hypot(x, z);
       const basinFactor = Math.min(1, Math.max(0, (distFromCenter - 45) / 85));
       height = height * (0.25 + 0.75 * basinFactor) + basinFactor * 9.0;
+    } else if (this.biome === 'snowy' || this.biome === 'mountainous' || this.biome === 'rocky') {
+      const distFromCenter = Math.hypot(x, z);
+      const t = Math.min(1, Math.max(0, (distFromCenter - 52) / 72));
+      const smooth = t * t * (3 - 2 * t);
+      const gentle = profile.baseElevation * 0.4 + combined * (profile.amplitude * 0.24);
+      height = gentle * (1 - smooth) + (height + smooth * 4.5) * smooth;
     }
 
     return height;

@@ -410,12 +410,26 @@ export default function SoloPage() {
     }
   }, [campaign.id, campaign.world]);
 
+  const inferInitialScope = (locName: string, desc: string): 'interior' | 'region' => {
+    const combined = `${locName} ${desc}`;
+    const hasExteriorCue =
+      /\b(vila|vilarejo|aldeia|povoado|cidade|acampamento|floresta|bosque|vale|montanha|costa|praia|porto|cais|p[aâ]ntano|estrada|rua|pra[cç]a|jardim|p[aá]tio|terreno|colina|fiorde|exterior|fora|arredores|fachada|port[aã]o)\b/i.test(
+        combined,
+      );
+    if (hasExteriorCue) return 'region';
+    const isExplicitInterior =
+      /\b(no\s+interior|interior\s+d[aeo]|dentro\s+d[aeo]|c[oô]modo|quarto|por[aã]o|subsolo|masmorra|calabou[cç]o|corredor\s+interno|cela\s+d[aeo]|sala\s+de\s+exames|laborat[oó]rio\s+subterr[aâ]neo)\b/i.test(
+        combined,
+      );
+    return isExplicitInterior ? 'interior' : 'region';
+  };
+
   const generateMap = useCallback(async (description: string, name: string, variation = 0) => {
     const currentCampaign = campaignRef.current;
     const currentWorld = worldCoordinatorRef.current.getState().world ?? currentCampaign.world ?? null;
-    const scope = /interior|dentro|sala|ferraria|igreja|mans[aã]o|taverna/i.test(description) ? 'interior' : 'region';
-    const parentId = scope === 'interior' ? currentWorld?.activeLocationId : undefined;
-    const locKey = buildStableLocationId(name, parentId);
+    const initialScope = inferInitialScope(name, description);
+    const initialParentId = initialScope === 'interior' ? currentWorld?.activeLocationId : undefined;
+    const initialLocKey = buildStableLocationId(name, initialParentId);
     const worldStorageKey = `solo_world_v3_${currentCampaign.id}`;
 
     const writeWorldCache = (world: WorldDefinition) => {
@@ -430,19 +444,35 @@ export default function SoloPage() {
       worldCoordinatorRef.current.restoreWorld(currentWorld);
     }
 
-    const existingLoc = variation === 0 ? currentWorld?.locations[locKey] : undefined;
+    const existingInitial =
+      variation === 0
+        ? currentWorld?.locations[initialLocKey] ??
+          currentWorld?.locations[buildStableLocationId(name, undefined)]
+        : undefined;
     setGeneratingMap(true);
     try {
-      const worldPlan = existingLoc
+      const worldPlan = existingInitial
         ? undefined
         : await planWorldWithAI({
             name: name.trim() || 'Cena da campanha',
             description: description.trim(),
             memorySummary: currentCampaign.summary,
-            scope,
+            scope: initialScope,
             seed: currentCampaign.id,
             provider,
           });
+      // Reconcilia o escopo com o plano semântico: vilas, ermos e prédios únicos (ex.: mansão com jardim/terreno) usam 'region'
+      const scope: 'interior' | 'region' = existingInitial
+        ? (existingInitial.scope === 'interior' ? 'interior' : 'region')
+        : worldPlan
+          ? worldPlan.kind === 'structure_interior' && initialScope === 'interior'
+            ? 'interior'
+            : 'region'
+          : initialScope;
+      const parentId = existingInitial ? existingInitial.parentLocationId : scope === 'interior' ? currentWorld?.activeLocationId : undefined;
+      const locKey = existingInitial ? existingInitial.id : buildStableLocationId(name, parentId);
+      const existingLoc = variation === 0 ? currentWorld?.locations[locKey] : undefined;
+
       const v3Result = await worldCoordinatorRef.current.handleTransition(
         currentCampaign.id,
         {

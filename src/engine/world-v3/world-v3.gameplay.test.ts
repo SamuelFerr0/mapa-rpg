@@ -266,3 +266,87 @@ describe('Arquivos de textura e modelos existem em disco', () => {
     }
   });
 });
+
+describe('Regressões: Vila Viking na Neve, Mansão sem casa sobreposta e biomas íngremes', () => {
+  it('"Vila Viking na Neve" gera >= 7 construções nórdicas sem sobreposição, fogueira central e coníferas reais', () => {
+    for (let s = 0; s < 8; s++) {
+      const res = generateWorld({
+        campaignId: `viking-snow-${s}`,
+        transition: {
+          action: 'enter_new',
+          locationId: 'vila-viking-na-neve',
+          scope: 'region',
+          name: 'Vila Viking na Neve',
+          description: 'Uma vila viking na neve com cabanas robustas de madeira, fogueira e vento gelado.',
+          requirements: [],
+        },
+      });
+      const loc = res.activeLocation;
+      expect(loc.biome).toBe('snowy');
+      expect(loc.buildings.length).toBeGreaterThanOrEqual(7);
+      expect(loc.buildings.every((b) => b.style === 'rural')).toBe(true);
+      expect(loc.props?.some((p) => p.kind === 'campfire')).toBe(true);
+      expect(loc.vegetation.some((v) => v.assetId === 'fir_sapling' || v.assetId === 'pine_sapling_small')).toBe(true);
+
+      for (let i = 0; i < loc.buildings.length; i++) {
+        for (let j = i + 1; j < loc.buildings.length; j++) {
+          const a = loc.buildings[i];
+          const b = loc.buildings[j];
+          const d = Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z);
+          expect(d).toBeGreaterThan(8);
+        }
+      }
+    }
+  });
+
+  it('mansão (exterior ou interior) nunca coloca uma casa rural no meio da mansão mesmo se o WorldPlan pedir múltiplas casas', () => {
+    const fakePlan = {
+      kind: 'single_structure' as const,
+      biome: 'swamp' as const,
+      style: 'gothic' as const,
+      timeOfDay: 'night' as const,
+      weather: 'mist' as const,
+      size: 'hamlet' as const,
+      buildings: [
+        { function: 'mansion' as const, name: 'Mansão Corvo', count: 1, floors: 2 },
+        { function: 'rural_house' as const, name: 'Casa', count: 2, floors: 1 },
+      ],
+      features: { plaza: false, river: false, bridge: false, walls: true, market: false },
+      landmarks: [],
+      mood: 'sombrio',
+      propThemes: [],
+      source: 'ai' as const,
+    };
+
+    const extRes = generateWorld({
+      campaignId: 'mansion-ext',
+      transition: {
+        action: 'enter_new',
+        locationId: 'mansao-ext',
+        scope: 'region',
+        name: 'Mansão Corvo',
+        description: 'Estou em uma mansão antiga, uma grande casa senhorial abandonada.',
+        requirements: [],
+      },
+      worldPlan: fakePlan,
+    });
+    expect(extRes.activeLocation.buildings.length).toBe(1);
+    expect(extRes.activeLocation.buildings[0].buildingFunction).toBe('mansion');
+
+    const intRes = generateWorld({
+      campaignId: 'mansion-int',
+      transition: {
+        action: 'enter_new',
+        locationId: 'mansao-int',
+        scope: 'interior',
+        name: 'Interior da Mansão',
+        description: 'No interior da mansão antiga.',
+        requirements: [],
+      },
+      worldPlan: fakePlan,
+    });
+    expect(intRes.activeLocation.buildings.length).toBe(1);
+    expect(intRes.activeLocation.buildings[0].buildingFunction).toBe('mansion');
+  });
+});
+

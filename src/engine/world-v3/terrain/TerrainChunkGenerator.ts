@@ -24,9 +24,21 @@ export function buildTerrainChunkGeometry(
   resolution = 129,
 ): TerrainChunkData {
   const profile = getBiomeProfile(biome);
-  const groundColor = new THREE.Color(profile.groundColor);
-  const slopeColor = new THREE.Color(profile.slopeColor);
-  const wetColor = new THREE.Color('#3b3328');
+  const isSnowy = biome === 'snowy';
+  const isCoast = biome === 'coast';
+  // Vertex color multiplica a textura PBR: clareia hacia branco para não esmagar o albedo real
+  const groundColor = isSnowy
+    ? new THREE.Color('#f5f9fd')
+    : new THREE.Color(profile.groundColor).lerp(new THREE.Color('#ffffff'), 0.55);
+  const slopeColor = isSnowy
+    ? new THREE.Color('#838c96')
+    : new THREE.Color(profile.slopeColor).lerp(new THREE.Color('#ffffff'), 0.4);
+  const wetColor = isSnowy
+    ? new THREE.Color('#dce8f5')
+    : isCoast
+      ? new THREE.Color('#cbb994')
+      : new THREE.Color('#6e624f');
+  const pathTint = isSnowy ? new THREE.Color('#e2eaf2') : new THREE.Color('#a89982');
 
   const geometry = new THREE.PlaneGeometry(chunkSize, chunkSize, resolution - 1, resolution - 1);
   geometry.rotateX(-Math.PI / 2);
@@ -37,25 +49,30 @@ export function buildTerrainChunkGeometry(
   const worldOffsetZ = chunkZ * chunkSize;
 
   const tmpColor = new THREE.Color();
+  const slopeThreshold = isSnowy ? 0.42 : 0.28;
 
   for (let i = 0; i < pos.count; i++) {
     const lx = pos.getX(i);
     const lz = pos.getZ(i);
     const wx = worldOffsetX + lx;
     const wz = worldOffsetZ + lz;
-    const sample = heightmap.sampleAt(wx, wz);
+    const sample = heightmap.sampleAt(wx, wz) as { height: number; slope: number; moisture: number; surface?: string };
 
     pos.setY(i, sample.height);
 
-    // Multi-layer vertex color blending (ground <-> slope <-> moisture)
+    // Multi-layer vertex color blending (ground <-> slope <-> moisture <-> compacted road/pad)
     tmpColor.copy(groundColor);
-    if (sample.slope > 0.22) {
-      const t = Math.min(1, (sample.slope - 0.22) / 0.45);
-      tmpColor.lerp(slopeColor, t);
-    }
-    if (sample.moisture > 0.65) {
-      const m = Math.min(0.45, (sample.moisture - 0.65) * 1.2);
-      tmpColor.lerp(wetColor, m);
+    if (sample.surface === 'road' || sample.surface === 'plaza' || sample.surface === 'pad') {
+      tmpColor.lerp(pathTint, 0.35);
+    } else {
+      if (sample.slope > slopeThreshold) {
+        const t = Math.min(1, (sample.slope - slopeThreshold) / 0.42);
+        tmpColor.lerp(slopeColor, t);
+      }
+      if (sample.moisture > 0.65) {
+        const m = Math.min(0.35, (sample.moisture - 0.65) * 0.9);
+        tmpColor.lerp(wetColor, m);
+      }
     }
 
     colors[i * 3] = tmpColor.r;

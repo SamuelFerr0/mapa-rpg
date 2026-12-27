@@ -589,6 +589,7 @@ export const WorldRenderer: React.FC<WorldRendererProps> = ({
             key={b.id}
             building={b}
             isNightOrDusk={isNightOrDusk}
+            isSnowy={location.biome === 'snowy'}
             active={inside && inside.buildingId === b.id ? { floor: inside.floor } : null}
             playerRef={playerRef}
             onFloorClick={handleFloorClick}
@@ -667,8 +668,8 @@ export const WorldRenderer: React.FC<WorldRendererProps> = ({
         {/* Vegetação viva instanciada (zero clones por planta) + grama ao redor do jogador */}
         {!isInterior && (
           <>
-            <InstancedProceduralVegetation vegetation={location.vegetation} />
-            <InstancedGrassField terrain={terrain} center={{ x: startPos.x, z: startPos.z }} quality={quality} />
+            <InstancedProceduralVegetation vegetation={location.vegetation} biome={location.biome} />
+            <InstancedGrassField terrain={terrain} center={{ x: startPos.x, z: startPos.z }} playerRef={playerRef} biome={location.biome} quality={quality} />
           </>
         )}
 

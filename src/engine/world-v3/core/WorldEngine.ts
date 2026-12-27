@@ -40,19 +40,20 @@ const NPC_NAMES = ['Joaquim', 'Marta', 'Tomé', 'Beatriz', 'Anselmo', 'Inês', '
 function ensureSettlementEssentials(
   buildings: InterpretedBuildingSpec[],
   size: 'hamlet' | 'village' | 'town',
+  isViking = false,
 ): InterpretedBuildingSpec[] {
   if (size === 'hamlet') return buildings;
   const out = [...buildings];
-  const style = out[0]?.style ?? 'medieval_european';
+  const style = isViking ? 'rural' : (out[0]?.style ?? 'medieval_european');
   const has = (fn: string) => out.some((b) => b.buildingFunction === fn);
-  if (!has('tavern')) out.push({ name: 'Taverna', buildingFunction: 'tavern', style, floorCount: 2 });
-  if (!has('smithy')) out.push({ name: 'Ferraria', buildingFunction: 'smithy', style, floorCount: 1 });
-  if (!has('church')) out.push({ name: 'Capela', buildingFunction: 'church', style, floorCount: 1 });
+  if (!has('tavern')) out.push({ name: isViking ? 'Salão de Hidromel' : 'Taverna', buildingFunction: 'tavern', style, floorCount: 2 });
+  if (!has('smithy')) out.push({ name: isViking ? 'Forja Nórdica' : 'Ferraria', buildingFunction: 'smithy', style, floorCount: 1 });
+  if (!has('church')) out.push({ name: isViking ? 'Templo Nórdico' : 'Capela', buildingFunction: 'church', style, floorCount: 1 });
   const minTotal = size === 'town' ? 12 : 7;
   let n = out.filter((b) => b.buildingFunction === 'rural_house').length;
   while (out.length < minTotal) {
     n++;
-    out.push({ name: `Casa ${n}`, buildingFunction: 'rural_house', style });
+    out.push({ name: isViking ? `Cabana Nórdica ${n}` : `Casa ${n}`, buildingFunction: 'rural_house', style });
   }
   return out;
 }
@@ -172,12 +173,28 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
   const biomeProfile = getBiomeProfile(plan.biome);
   const isInterior = brief.scope === 'interior';
 
-  // Vila de verdade = taverna + ferraria + capela + casas (a IA/interpretador pode ter pedido só casas)
   const descText = `${brief.name} ${brief.description}`.toLowerCase();
-  const wantsSettlement = !isInterior && (wp ? wp.kind === 'settlement' : /\b(vila|vilarejo|aldeia|povoado|cidade|village|town)\b/.test(descText));
-  if (wantsSettlement) {
+  const isViking = /\b(viking|n[oó]rdic|longhouse|jarl|hidromel|valhalla)\b/.test(descText);
+  if (isViking) {
+    plan.buildings = plan.buildings.map((b) => ({ ...b, style: 'rural' }));
+  }
+
+  const wantsSettlement = !isInterior && (wp ? wp.kind === 'settlement' : /\b(vila|vilarejo|aldeia|povoado|cidade|village|town|acampamento)\b/.test(descText));
+  if (isInterior) {
+    // Um interior isolado só pode ter UM único prédio principal (evita casa dentro da mansão)
+    const priority = (fn: string) =>
+      fn === 'mansion' ? 0 : fn === 'laboratory' || fn === 'clinic' || fn === 'prison' || fn === 'church' || fn === 'tavern' || fn === 'smithy' ? 1 : fn === 'rural_house' || fn === 'generic' ? 3 : 2;
+    const sorted = [...plan.buildings].sort((a, b) => priority(a.buildingFunction) - priority(b.buildingFunction));
+    plan.buildings = sorted.slice(0, 1);
+  } else if (wantsSettlement) {
     const size = wp ? wp.size : /\b(cidade|town)\b/.test(descText) ? 'town' : 'village';
-    plan.buildings = ensureSettlementEssentials(plan.buildings, size);
+    plan.buildings = ensureSettlementEssentials(plan.buildings, size, isViking);
+  } else if (plan.buildings.some((b) => b.buildingFunction === 'mansion' || b.buildingFunction === 'laboratory')) {
+    // Em mansão/laboratório isolado (fora de vila), remove casas rurais avulsas que a IA possa ter incluído por engano
+    const filtered = plan.buildings.filter((b) => b.buildingFunction !== 'rural_house' && b.buildingFunction !== 'generic');
+    if (filtered.length > 0) {
+      plan.buildings = wp?.kind === 'single_structure' ? filtered.slice(0, 1) : filtered;
+    }
   }
 
   const buildingIdOf = (i: number) => `${transition.locationId}-bldg-${i}`;
@@ -271,12 +288,18 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     spawnX = door.inside.x;
     spawnZ = door.inside.z;
     spawnY = surfaceAt(buildings, terrain, spawnX, spawnZ, { buildingId: buildings[0].id, floor: 0 }).y;
+  } else if (!isInterior && buildings.length === 1) {
+    // prédio único no exterior (ex.: Mansão): nasce diante da entrada principal
+    const door = getBuildingDoor(buildings[0]);
+    spawnX = door.outside.x + door.nx * 4.5;
+    spawnZ = door.outside.z + door.nz * 4.5;
+    spawnY = terrain.heightAt(spawnX, spawnZ);
   }
 
   const props =
     brief.scope === 'interior'
       ? []
-      : generateVillageProps(locationSeed, terrain, buildings, roads, waterBodies, settlement.plazaCenter);
+      : generateVillageProps(locationSeed, terrain, buildings, roads, waterBodies, settlement.plazaCenter, plan.biome);
 
   const npcs = isInterior ? [] : generateNpcs(locationSeed, buildings, settlement.plazaCenter, terrain, wantsSettlement);
 
@@ -306,13 +329,31 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
     atmosphere: {
       timeOfDay: plan.timeOfDay,
       weather: plan.weather,
-      fogColor: biomeProfile.fogColor,
-      fogDensity: biomeProfile.fogDensity,
-      ambientColor: biomeProfile.ambientColor,
-      ambientIntensity: plan.timeOfDay === 'night' ? 0.35 : 0.75,
-      sunColor: biomeProfile.sunColor,
-      sunIntensity: plan.timeOfDay === 'night' ? 0.3 : 1.4,
-      sunPosition: { x: 45, y: 65, z: 35 },
+      fogColor: plan.timeOfDay === 'night' ? (plan.biome === 'snowy' ? '#243244' : '#161b24') : biomeProfile.fogColor,
+      fogDensity: plan.biome === 'snowy' ? biomeProfile.fogDensity * 0.7 : biomeProfile.fogDensity,
+      ambientColor: plan.timeOfDay === 'night' ? '#8aa4c8' : biomeProfile.ambientColor,
+      ambientIntensity:
+        plan.timeOfDay === 'night'
+          ? plan.biome === 'snowy'
+            ? 0.72
+            : 0.52
+          : plan.timeOfDay === 'dusk'
+            ? 0.72
+            : plan.biome === 'snowy'
+              ? 1.05
+              : 0.85,
+      sunColor: plan.timeOfDay === 'night' ? '#b8d0f8' : plan.timeOfDay === 'dusk' ? '#ffb07a' : biomeProfile.sunColor,
+      sunIntensity:
+        plan.timeOfDay === 'night'
+          ? plan.biome === 'snowy'
+            ? 0.75
+            : 0.5
+          : plan.timeOfDay === 'dusk'
+            ? 1.05
+            : plan.biome === 'snowy'
+              ? 1.65
+              : 1.45,
+      sunPosition: plan.timeOfDay === 'dusk' ? { x: 65, y: 26, z: 35 } : { x: 45, y: 65, z: 35 },
     },
     playerModifications: [],
   };

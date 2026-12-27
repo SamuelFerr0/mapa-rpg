@@ -95,7 +95,9 @@ export function planSettlement(
 
   if (isInterior) {
     const centerH = terrain.heightAt(0, 0);
-    const lots: PlannedLot[] = buildingSpecs.map((spec, idx) => {
+    // Invariante: um local de escopo 'interior' representa um único prédio; nunca empilha prédios em (0,0).
+    const singleInteriorSpec = buildingSpecs.slice(0, 1);
+    const lots: PlannedLot[] = singleInteriorSpec.map((spec, idx) => {
       const id = idOf(idx);
       const fp = planBuildingFootprint(bSeed, id, spec.buildingFunction);
       const width = fp.width + 1;
@@ -132,6 +134,83 @@ export function planSettlement(
       streets: [],
       lots,
       modifiers: lots.map((l) => l.pad),
+      omitted: buildingSpecs.slice(1),
+    };
+  }
+
+  // Caso especial: estrutura única no exterior (ex.: Mansão no pântano, Laboratório isolado, Cabana na floresta)
+  if (buildingSpecs.length === 1) {
+    let bestSpot = { x: 0, z: 0, slope: Infinity, height: terrain.heightAt(0, 0) };
+    for (let x = -24; x <= 24; x += 8) {
+      for (let z = -24; z <= 24; z += 8) {
+        if (distToWater(x, z, waterBodies) < 10) continue;
+        const s = terrain.sampleAt(x, z);
+        if (s.slope < bestSpot.slope) {
+          bestSpot = { x, z, slope: s.slope, height: s.height };
+        }
+      }
+    }
+    const spec = buildingSpecs[0];
+    const id = idOf(0);
+    const fp = planBuildingFootprint(bSeed, id, spec.buildingFunction);
+    const cx = bestSpot.x;
+    const cz = bestSpot.z;
+    const h = bestSpot.height;
+    const doorZ = cz + fp.depth / 2 + BUILDING_FRONT_EXTENSION + 2.5;
+    const courtyardCenter = { x: cx, y: h, z: doorZ + 4 };
+
+    const roadRaw: Array<{ x: number; y: number; z: number }> = [];
+    for (let step = 0; step <= 60; step += 6) {
+      const rz = doorZ + 2 + step;
+      const rx = cx + Math.sin(step * 0.06) * 4.5;
+      roadRaw.push({ x: rx, y: step === 0 ? h : terrain.baseHeightAt(rx, rz), z: rz });
+    }
+    const approachPoints = smoothHeights(roadRaw, 2);
+    const approachStreet: StreetPolyline = {
+      id: 'street-main',
+      kind: 'main_road',
+      width: 4.2,
+      points: approachPoints,
+    };
+    const corridor: TerrainCorridorModifier = {
+      kind: 'corridor',
+      id: 'corridor-street-main',
+      points: approachPoints,
+      width: approachStreet.width,
+      shoulder: 1.5,
+      falloff: 4.5,
+    };
+    const pad: TerrainPadModifier = {
+      kind: 'pad',
+      id: 'pad-bldg-0',
+      centerX: cx + fp.annexShift,
+      centerZ: cz,
+      width: fp.width + 3.0,
+      depth: fp.depth + BUILDING_FRONT_EXTENSION + 3.0,
+      rotationY: 0,
+      targetHeight: h,
+      margin: 2.0,
+      falloff: 6.0,
+      surface: 'pad',
+    };
+    const lot: PlannedLot = {
+      id,
+      spec,
+      footprint: fp,
+      centerX: cx,
+      centerZ: cz,
+      targetHeight: h,
+      width: pad.width,
+      depth: pad.depth,
+      rotationY: 0,
+      pad,
+      streetPoint: approachPoints[0],
+    };
+    return {
+      plazaCenter: courtyardCenter,
+      streets: [approachStreet],
+      lots: [lot],
+      modifiers: [corridor, pad],
       omitted: [],
     };
   }
@@ -388,9 +467,9 @@ export function planSettlement(
           maxSlope = Math.max(maxSlope, terrain.sampleAt(wx, wz).slope);
         }
       }
-      if (maxSlope > 0.4) return null;
-      // outros prédios (3 m de folga entre OBBs)
-      if (lotObbs.some((o) => obbOverlap(o, obb, 3.0))) return null;
+      if (maxSlope > 0.48) return null;
+      // outros prédios (4.2 m de folga entre OBBs incluindo beirais e anexos)
+      if (lotObbs.some((o) => obbOverlap(o, obb, 4.2))) return null;
 
       const baseH = terrain.baseHeightAt(cx, cz);
       const h = cand ? (baseH + cand.sy) / 2 : baseH;
@@ -399,12 +478,12 @@ export function planSettlement(
         id: `pad-bldg-${idx}`,
         centerX: cx + Math.cos(rot) * fp.annexShift,
         centerZ: cz - Math.sin(rot) * fp.annexShift,
-        width: fp.width + 0.4,
-        depth: fp.depth + BUILDING_FRONT_EXTENSION * 0.6,
+        width: fp.width + 0.6,
+        depth: fp.depth + BUILDING_FRONT_EXTENSION * 0.7,
         rotationY: rot,
         targetHeight: h,
-        margin: 1.0,
-        falloff: 4.0,
+        margin: 1.2,
+        falloff: 5.5,
         surface: 'pad',
       };
       lotObbs.push(obb);

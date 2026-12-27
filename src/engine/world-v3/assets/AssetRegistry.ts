@@ -38,7 +38,15 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   CoffeeTable_01: MODEL('CoffeeTable_01', 'furniture', { width: 1.1, height: 0.45, depth: 0.65 }, ['table', 'living_room', 'mansion']),
   BarberShopChair_01: MODEL('BarberShopChair_01', 'furniture', { width: 0.7, height: 1.1, depth: 0.8 }, ['chair', 'workshop', 'industrial']),
 
-  // Vegetation & Nature (10+)
+  // Vegetation & Nature (18+)
+  fir_sapling: MODEL('fir_sapling', 'vegetation', { width: 1.4, height: 2.2, depth: 1.4 }, ['tree', 'conifer', 'pine', 'fir', 'snowy', 'mountainous', 'temperate_forest', 'dense_forest', 'valley']),
+  pine_sapling_small: MODEL('pine_sapling_small', 'vegetation', { width: 1.3, height: 2.0, depth: 1.3 }, ['tree', 'conifer', 'pine', 'snowy', 'mountainous', 'temperate_forest', 'rocky']),
+  island_tree_02: MODEL('island_tree_02', 'vegetation', { width: 3.6, height: 3.5, depth: 3.6 }, ['tree', 'broadleaf', 'temperate_forest', 'dense_forest', 'rural', 'valley', 'plains', 'coast', 'swamp']),
+  shrub_01: MODEL('shrub_01', 'vegetation', { width: 1.0, height: 0.75, depth: 1.0 }, ['shrub', 'bush', 'temperate_forest', 'rural', 'plains', 'valley']),
+  shrub_02: MODEL('shrub_02', 'vegetation', { width: 1.4, height: 1.1, depth: 1.4 }, ['shrub', 'bush', 'dense_forest', 'temperate_forest', 'swamp', 'coast']),
+  grass_medium_01: MODEL('grass_medium_01', 'vegetation', { width: 0.7, height: 0.45, depth: 0.7 }, ['grass', 'tuft', 'plains', 'rural', 'valley', 'temperate_forest']),
+  grass_medium_02: MODEL('grass_medium_02', 'vegetation', { width: 0.65, height: 0.4, depth: 0.65 }, ['grass', 'tuft', 'plains', 'rural', 'coast', 'swamp']),
+  tree_stump_01: MODEL('tree_stump_01', 'vegetation', { width: 1.2, height: 0.65, depth: 1.2 }, ['stump', 'dead_wood', 'forest', 'snowy', 'swamp']),
   dead_tree_trunk: MODEL('dead_tree_trunk', 'vegetation', { width: 1.8, height: 4.5, depth: 1.8 }, ['tree', 'dead_wood', 'swamp', 'blighted', 'forest']),
   fern_02: MODEL('fern_02', 'vegetation', { width: 0.9, height: 0.6, depth: 0.9 }, ['fern', 'forest', 'temperate_forest', 'dense_forest']),
   rock_moss_set_01: MODEL('rock_moss_set_01', 'vegetation', { width: 1.6, height: 0.9, depth: 1.4 }, ['rock', 'moss', 'forest', 'mountainous']),
@@ -50,7 +58,8 @@ export const ASSET_REGISTRY: Record<string, AssetMetadata> = {
   calathea_orbifolia_01: MODEL('calathea_orbifolia_01', 'vegetation', { width: 0.7, height: 0.65, depth: 0.7 }, ['plant', 'shrub', 'swamp']),
   cheiridopsis_succulent: MODEL('cheiridopsis_succulent', 'vegetation', { width: 0.35, height: 0.25, depth: 0.35 }, ['plant', 'rocky', 'dry']),
 
-  // Lighting & Architecture / Exterior (8+)
+  // Lighting & Architecture / Exterior (9+)
+  stone_fire_pit: MODEL('stone_fire_pit', 'prop', { width: 1.4, height: 0.45, depth: 1.4 }, ['fire_pit', 'campfire', 'plaza', 'viking', 'rural', 'snowy']),
   Chandelier_01: MODEL('Chandelier_01', 'lighting', { width: 1.2, height: 1.0, depth: 1.2 }, ['chandelier', 'mansion', 'church', 'grand_hall']),
   Chandelier_02: MODEL('Chandelier_02', 'lighting', { width: 1.1, height: 0.9, depth: 1.1 }, ['chandelier', 'mansion', 'gothic']),
   Chandelier_03: MODEL('Chandelier_03', 'lighting', { width: 1.3, height: 1.1, depth: 1.3 }, ['chandelier', 'mansion', 'church']),
