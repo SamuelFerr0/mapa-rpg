@@ -69,6 +69,59 @@ function getRoomProgram(fn: BuildingFunction, floorIndex: number): RoomSpec[] {
             { name: 'Quarto 1', type: 'bedroom', weight: 1.2 },
             { name: 'Quarto 2', type: 'bedroom', weight: 1.2 },
           ];
+    case 'shop':
+      return floorIndex === 0
+        ? [
+            { name: 'Salão da Loja', type: 'shop_floor', weight: 2.4 },
+            { name: 'Estoque', type: 'storage', weight: 1.4 },
+          ]
+        : [
+            { name: 'Dormitório do Mercador', type: 'bedroom', weight: 1.6 },
+            { name: 'Escritório', type: 'manager_office', weight: 1.4 },
+          ];
+    case 'guardhouse':
+      return floorIndex === 0
+        ? [
+            { name: 'Corpo da Guarda', type: 'reception', weight: 2.0 },
+            { name: 'Cela', type: 'cell', weight: 1.5 },
+            { name: 'Armaria', type: 'storage', weight: 1.3 },
+          ]
+        : [
+            { name: 'Sala do Capitão', type: 'manager_office', weight: 1.6 },
+            { name: 'Alojamento', type: 'bedroom', weight: 1.6 },
+          ];
+    case 'tower':
+      return floorIndex === 0
+        ? [
+            { name: 'Base da Torre', type: 'hall', weight: 2.0 },
+            { name: 'Depósito', type: 'storage', weight: 1.4 },
+          ]
+        : [{ name: `Andar da Vigia ${floorIndex}`, type: 'hall', weight: 2.0 }];
+    case 'warehouse':
+      return [
+        { name: 'Galpão Principal', type: 'storage', weight: 2.8 },
+        { name: 'Área de Carga', type: 'storage', weight: 1.8 },
+        { name: 'Escritório de Registro', type: 'office_floor', weight: 1.2 },
+      ];
+    case 'clinic':
+      return [
+        { name: 'Recepção', type: 'reception', weight: 1.6 },
+        { name: 'Consultório', type: 'exam_room', weight: 2.0 },
+        { name: 'Farmácia & Estoque', type: 'storage', weight: 1.2 },
+      ];
+    case 'prison':
+      return [
+        { name: 'Guarita', type: 'reception', weight: 1.5 },
+        { name: 'Cela 1', type: 'cell', weight: 1.4 },
+        { name: 'Cela 2', type: 'cell', weight: 1.4 },
+      ];
+    case 'office':
+      return floorIndex === 0
+        ? [
+            { name: 'Recepção', type: 'reception', weight: 1.5 },
+            { name: 'Salão de Trabalho', type: 'office_floor', weight: 2.4 },
+          ]
+        : [{ name: 'Sala da Direção', type: 'manager_office', weight: 2.0 }];
     case 'laboratory':
       return [
         { name: 'Laboratório Principal', type: 'lab', weight: 2.6 },

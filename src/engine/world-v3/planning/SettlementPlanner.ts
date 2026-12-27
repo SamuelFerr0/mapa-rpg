@@ -47,6 +47,8 @@ export interface PlanSettlementOptions {
   buildingId?: (index: number) => string;
   /** seed usada pelo BuildingGenerator (precisa ser a mesma da geração) */
   buildingSeed?: string;
+  /** cidade maior: praça mais ampla */
+  isTown?: boolean;
 }
 
 function distToWater(x: number, z: number, waterBodies: WaterBody[]): number {
@@ -228,13 +230,14 @@ export function planSettlement(
   }
   const plazaCenter = { x: bestPlaza.x, y: bestPlaza.height, z: bestPlaza.z };
 
+  const plazaSize = options.isTown ? 18 : 14;
   const plazaPad: TerrainPadModifier = {
     kind: 'pad',
     id: 'pad-plaza',
     centerX: plazaCenter.x,
     centerZ: plazaCenter.z,
-    width: 14,
-    depth: 14,
+    width: plazaSize,
+    depth: plazaSize,
     rotationY: 0,
     targetHeight: plazaCenter.y,
     margin: 2,

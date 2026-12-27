@@ -55,7 +55,8 @@ export function interpretWorldBrief(brief: WorldBrief): InterpretedWorldPlan {
     else if (text.includes('sombri')) defaultStyle = 'dark_fantasy';
   }
 
-  const isSettlement = /\b(vila|vilarejo|aldeia|povoado|cidade|village|town|acampamento)\b/.test(text);
+  const isCity = /\b(cidade|capital|metr[oó]pole|town|city)\b/.test(text);
+  const isSettlement = isCity || /\b(vila|vilarejo|aldeia|povoado|village|acampamento)\b/.test(text);
   const buildings: InterpretedBuildingSpec[] = [];
 
   const detectSingleFunction = (): BuildingFunction => {
@@ -63,9 +64,12 @@ export function interpretWorldBrief(brief: WorldBrief): InterpretedWorldPlan {
     if (text.includes('clínic') || text.includes('clinic') || text.includes('hospital') || text.includes('enfermaria')) return 'clinic';
     if (text.includes('prisão') || text.includes('prisao') || text.includes('cadeia') || text.includes('calabouço') || text.includes('masmorra')) return 'prison';
     if (text.includes('escritório') || text.includes('escritorio')) return 'office';
-    if (text.includes('loja') || text.includes('empório') || text.includes('emporio')) return 'shop';
+    if (text.includes('loja') || text.includes('empório') || text.includes('emporio') || text.includes('boticário') || text.includes('padaria')) return 'shop';
+    if (text.includes('guarita') || text.includes('quartel') || text.includes('posto da guarda')) return 'guardhouse';
+    if (text.includes('armazém') || text.includes('armazem') || text.includes('depósito') || text.includes('deposito')) return 'warehouse';
+    if (text.includes('torre')) return 'tower';
     if (text.includes('ferraria') || text.includes('forja')) return 'smithy';
-    if (text.includes('igreja') || text.includes('capela') || text.includes('templo')) return 'church';
+    if (text.includes('igreja') || text.includes('capela') || text.includes('templo') || text.includes('catedral')) return 'church';
     if (text.includes('mansão') || text.includes('mansao') || text.includes('castelo') || text.includes('palacete')) return 'mansion';
     if (text.includes('taverna') || text.includes('estalagem') || text.includes('salão comunal') || text.includes('longhouse')) return 'tavern';
     return 'rural_house';
@@ -78,12 +82,12 @@ export function interpretWorldBrief(brief: WorldBrief): InterpretedWorldPlan {
       name: brief.name,
       buildingFunction: fn,
       style: modernFn && !brief.architecturalStyle ? (text.includes('abandonad') ? 'abandoned' : 'contemporary') : defaultStyle,
-      floorCount: fn === 'mansion' || fn === 'tavern' ? 2 : 1,
+      floorCount: fn === 'mansion' || fn === 'tavern' || fn === 'tower' ? 2 : 1,
       hasBasement: text.includes('porão') || text.includes('porao') || fn === 'mansion',
     });
   } else {
     if (text.includes('ferraria') || text.includes('forja')) {
-      buildings.push({ name: 'Ferraria', buildingFunction: 'smithy', style: defaultStyle });
+      buildings.push({ name: isViking ? 'Forja Nórdica' : 'Ferraria', buildingFunction: 'smithy', style: defaultStyle });
     }
     if (text.includes('laborat')) {
       buildings.push({ name: 'Laboratório', buildingFunction: 'laboratory', style: brief.architecturalStyle ?? 'contemporary' });
@@ -97,11 +101,24 @@ export function interpretWorldBrief(brief: WorldBrief): InterpretedWorldPlan {
     if (text.includes('escritório') || text.includes('escritorio')) {
       buildings.push({ name: 'Escritório', buildingFunction: 'office', style: brief.architecturalStyle ?? 'contemporary' });
     }
-    if (text.includes('loja') || text.includes('empório') || text.includes('emporio')) {
+    if (text.includes('loja') || text.includes('empório') || text.includes('emporio') || text.includes('boticário') || text.includes('padaria')) {
       buildings.push({ name: 'Loja', buildingFunction: 'shop', style: defaultStyle });
     }
-    if (text.includes('igreja') || text.includes('capela') || text.includes('templo')) {
-      buildings.push({ name: isViking ? 'Templo Nórdico' : 'Igreja Antiga', buildingFunction: 'church', style: defaultStyle });
+    if (text.includes('guarita') || text.includes('quartel') || text.includes('posto da guarda')) {
+      buildings.push({ name: 'Guarita da Guarda', buildingFunction: 'guardhouse', style: defaultStyle, floorCount: 2 });
+    }
+    if (text.includes('armazém') || text.includes('armazem') || text.includes('depósito') || text.includes('deposito')) {
+      buildings.push({ name: 'Armazém', buildingFunction: 'warehouse', style: defaultStyle, floorCount: 1 });
+    }
+    if (/\btorre\b/.test(text)) {
+      buildings.push({ name: 'Torre de Vigia', buildingFunction: 'tower', style: defaultStyle, floorCount: 3 });
+    }
+    if (text.includes('igreja') || text.includes('capela') || text.includes('templo') || text.includes('catedral')) {
+      buildings.push({
+        name: isViking ? 'Templo Nórdico' : text.includes('catedral') ? 'Catedral' : isCity ? 'Igreja' : 'Igreja Antiga',
+        buildingFunction: 'church',
+        style: defaultStyle,
+      });
     }
     if (text.includes('mansão') || text.includes('mansao') || text.includes('castelo') || text.includes('palacete')) {
       buildings.push({
@@ -115,8 +132,33 @@ export function interpretWorldBrief(brief: WorldBrief): InterpretedWorldPlan {
     if (text.includes('taverna') || text.includes('estalagem') || text.includes('salão comunal') || text.includes('longhouse')) {
       buildings.push({ name: isViking ? 'Salão de Hidromel' : 'Taverna', buildingFunction: 'tavern', style: defaultStyle, floorCount: 2 });
     }
-    // Só adiciona casas rurais se for um assentamento/vila OU se nenhum prédio específico foi detectado
-    if (isSettlement || buildings.length === 0) {
+    if (isCity && !isViking) {
+      const hasFn = (fn: BuildingFunction) => buildings.some((b) => b.buildingFunction === fn);
+      const urbanStyles: ArchitecturalStyle[] = ['medieval_european', 'victorian', 'colonial'];
+      if (!hasFn('tavern')) buildings.push({ name: 'Taverna Real', buildingFunction: 'tavern', style: defaultStyle, floorCount: 2 });
+      if (!hasFn('smithy')) buildings.push({ name: 'Ferraria', buildingFunction: 'smithy', style: defaultStyle, floorCount: 1 });
+      if (!hasFn('church')) buildings.push({ name: 'Igreja da Praça', buildingFunction: 'church', style: defaultStyle, floorCount: 1 });
+      if (!hasFn('shop')) {
+        buildings.push({ name: 'Empório', buildingFunction: 'shop', style: urbanStyles[0], floorCount: 2 });
+        buildings.push({ name: 'Boticário', buildingFunction: 'shop', style: urbanStyles[2], floorCount: 2 });
+      }
+      if (!hasFn('guardhouse') && !hasFn('tower')) {
+        buildings.push({ name: 'Guarita da Guarda', buildingFunction: 'guardhouse', style: 'gothic', floorCount: 2 });
+      }
+      if (!hasFn('warehouse')) {
+        buildings.push({ name: 'Armazém', buildingFunction: 'warehouse', style: 'medieval_european', floorCount: 1 });
+      }
+      const houseCount = 4;
+      for (let i = 0; i < houseCount; i++) {
+        buildings.push({
+          name: `Sobrado ${i + 1}`,
+          buildingFunction: 'rural_house',
+          style: urbanStyles[i % urbanStyles.length],
+          floorCount: i < 3 ? 2 : 1,
+        });
+      }
+    } else if (isSettlement || buildings.length === 0) {
+      // Só adiciona casas rurais se for um assentamento/vila OU se nenhum prédio específico foi detectado
       const houseCount = isSettlement ? 5 : 1;
       for (let i = 0; i < houseCount; i++) {
         buildings.push({

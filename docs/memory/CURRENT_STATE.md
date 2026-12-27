@@ -30,3 +30,10 @@
 - **Correção de sobreposição / Mansão** (`SoloPage.tsx`, `WorldEngine.ts`, `SettlementPlanner.ts`): `mansão`/`taverna`/`ferraria`/`igreja` não forçam mais `scope = 'interior'` em cenas externas; `isInterior` limitado a 1 prédio (sem empilhar tudo em `0, 0`); `rural_house` filtrado em cenas de mansão/laboratório; folga OBB entre prédios = `4.2 m`.
 - **Verificação**: `npm run typecheck` OK, `npm test` (14 arquivos, 80 testes) OK, `npm run build` OK.
 
+## Atualização 2026-12-27 (b) — Cidades variadas, ferraria própria e identidade por prédio
+- **Planejamento urbano** (`WorldInterpreter.ts`, `world-plan-client.ts`, `WorldEngine.ts`, `SettlementPlanner.ts`, `RoadGenerator.ts`): `cidade`/`town` agora gera mix real (`tavern`, `smithy`, `church`, `shop`, `guardhouse`/`tower`, `warehouse` e sobrados de 2 andares com estilos variados), praça maior (`18×18 m`), ruas principais de paralelepípedo (`cobblestone_floor_04`) e NPCs `Mercador`/`Feirante`/`Guarda`/`Vigia`.
+- **Ferraria e identidade arquitetônica** (`BuildingGenerator.ts`, `BuildingRenderer.tsx`, `FloorPlanGenerator.ts`, `ProceduralProps.tsx`): `building.exteriorProps` finalmente é renderizado (e `'Barrel_03'` corrigido para `'barrel_03'`). `smithy` ganhou alpendre aberto lateral, fornalha de pedra acesa (`proc:forge_hearth` com luz quente), bigorna (`proc:anvil`), suporte de armas (`proc:weapon_rack`), tina de têmpera e chaminé larga. `shop` ganhou toldo listrado; `tavern`, lanterna acesa e barril de vinho; `church`, vitral e cruz; `tower`/`guardhouse`, ameias e estandarte; `warehouse`, portão largo. Interiores de `shop`, `guardhouse`, `tower`, `warehouse`, `clinic`, `prison` e `office` conectados ao `InteriorFurnisher`.
+- **Praça urbana e mercado** (`PropGenerator.ts`): `proc:fountain` + `proc:notice_board` + até 4 `proc:market_stall` em cidades.
+- **Verificação**: `npm run typecheck` OK, `npm test` (14 arquivos, 82 testes) OK, `npm run build` OK.
+
+

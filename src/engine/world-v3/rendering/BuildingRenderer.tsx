@@ -467,21 +467,107 @@ export const BuildingRenderer: React.FC<BuildingRendererProps> = ({
             ))}
             {building.hasChimney && (
               <mesh
-                position={[hw * 0.45, (pitch + 1.2) / 2, -hd * 0.3]}
+                position={[hw * 0.45, (pitch + (building.buildingFunction === 'smithy' ? 2.1 : 1.2)) / 2, -hd * 0.3]}
                 material={stoneMat}
-                geometry={metricBox(0.9, pitch + 1.2, 0.9)}
+                geometry={
+                  building.buildingFunction === 'smithy'
+                    ? metricBox(1.4, pitch + 2.1, 1.4)
+                    : metricBox(0.9, pitch + 1.2, 0.9)
+                }
                 castShadow
               />
             )}
           </group>
         ))}
 
-      {/* torre sineira */}
+      {/* torre sineira + cruz */}
       {showRoof && building.hasBellTower && (
         <group position={[0, roofBaseY, hd - 1.8]}>
           <mesh position={[0, (pitch + 3.4) / 2, 0]} material={wallMat} geometry={metricBox(2.4, pitch + 3.4, 2.4)} castShadow receiveShadow />
           <mesh position={[0, pitch + 3.4 + 0.9, 0]} material={roofMat} castShadow>
             <coneGeometry args={[1.9, 1.8, 4]} />
+          </mesh>
+          <mesh position={[0, pitch + 5.7, 0]} material={trimMat} castShadow>
+            <boxGeometry args={[0.14, 1.2, 0.14]} />
+          </mesh>
+          <mesh position={[0, pitch + 5.95, 0]} material={trimMat} castShadow>
+            <boxGeometry args={[0.75, 0.12, 0.12]} />
+          </mesh>
+        </group>
+      )}
+
+      {/* igreja: vitral luminoso na empena frontal */}
+      {showRoof && building.buildingFunction === 'church' && (
+        <mesh position={[0, roofBaseY + pitch * 0.38, hd + 0.16]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.85, 0.85, 0.08, 16]} />
+          <meshStandardMaterial
+            color={isNightOrDusk ? '#ffcf70' : '#7cb9e8'}
+            emissive={isNightOrDusk ? '#ff8c24' : '#3a7ca5'}
+            emissiveIntensity={isNightOrDusk ? 1.5 : 0.45}
+            roughness={0.2}
+          />
+        </mesh>
+      )}
+
+      {/* torre e guarita: ameias e estandarte */}
+      {showRoof && (building.buildingFunction === 'tower' || building.buildingFunction === 'guardhouse') && (
+        <group position={[0, roofBaseY + 0.72, 0]}>
+          {[-1, 0, 1].map((i) =>
+            [-1, 1].map((sgn) => (
+              <React.Fragment key={`merlon-${i}-${sgn}`}>
+                <mesh position={[i * (hw * 0.65), 0.25, sgn * (hd + 0.15)]} material={stoneMat} geometry={metricBox(0.95, 0.5, 0.3)} castShadow />
+                <mesh position={[sgn * (hw + 0.15), 0.25, i * (hd * 0.65)]} material={stoneMat} geometry={metricBox(0.3, 0.5, 0.95)} castShadow />
+              </React.Fragment>
+            )),
+          )}
+          <group position={[hw * 0.55, 0.5, hd * 0.55]}>
+            <mesh position={[0, 1.35, 0]} material={trimMat} castShadow>
+              <cylinderGeometry args={[0.05, 0.06, 2.7, 6]} />
+            </mesh>
+            <mesh position={[0.45, 2.2, 0]} castShadow>
+              <boxGeometry args={[0.85, 0.55, 0.04]} />
+              <meshStandardMaterial color="#8f1d21" roughness={0.85} />
+            </mesh>
+          </group>
+        </group>
+      )}
+
+      {/* ferraria: alpendre aberto lateral cobrindo a fornalha, bigorna e tina de têmpera */}
+      {building.buildingFunction === 'smithy' && (
+        <group position={[hw, fh, 0.4]}>
+          {[ -1.4, 2.0 ].map((pz) => (
+            <mesh key={`forge-post-${pz}`} position={[2.4, 1.25, pz]} material={trimMat} castShadow geometry={metricBox(0.18, 2.5, 0.18)} />
+          ))}
+          <mesh position={[1.35, 2.55, 0.3]} rotation={[0, 0, -0.26]} material={roofMat} castShadow receiveShadow geometry={metricBox(3.1, 0.14, 4.4)} />
+          {/* piso de pedra sob a área da forja */}
+          <mesh position={[1.3, 0.04, 0.3]} material={stoneMat} receiveShadow geometry={metricBox(2.9, 0.08, 4.2)} />
+        </group>
+      )}
+
+      {/* loja: toldo colorido na fachada */}
+      {building.buildingFunction === 'shop' && showRoof && (
+        <group position={[doorX, fh + 2.55, hd + 0.72]}>
+          <mesh rotation={[0.35, 0, 0]} castShadow>
+            <boxGeometry args={[Math.min(4.8, W * 0.65), 0.08, 1.45]} />
+            <meshStandardMaterial color="#9e2a2b" roughness={0.85} />
+          </mesh>
+          {[-1.5, -0.5, 0.5, 1.5].map((sx) => (
+            <mesh key={`stripe-${sx}`} position={[sx, 0.04, 0]} rotation={[0.35, 0, 0]}>
+              <boxGeometry args={[0.45, 0.09, 1.46]} />
+              <meshStandardMaterial color="#f1e4c3" roughness={0.85} />
+            </mesh>
+          ))}
+        </group>
+      )}
+
+      {/* armazém: portão largo reforçado de carga */}
+      {building.buildingFunction === 'warehouse' && (
+        <group position={[hw * 0.25, fh + 1.35, hd + 0.16]}>
+          <mesh material={doorMat} castShadow>
+            <boxGeometry args={[2.6, 2.7, 0.1]} />
+          </mesh>
+          <mesh position={[0, 0, 0.06]} material={trimMat}>
+            <boxGeometry args={[0.1, 2.7, 0.05]} />
           </mesh>
         </group>
       )}
@@ -496,11 +582,26 @@ export const BuildingRenderer: React.FC<BuildingRendererProps> = ({
         </group>
       )}
 
-      {/* placa pendurada (taverna, ferraria) */}
+      {/* placa pendurada (taverna, ferraria, loja) + lanterna da taverna */}
       {building.hasSign && (
         <group position={[signX, fh + 2.4, hd + 0.2]}>
           <mesh position={[0, 0, 0.35]} material={trimMat} castShadow geometry={metricBox(0.1, 0.1, 0.8)} />
-          <mesh position={[0, -0.34, 0.65]} material={doorMat} castShadow geometry={metricBox(0.08, 0.5, 0.7)} />
+          <mesh position={[0, -0.34, 0.65]} castShadow geometry={metricBox(0.08, 0.5, 0.7)}>
+            <meshStandardMaterial
+              color={building.buildingFunction === 'smithy' ? '#2f353d' : building.buildingFunction === 'shop' ? '#2e6f40' : '#4a2e1b'}
+              metalness={building.buildingFunction === 'smithy' ? 0.65 : 0.1}
+              roughness={building.buildingFunction === 'smithy' ? 0.45 : 0.8}
+            />
+          </mesh>
+          {building.buildingFunction === 'tavern' && (
+            <>
+              <mesh position={[0, -0.78, 0.65]}>
+                <boxGeometry args={[0.24, 0.3, 0.24]} />
+                <meshStandardMaterial color="#ffd28a" emissive="#ff9d2e" emissiveIntensity={isNightOrDusk ? 2.0 : 0.7} />
+              </mesh>
+              <pointLight position={[0, -0.85, 0.75]} color="#ffaa4c" intensity={isNightOrDusk ? 4.5 : 1.2} distance={10} decay={2} />
+            </>
+          )}
         </group>
       )}
 
@@ -536,6 +637,17 @@ export const BuildingRenderer: React.FC<BuildingRendererProps> = ({
               castShadow
             />
           )}
+        </group>
+      )}
+
+      {/* objetos externos próprios do prédio (fornalha, bigorna, barril de têmpera, caixotes, suporte de armas) */}
+      {building.exteriorProps && building.exteriorProps.length > 0 && (
+        <group position={[0, fh, 0]}>
+          <Suspense fallback={null}>
+            {building.exteriorProps.map((item) => (
+              <GltfAsset key={item.id} placement={item} />
+            ))}
+          </Suspense>
         </group>
       )}
     </group>

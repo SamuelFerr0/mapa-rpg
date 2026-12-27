@@ -56,6 +56,11 @@ function distToWater(x: number, z: number, waterBodies: WaterBody[]): number {
   return minDist;
 }
 
+export interface GenerateVillagePropsOptions {
+  isTown?: boolean;
+  hasMarket?: boolean;
+}
+
 export function generateVillageProps(
   seed: string,
   terrain: TerrainField,
@@ -64,9 +69,12 @@ export function generateVillageProps(
   waterBodies: WaterBody[],
   plazaCenter: { x: number; y: number; z: number },
   biome?: BiomeType,
+  options: GenerateVillagePropsOptions = {},
 ): WorldPropInstance[] {
   const rng = createSeededRng(deriveSeed(seed, 'village-props'));
   const props: WorldPropInstance[] = [];
+  const isTown = Boolean(options.isTown);
+  const hasMarket = Boolean(options.hasMarket);
 
   const canPlace = (x: number, z: number, roadClearance = 0.8): boolean => {
     if (insideAnyBuilding(x, z, buildings, 0.8)) return false;
@@ -75,23 +83,24 @@ export function generateVillageProps(
     return true;
   };
 
-  // 1. Centro da praça (apenas em vilas/assentamentos com >= 3 prédios): fogueira central na neve, poço nos demais biomas
+  // 1. Centro da praça (apenas em vilas/assentamentos com >= 3 prédios): fonte em cidade, fogueira na neve, poço em vila
   if (buildings.length >= 3) {
-    const centerKind = biome === 'snowy' ? 'campfire' : 'well';
+    const centerKind = biome === 'snowy' ? 'campfire' : isTown ? 'proc:fountain' : 'well';
     const wellX = plazaCenter.x;
     const wellZ = plazaCenter.z;
     if (!insideAnyBuilding(wellX, wellZ, buildings, 1.4) && distToWater(wellX, wellZ, waterBodies) > 1.5) {
       props.push({
-        id: `prop-plaza-${centerKind}`,
+        id: `prop-plaza-${centerKind.replace(':', '-')}`,
         kind: centerKind,
         position: { x: wellX, y: terrain.heightAt(wellX, wellZ), z: wellZ },
         rotationY: 0,
         scale: 1,
       });
+      const benchRadius = isTown ? 4.2 : 3.2;
       for (let i = 0; i < 2; i++) {
         const angle = i * Math.PI + 0.4;
-        const bx = wellX + Math.cos(angle) * 3.2;
-        const bz = wellZ + Math.sin(angle) * 3.2;
+        const bx = wellX + Math.cos(angle) * benchRadius;
+        const bz = wellZ + Math.sin(angle) * benchRadius;
         if (!insideAnyBuilding(bx, bz, buildings, 0.8)) {
           props.push({
             id: `prop-plaza-bench-${i}`,
@@ -100,6 +109,40 @@ export function generateVillageProps(
             rotationY: -angle + Math.PI / 2,
             scale: 1,
           });
+        }
+      }
+      if (isTown) {
+        const nbx = wellX + 5.2;
+        const nbz = wellZ - 3.6;
+        if (!insideAnyBuilding(nbx, nbz, buildings, 1.0) && distToWater(nbx, nbz, waterBodies) > 1.5) {
+          props.push({
+            id: 'prop-plaza-notice-board',
+            kind: 'proc:notice_board',
+            position: { x: nbx, y: terrain.heightAt(nbx, nbz), z: nbz },
+            rotationY: Math.atan2(wellX - nbx, wellZ - nbz),
+            scale: 1,
+          });
+        }
+      }
+      if (hasMarket && biome !== 'snowy') {
+        const stallAngles = [0.65, 2.5, -0.65, -2.5];
+        const stallRadius = isTown ? 7.2 : 6.0;
+        const maxStalls = isTown ? 4 : 2;
+        let placed = 0;
+        for (let i = 0; i < stallAngles.length && placed < maxStalls; i++) {
+          const a = stallAngles[i];
+          const sx = wellX + Math.cos(a) * stallRadius;
+          const sz = wellZ + Math.sin(a) * stallRadius;
+          if (!insideAnyBuilding(sx, sz, buildings, 1.8) && distToWater(sx, sz, waterBodies) > 1.5) {
+            props.push({
+              id: `prop-market-stall-${placed}`,
+              kind: 'proc:market_stall',
+              position: { x: sx, y: terrain.heightAt(sx, sz), z: sz },
+              rotationY: Math.atan2(wellX - sx, wellZ - sz),
+              scale: 1,
+            });
+            placed++;
+          }
         }
       }
     }

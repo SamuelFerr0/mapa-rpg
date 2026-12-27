@@ -80,9 +80,11 @@ export function generateRoads(
   waterBodies: WaterBody[],
   streets: StreetPolyline[] = [],
   _lotStreetPoints?: Array<{ x: number; y: number; z: number }>,
+  options: { isTown?: boolean } = {},
 ): RoadSegment[] {
   const profile = getBiomeProfile(biome);
   const roads: RoadSegment[] = [];
+  const mainMat = options.isTown && biome !== 'snowy' ? 'cobblestone_floor_04' : profile.roadMaterial;
 
   // 1. Convert planned street polylines, resampled <= 1m on TerrainField
   for (const st of streets) {
@@ -92,7 +94,7 @@ export function generateRoads(
       kind: st.kind,
       width: st.width,
       points: resampled,
-      material: st.kind === 'main_road' ? profile.roadMaterial : profile.secondaryMaterial,
+      material: st.kind === 'main_road' ? mainMat : profile.secondaryMaterial,
     });
   }
 

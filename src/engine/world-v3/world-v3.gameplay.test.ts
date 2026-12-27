@@ -348,5 +348,59 @@ describe('Regressões: Vila Viking na Neve, Mansão sem casa sobreposta e biomas
     expect(intRes.activeLocation.buildings.length).toBe(1);
     expect(intRes.activeLocation.buildings[0].buildingFunction).toBe('mansion');
   });
+
+  it('"Cidade medieval" gera funções variadas (taverna, ferraria, igreja, lojas, guarita, armazém), fonte, mercado e NPCs urbanos', () => {
+    const res = generateWorld({
+      campaignId: 'cidade-medieval-test',
+      transition: {
+        action: 'enter_new',
+        locationId: 'cidade-medieval',
+        scope: 'region',
+        name: 'Cidade de Pedralta',
+        description: 'Uma cidade medieval movimentada com mercado e praça central.',
+        requirements: [],
+      },
+    });
+    const loc = res.activeLocation;
+    const fns = new Set(loc.buildings.map((b) => b.buildingFunction));
+    expect(fns.has('tavern')).toBe(true);
+    expect(fns.has('smithy')).toBe(true);
+    expect(fns.has('church')).toBe(true);
+    expect(fns.has('shop')).toBe(true);
+    expect(fns.has('guardhouse') || fns.has('tower')).toBe(true);
+    expect(fns.has('warehouse')).toBe(true);
+    expect(loc.roads.some((r) => r.kind === 'main_road' && r.material === 'cobblestone_floor_04')).toBe(true);
+    expect(loc.props?.some((p) => p.kind === 'proc:fountain')).toBe(true);
+    expect(loc.props?.some((p) => p.kind === 'proc:market_stall')).toBe(true);
+    expect(loc.npcs.some((n) => n.role === 'Mercador')).toBe(true);
+    expect(loc.npcs.some((n) => n.role === 'Guarda')).toBe(true);
+    expect(loc.npcs.some((n) => n.role === 'Ferreiro')).toBe(true);
+  });
+
+  it('ferraria tem oficina externa própria (fornalha, bigorna, barril de têmpera e suporte de armas) com IDs válidos', () => {
+    const res = generateWorld({
+      campaignId: 'smithy-detail-test',
+      transition: {
+        action: 'enter_new',
+        locationId: 'vila-ferraria',
+        scope: 'region',
+        name: 'Vila do Vale',
+        description: 'Uma vila com ferraria e taverna.',
+        requirements: [],
+      },
+    });
+    const smithy = res.activeLocation.buildings.find((b) => b.buildingFunction === 'smithy');
+    expect(smithy).toBeTruthy();
+    const ext = smithy!.exteriorProps ?? [];
+    const ids = ext.map((p) => p.assetId);
+    expect(ids).toContain('proc:forge_hearth');
+    expect(ids).toContain('proc:anvil');
+    expect(ids).toContain('barrel_03');
+    expect(ids).toContain('proc:weapon_rack');
+    for (const id of ids) {
+      expect(id.startsWith('proc:') || id in ASSET_REGISTRY, `asset inválido: ${id}`).toBe(true);
+    }
+  });
 });
+
 

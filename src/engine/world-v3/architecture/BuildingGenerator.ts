@@ -32,8 +32,24 @@ function getFootprintForFunction(
       return { width: 10 + Math.round(rng() * 2), depth: 8 + Math.round(rng() * 2), defaultFloors: 1 };
     case 'tavern':
       return { width: 13 + Math.round(rng() * 2), depth: 10 + Math.round(rng() * 2), defaultFloors: 2 };
+    case 'shop':
+      return { width: 9 + Math.round(rng() * 2), depth: 8 + Math.round(rng() * 2), defaultFloors: 2 };
+    case 'guardhouse':
+      return { width: 9 + Math.round(rng() * 2), depth: 8 + Math.round(rng() * 2), defaultFloors: 2 };
+    case 'tower':
+      return { width: 7 + Math.round(rng() * 1), depth: 7 + Math.round(rng() * 1), defaultFloors: 3 };
+    case 'warehouse':
+      return { width: 14 + Math.round(rng() * 3), depth: 10 + Math.round(rng() * 2), defaultFloors: 1 };
+    case 'clinic':
+      return { width: 12 + Math.round(rng() * 2), depth: 9 + Math.round(rng() * 2), defaultFloors: 1 };
+    case 'prison':
+      return { width: 13 + Math.round(rng() * 2), depth: 10 + Math.round(rng() * 2), defaultFloors: 1 };
+    case 'office':
+      return { width: 11 + Math.round(rng() * 2), depth: 9 + Math.round(rng() * 2), defaultFloors: 2 };
     case 'laboratory':
       return { width: 14 + Math.round(rng() * 3), depth: 10 + Math.round(rng() * 2), defaultFloors: 1 };
+    case 'market_stall':
+      return { width: 4, depth: 3, defaultFloors: 1 };
     case 'rural_house':
     default:
       return {
@@ -119,25 +135,98 @@ export function generateBuilding(seed: string, req: BuildingRequest): BuildingDe
   const roofType =
     req.buildingFunction === 'church'
       ? 'spire'
-      : shape.roofRoll !== null
-        ? shape.roofRoll < 0.5
-          ? 'gable'
-          : 'hip'
-        : styleProfile.roofType;
+      : req.buildingFunction === 'tower' || req.buildingFunction === 'guardhouse'
+        ? 'flat'
+        : shape.roofRoll !== null
+          ? shape.roofRoll < 0.5
+            ? 'gable'
+            : 'hip'
+          : styleProfile.roofType;
 
   const annex = shape.annex;
 
+  const wallMaterial =
+    req.buildingFunction === 'smithy' || req.buildingFunction === 'tower' || req.buildingFunction === 'guardhouse'
+      ? 'stone_wall_1k'
+      : req.buildingFunction === 'warehouse'
+        ? 'wood_planks'
+        : styleProfile.wallMaterial;
+
   const exteriorProps: FurniturePlacement[] = [];
   if (req.buildingFunction === 'smithy') {
+    // Oficina externa sob o alpendre lateral direito da ferraria
+    exteriorProps.push(
+      {
+        id: `ext-${req.id}-forge`,
+        assetId: 'proc:forge_hearth',
+        role: 'forge_hearth',
+        position: { x: width * 0.5 + 1.5, y: 0, z: -0.7 },
+        rotationY: -Math.PI / 2,
+        scale: 1,
+      },
+      {
+        id: `ext-${req.id}-anvil`,
+        assetId: 'proc:anvil',
+        role: 'anvil',
+        position: { x: width * 0.5 + 1.4, y: 0, z: 1.0 },
+        rotationY: 0.4,
+        scale: 1,
+      },
+      {
+        id: `ext-${req.id}-barrel`,
+        assetId: 'barrel_03',
+        role: 'quench_barrel',
+        position: { x: width * 0.5 + 1.85, y: 0, z: 2.0 },
+        rotationY: 0,
+        scale: 1,
+      },
+      {
+        id: `ext-${req.id}-rack`,
+        assetId: 'proc:weapon_rack',
+        role: 'weapon_rack',
+        position: { x: -width * 0.5 - 0.9, y: 0, z: depth * 0.25 },
+        rotationY: Math.PI / 2,
+        scale: 1,
+      },
+    );
+  } else if (req.buildingFunction === 'tavern') {
     exteriorProps.push({
-      id: `ext-${req.id}-barrel`,
-      assetId: 'Barrel_03',
-      role: 'quench_barrel',
-      position: { x: width * 0.5 + 1.1, y: 0, z: depth * 0.25 },
-      rotationY: 0,
+      id: `ext-${req.id}-wine`,
+      assetId: 'wine_barrel_01',
+      role: 'exterior_storage',
+      position: { x: -width * 0.5 - 0.9, y: 0, z: depth * 0.28 },
+      rotationY: rng() * Math.PI,
       scale: 1,
     });
-  } else if (req.buildingFunction === 'tavern' || req.buildingFunction === 'rural_house') {
+  } else if (req.buildingFunction === 'warehouse') {
+    exteriorProps.push(
+      {
+        id: `ext-${req.id}-crate-1`,
+        assetId: 'wooden_crate_01',
+        role: 'exterior_storage',
+        position: { x: -width * 0.5 - 0.9, y: 0, z: depth * 0.2 },
+        rotationY: 0.15,
+        scale: 1.1,
+      },
+      {
+        id: `ext-${req.id}-barrel-1`,
+        assetId: 'Barrel_01',
+        role: 'exterior_storage',
+        position: { x: width * 0.5 + 0.85, y: 0, z: depth * 0.25 },
+        rotationY: 0,
+        scale: 1,
+      },
+    );
+  } else if (req.buildingFunction === 'shop') {
+    exteriorProps.push({
+      id: `ext-${req.id}-crate`,
+      assetId: 'wooden_crate_01',
+      role: 'shop_display',
+      position: { x: -width * 0.5 - 0.85, y: 0, z: depth * 0.32 },
+      rotationY: 0.2,
+      scale: 0.95,
+    });
+  } else if (req.buildingFunction === 'rural_house') {
     if (rng() < 0.7) {
       exteriorProps.push({
         id: `ext-${req.id}-crate`,
@@ -162,15 +251,19 @@ export function generateBuilding(seed: string, req: BuildingRequest): BuildingDe
     hasBasement,
     roofType,
     roofMaterial: styleProfile.roofMaterial,
-    wallMaterial: styleProfile.wallMaterial,
+    wallMaterial,
     trimMaterial: styleProfile.trimMaterial,
     hasChimney: req.buildingFunction === 'smithy' || req.buildingFunction === 'mansion' || req.buildingFunction === 'rural_house' || req.buildingFunction === 'tavern',
     hasBellTower: req.buildingFunction === 'church',
-    wallTint: WALL_TINTS[Math.floor(rng() * WALL_TINTS.length)],
+    wallTint: req.buildingFunction === 'smithy' ? '#8c867e' : WALL_TINTS[Math.floor(rng() * WALL_TINTS.length)],
     roofTint: ROOF_TINTS[Math.floor(rng() * ROOF_TINTS.length)],
     hasPorch: (req.buildingFunction === 'rural_house' || req.buildingFunction === 'tavern') && rng() < 0.5,
-    hasHalfTimber: req.style === 'medieval_european' || req.style === 'rural',
-    hasSign: req.buildingFunction === 'tavern' || req.buildingFunction === 'smithy',
+    hasHalfTimber:
+      req.buildingFunction !== 'smithy' &&
+      req.buildingFunction !== 'tower' &&
+      req.buildingFunction !== 'guardhouse' &&
+      (req.style === 'medieval_european' || req.style === 'rural'),
+    hasSign: req.buildingFunction === 'tavern' || req.buildingFunction === 'smithy' || req.buildingFunction === 'shop',
     isAbandoned: req.style === 'abandoned',
     annex,
     floors,

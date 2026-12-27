@@ -46,14 +46,43 @@ function ensureSettlementEssentials(
   const out = [...buildings];
   const style = isViking ? 'rural' : (out[0]?.style ?? 'medieval_european');
   const has = (fn: string) => out.some((b) => b.buildingFunction === fn);
+  const count = (fn: string) => out.filter((b) => b.buildingFunction === fn).length;
+
   if (!has('tavern')) out.push({ name: isViking ? 'Salão de Hidromel' : 'Taverna', buildingFunction: 'tavern', style, floorCount: 2 });
   if (!has('smithy')) out.push({ name: isViking ? 'Forja Nórdica' : 'Ferraria', buildingFunction: 'smithy', style, floorCount: 1 });
   if (!has('church')) out.push({ name: isViking ? 'Templo Nórdico' : 'Capela', buildingFunction: 'church', style, floorCount: 1 });
+
+  if (size === 'town' && !isViking) {
+    const urbanStyles: InterpretedBuildingSpec['style'][] = ['medieval_european', 'victorian', 'colonial'];
+    if (count('shop') === 0) {
+      out.push({ name: 'Empório', buildingFunction: 'shop', style: urbanStyles[0], floorCount: 2 });
+      out.push({ name: 'Boticário', buildingFunction: 'shop', style: urbanStyles[2], floorCount: 2 });
+    } else if (count('shop') === 1) {
+      out.push({ name: 'Boticário', buildingFunction: 'shop', style: urbanStyles[2], floorCount: 2 });
+    }
+    if (!has('guardhouse') && !has('tower')) {
+      out.push({ name: 'Guarita da Guarda', buildingFunction: 'guardhouse', style: 'gothic', floorCount: 2 });
+    }
+    if (!has('warehouse')) {
+      out.push({ name: 'Armazém', buildingFunction: 'warehouse', style: 'medieval_european', floorCount: 1 });
+    }
+  }
+
   const minTotal = size === 'town' ? 12 : 7;
-  let n = out.filter((b) => b.buildingFunction === 'rural_house').length;
+  let n = count('rural_house');
   while (out.length < minTotal) {
     n++;
-    out.push({ name: isViking ? `Cabana Nórdica ${n}` : `Casa ${n}`, buildingFunction: 'rural_house', style });
+    if (size === 'town' && !isViking) {
+      const urbanStyles: InterpretedBuildingSpec['style'][] = ['medieval_european', 'victorian', 'colonial'];
+      out.push({
+        name: `Sobrado ${n}`,
+        buildingFunction: 'rural_house',
+        style: urbanStyles[n % urbanStyles.length],
+        floorCount: n % 3 === 0 ? 1 : 2,
+      });
+    } else {
+      out.push({ name: isViking ? `Cabana Nórdica ${n}` : `Casa ${n}`, buildingFunction: 'rural_house', style });
+    }
   }
   return out;
 }
@@ -69,14 +98,23 @@ function generateNpcs(
   const names = [...NPC_NAMES];
   const pickName = () => names.splice(Math.floor(rng() * names.length), 1)[0] ?? 'Viajante';
   const out: NpcPlacement[] = [];
-  const roleFor: Record<string, string> = { smithy: 'Ferreiro', tavern: 'Taverneiro', church: 'Sacerdote' };
+  const roleFor: Record<string, string> = {
+    smithy: 'Ferreiro',
+    tavern: 'Taverneiro',
+    church: 'Sacerdote',
+    shop: 'Mercador',
+    market_stall: 'Feirante',
+    guardhouse: 'Guarda',
+    tower: 'Vigia',
+  };
   for (const b of buildings) {
     const role = roleFor[b.buildingFunction];
     if (!role) continue;
     const d = getBuildingDoor(b);
-    // ao lado da porta, do lado de fora
-    const sx = -d.nz * 1.6;
-    const sz = d.nx * 1.6;
+    // ao lado da porta, do lado de fora (ferreiro um pouco mais à direita, junto ao alpendre da forja)
+    const sideOffset = b.buildingFunction === 'smithy' ? 2.4 : 1.6;
+    const sx = -d.nz * sideOffset;
+    const sz = d.nx * sideOffset;
     const x = d.outside.x + sx;
     const z = d.outside.z + sz;
     out.push({
@@ -213,13 +251,16 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
       ? []
       : generateWaterBodies(locationSeed, plan.biome, boundsWidth, boundsDepth, terrain as never, brief.requirements);
 
+  const isTown = wantsSettlement && (wp ? wp.size === 'town' : /\b(cidade|capital|metr[oó]pole|town|city)\b/.test(descText));
+  const hasMarket = Boolean(wp?.features.market || /\b(mercado|feira|banca)\b/.test(descText) || isTown);
+
   const settlement = planSettlement(
     locationSeed,
     terrain,
     waterBodies,
     plan.buildings,
     isInterior,
-    { buildingId: buildingIdOf, buildingSeed: locationSeed },
+    { buildingId: buildingIdOf, buildingSeed: locationSeed, isTown },
   );
   for (const mod of settlement.modifiers) {
     terrain.addModifier(mod);
@@ -272,7 +313,18 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
   const roads =
     brief.scope === 'interior'
       ? []
-      : generateRoads(locationSeed, plan.biome, boundsWidth, boundsDepth, terrain, buildings, waterBodies, settlement.streets, settlement.lots.map((l) => l.streetPoint));
+      : generateRoads(
+          locationSeed,
+          plan.biome,
+          boundsWidth,
+          boundsDepth,
+          terrain,
+          buildings,
+          waterBodies,
+          settlement.streets,
+          settlement.lots.map((l) => l.streetPoint),
+          { isTown },
+        );
 
   const vegetation =
     brief.scope === 'interior'
@@ -299,7 +351,10 @@ export function generateWorld(input: GenerateWorldInput): GenerateWorldResult {
   const props =
     brief.scope === 'interior'
       ? []
-      : generateVillageProps(locationSeed, terrain, buildings, roads, waterBodies, settlement.plazaCenter, plan.biome);
+      : generateVillageProps(locationSeed, terrain, buildings, roads, waterBodies, settlement.plazaCenter, plan.biome, {
+          isTown,
+          hasMarket,
+        });
 
   const npcs = isInterior ? [] : generateNpcs(locationSeed, buildings, settlement.plazaCenter, terrain, wantsSettlement);
 

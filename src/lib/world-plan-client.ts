@@ -16,7 +16,8 @@ const WORLD_PLAN_SYSTEM_PROMPT = `Você é um planejador espacial de RPG. Respon
   "mood": "string<=120",
   "propThemes": ["string<=120"]
 }
-Limite total de prédios (soma de count) <= 24. Textos <= 120 caracteres.`;
+Limite total de prédios (soma de count) <= 24. Textos <= 120 caracteres.
+Se size="town" (cidade), varie as funções (inclua tavern, smithy, church, shop, guardhouse/tower, warehouse e casas de 2 andares; nunca apenas rural_house) e ative features.market=true quando fizer sentido.`;
 
 function extractJsonObject(raw: string): string {
   const trimmed = raw.trim();
